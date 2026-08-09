@@ -1,48 +1,258 @@
 "use client";
 
+import { useState, useEffect, useRef } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { createClient } from "@/lib/supabase/client";
 import { APP_NAME } from "@/lib/constants";
+import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 
 export function TopBar() {
+  const router = useRouter();
+  const [showNotifications, setShowNotifications] = useState(false);
+  const [showProfileMenu, setShowProfileMenu] = useState(false);
+  const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [userName, setUserName] = useState<string | null>(null);
+
+  const notifRef = useRef<HTMLDivElement>(null);
+  const profileRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const supabase = createClient();
+    supabase.auth.getUser().then(({ data }) => {
+      if (data.user) {
+        setUserEmail(data.user.email || null);
+      }
+    });
+
+    fetch("/api/onboarding")
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.profile?.name) {
+          setUserName(data.profile.name);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (
+        notifRef.current &&
+        !notifRef.current.contains(event.target as Node)
+      ) {
+        setShowNotifications(false);
+      }
+      if (
+        profileRef.current &&
+        !profileRef.current.contains(event.target as Node)
+      ) {
+        setShowProfileMenu(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  const handleSignOut = async () => {
+    const supabase = createClient();
+    await supabase.auth.signOut();
+    router.push("/login");
+    router.refresh();
+  };
+
   return (
     <>
       {/* Mobile Top Bar */}
-      <header className="md:hidden flex justify-between items-center w-full px-margin-mobile h-16 bg-background border-b border-border z-20 sticky top-0">
+      <header className="md:hidden flex justify-between items-center w-full px-margin-mobile h-16 bg-background border-b border-border z-30 sticky top-0">
         <h1 className="text-headline-md font-bold text-foreground">
           {APP_NAME}
         </h1>
-        <div className="flex gap-4">
-          <button
-            className="text-muted-foreground hover:text-foreground transition-colors"
-            aria-label="Notifications"
-          >
-            <span className="material-symbols-outlined">notifications</span>
-          </button>
-          <button
-            className="text-muted-foreground hover:text-foreground transition-colors"
-            aria-label="Profile"
-          >
-            <span className="material-symbols-outlined">account_circle</span>
-          </button>
+        <div className="flex gap-3 items-center">
+          {/* Notifications Button */}
+          <div className="relative" ref={notifRef}>
+            <button
+              onClick={() => {
+                setShowNotifications(!showNotifications);
+                setShowProfileMenu(false);
+              }}
+              className="text-muted-foreground hover:text-foreground transition-colors p-1"
+              aria-label="Notifications"
+            >
+              <span className="material-symbols-outlined text-2xl">
+                notifications
+              </span>
+            </button>
+
+            {showNotifications && (
+              <Card className="absolute right-0 mt-2 w-80 p-4 shadow-xl z-50 border-border bg-card">
+                <div className="flex justify-between items-center pb-2 border-b border-border mb-3">
+                  <h4 className="text-label-md font-bold text-foreground">
+                    Notifications
+                  </h4>
+                  <span className="text-label-sm text-muted-foreground">
+                    Study Center
+                  </span>
+                </div>
+                <div className="py-6 text-center text-body-sm text-muted-foreground">
+                  <span className="material-symbols-outlined text-3xl mb-2 text-muted-foreground/60">
+                    notifications_off
+                  </span>
+                  <p className="font-medium text-foreground">
+                    No new notifications
+                  </p>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Study reminders will appear here when exams approach.
+                  </p>
+                </div>
+              </Card>
+            )}
+          </div>
+
+          {/* Profile Menu Button */}
+          <div className="relative" ref={profileRef}>
+            <button
+              onClick={() => {
+                setShowProfileMenu(!showProfileMenu);
+                setShowNotifications(false);
+              }}
+              className="text-muted-foreground hover:text-foreground transition-colors p-1"
+              aria-label="Profile menu"
+            >
+              <span className="material-symbols-outlined text-2xl">
+                account_circle
+              </span>
+            </button>
+
+            {showProfileMenu && (
+              <Card className="absolute right-0 mt-2 w-64 p-4 shadow-xl z-50 border-border bg-card space-y-3">
+                <div className="pb-2 border-b border-border">
+                  <p className="text-label-md font-bold text-foreground truncate">
+                    {userName || "Student"}
+                  </p>
+                  <p className="text-label-sm text-muted-foreground truncate">
+                    {userEmail || "Signed in"}
+                  </p>
+                </div>
+                <Link
+                  href="/settings"
+                  onClick={() => setShowProfileMenu(false)}
+                  className="flex items-center gap-2 text-body-sm text-muted-foreground hover:text-foreground transition-colors py-1.5"
+                >
+                  <span className="material-symbols-outlined text-lg">
+                    settings
+                  </span>
+                  Settings & Appearance
+                </Link>
+                <div className="pt-2 border-t border-border">
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    onClick={handleSignOut}
+                    className="w-full justify-start gap-2"
+                  >
+                    <span className="material-symbols-outlined text-lg">
+                      logout
+                    </span>
+                    Sign Out
+                  </Button>
+                </div>
+              </Card>
+            )}
+          </div>
         </div>
       </header>
 
       {/* Desktop Top Bar */}
-      <header className="hidden md:flex justify-between items-center w-full px-xxl h-20 z-20 sticky top-0 bg-background/90 backdrop-blur-sm">
-        <div className="flex-1">{/* Search placeholder for future */}</div>
+      <header className="hidden md:flex justify-between items-center w-full px-xxl h-20 z-30 sticky top-0 bg-background/90 backdrop-blur-sm border-b border-border/40">
+        <div className="flex-1"></div>
         <div className="flex gap-4 items-center">
-          <button
-            className="w-10 h-10 rounded-full border border-border flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent transition-colors relative"
-            aria-label="Notifications"
-          >
-            <span className="material-symbols-outlined">notifications</span>
-            <span className="absolute top-2 right-2 w-2 h-2 bg-primary rounded-full" />
-          </button>
-          <button
-            className="w-10 h-10 rounded-full border border-border bg-accent flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors overflow-hidden"
-            aria-label="User profile"
-          >
-            <span className="material-symbols-outlined">account_circle</span>
-          </button>
+          {/* Notifications Button */}
+          <div className="relative" ref={notifRef}>
+            <button
+              onClick={() => {
+                setShowNotifications(!showNotifications);
+                setShowProfileMenu(false);
+              }}
+              className="w-10 h-10 rounded-full border border-border flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent transition-colors relative"
+              aria-label="Notifications"
+            >
+              <span className="material-symbols-outlined">notifications</span>
+            </button>
+
+            {showNotifications && (
+              <Card className="absolute right-0 mt-2 w-80 p-4 shadow-xl z-50 border-border bg-card">
+                <div className="flex justify-between items-center pb-2 border-b border-border mb-3">
+                  <h4 className="text-label-md font-bold text-foreground">
+                    Notifications
+                  </h4>
+                  <span className="text-label-sm text-primary">All caught up</span>
+                </div>
+                <div className="py-6 text-center text-body-sm text-muted-foreground">
+                  <span className="material-symbols-outlined text-3xl mb-2 text-muted-foreground/60">
+                    notifications_off
+                  </span>
+                  <p className="font-medium text-foreground">
+                    No unread notifications
+                  </p>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Session reminders and exam countdown alerts will display here.
+                  </p>
+                </div>
+              </Card>
+            )}
+          </div>
+
+          {/* Profile Menu Button */}
+          <div className="relative" ref={profileRef}>
+            <button
+              onClick={() => {
+                setShowProfileMenu(!showProfileMenu);
+                setShowNotifications(false);
+              }}
+              className="w-10 h-10 rounded-full border border-border bg-accent flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors overflow-hidden"
+              aria-label="User profile"
+            >
+              <span className="material-symbols-outlined">account_circle</span>
+            </button>
+
+            {showProfileMenu && (
+              <Card className="absolute right-0 mt-2 w-64 p-4 shadow-xl z-50 border-border bg-card space-y-3">
+                <div className="pb-2 border-b border-border">
+                  <p className="text-label-md font-bold text-foreground truncate">
+                    {userName || "Student"}
+                  </p>
+                  <p className="text-label-sm text-muted-foreground truncate">
+                    {userEmail || "Signed in"}
+                  </p>
+                </div>
+                <Link
+                  href="/settings"
+                  onClick={() => setShowProfileMenu(false)}
+                  className="flex items-center gap-2 text-body-sm text-muted-foreground hover:text-foreground transition-colors py-1.5"
+                >
+                  <span className="material-symbols-outlined text-lg">
+                    settings
+                  </span>
+                  Settings & Preferences
+                </Link>
+                <div className="pt-2 border-t border-border">
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    onClick={handleSignOut}
+                    className="w-full justify-start gap-2"
+                  >
+                    <span className="material-symbols-outlined text-lg">
+                      logout
+                    </span>
+                    Sign Out
+                  </Button>
+                </div>
+              </Card>
+            )}
+          </div>
         </div>
       </header>
     </>

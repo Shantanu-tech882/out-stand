@@ -3,17 +3,22 @@
 import { useTheme } from "next-themes";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { PageHeader } from "@/components/layout/page-header";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { AdjustScheduleModal } from "@/components/study/adjust-schedule-modal";
 
 export default function SettingsPage() {
   const router = useRouter();
   const { theme, setTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
   const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [userName, setUserName] = useState<string | null>(null);
+  const [university, setUniversity] = useState<string | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [isScheduleModalOpen, setIsScheduleModalOpen] = useState(false);
 
   useEffect(() => {
     setMounted(true);
@@ -23,6 +28,16 @@ export default function SettingsPage() {
         setUserEmail(data.user.email || null);
       }
     });
+
+    fetch("/api/onboarding")
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.profile) {
+          setUserName(data.profile.name || null);
+          setUniversity(data.profile.university || null);
+        }
+      })
+      .catch(() => {});
   }, []);
 
   const handleSignOut = async () => {
@@ -42,16 +57,18 @@ export default function SettingsPage() {
   return (
     <>
       <PageHeader
-        title="Settings"
-        description="Customize your SmartStudy AI experience."
+        title="Settings & Preferences"
+        description="Manage your account, study commitment, and appearance themes."
       />
 
       <div className="max-w-2xl space-y-6">
-        {/* Appearance */}
-        <Card className="p-6">
-          <h3 className="text-label-md text-foreground mb-1">Appearance</h3>
+        {/* Appearance Theme */}
+        <Card className="p-6 border-border bg-card">
+          <h3 className="text-label-md font-bold text-foreground mb-1">
+            Appearance & Theme
+          </h3>
           <p className="text-body-sm text-muted-foreground mb-6">
-            Choose your preferred color theme.
+            Select your visual interface theme.
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             {themes.map((t) => (
@@ -71,32 +88,87 @@ export default function SettingsPage() {
           </div>
         </Card>
 
-        {/* Account Info & Logout */}
-        <Card className="p-6">
-          <h3 className="text-label-md text-foreground mb-1">Account Profile</h3>
+        {/* Study Availability & Preferences */}
+        <Card className="p-6 border-border bg-card">
+          <h3 className="text-label-md font-bold text-foreground mb-1">
+            Study Availability & Schedule
+          </h3>
           <p className="text-body-sm text-muted-foreground mb-4">
-            Signed in as:{" "}
-            <span className="text-foreground font-semibold">
-              {userEmail || "Loading..."}
-            </span>
+            Adjust your daily study time targets and preferred peak study period.
           </p>
           <Button
-            variant="destructive"
-            onClick={handleSignOut}
-            disabled={loggingOut}
+            variant="secondary"
+            onClick={() => setIsScheduleModalOpen(true)}
+            className="flex items-center gap-2"
           >
-            {loggingOut ? "Signing out..." : "Sign Out"}
+            <span className="material-symbols-outlined text-lg">
+              schedule
+            </span>
+            Adjust Schedule Commitment
           </Button>
         </Card>
 
-        {/* About */}
-        <Card className="p-6">
-          <h3 className="text-label-md text-foreground mb-1">About</h3>
+        {/* Account Info & Profile */}
+        <Card className="p-6 border-border bg-card space-y-4">
+          <h3 className="text-label-md font-bold text-foreground mb-1">
+            Account Profile
+          </h3>
+          <div className="space-y-2 text-body-sm">
+            <div className="flex justify-between py-2 border-b border-border/50">
+              <span className="text-muted-foreground">Full Name:</span>
+              <span className="text-foreground font-semibold">
+                {userName || "Student"}
+              </span>
+            </div>
+            <div className="flex justify-between py-2 border-b border-border/50">
+              <span className="text-muted-foreground">College / University:</span>
+              <span className="text-foreground font-semibold">
+                {university || "Not set"}
+              </span>
+            </div>
+            <div className="flex justify-between py-2 border-b border-border/50">
+              <span className="text-muted-foreground">Account Email:</span>
+              <span className="text-foreground font-semibold">
+                {userEmail || "Loading..."}
+              </span>
+            </div>
+          </div>
+
+          <div className="pt-2 flex flex-wrap gap-3">
+            <Link href="/onboarding">
+              <Button variant="secondary" size="sm">
+                Edit Onboarding Data
+              </Button>
+            </Link>
+            <Button
+              variant="destructive"
+              size="sm"
+              onClick={handleSignOut}
+              disabled={loggingOut}
+              className="flex items-center gap-1"
+            >
+              <span className="material-symbols-outlined text-base">logout</span>
+              {loggingOut ? "Signing out..." : "Sign Out"}
+            </Button>
+          </div>
+        </Card>
+
+        {/* Application Info */}
+        <Card className="p-6 border-border bg-card">
+          <h3 className="text-label-md font-bold text-foreground mb-1">
+            About SmartStudy AI
+          </h3>
           <p className="text-body-sm text-muted-foreground">
-            SmartStudy AI v0.2.0 — Phase 2 Auth & Onboarding
+            SmartStudy AI v0.2.1 — SaaS Hardened Foundation (Phase 1 & Phase 2 Complete)
           </p>
         </Card>
       </div>
+
+      {/* Adjust Schedule Modal */}
+      <AdjustScheduleModal
+        isOpen={isScheduleModalOpen}
+        onClose={() => setIsScheduleModalOpen(false)}
+      />
     </>
   );
 }

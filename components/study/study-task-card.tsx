@@ -8,6 +8,7 @@ import type { StudyTask, Priority } from "@/types";
 interface StudyTaskCardProps {
   task: StudyTask;
   isLast?: boolean;
+  onToggle?: (completed: boolean) => void;
 }
 
 const priorityLabels: Record<Priority, string> = {
@@ -16,7 +17,11 @@ const priorityLabels: Record<Priority, string> = {
   review: "Review",
 };
 
-export function StudyTaskCard({ task, isLast = false }: StudyTaskCardProps) {
+export function StudyTaskCard({
+  task,
+  isLast = false,
+  onToggle,
+}: StudyTaskCardProps) {
   return (
     <div
       className={cn(
@@ -27,7 +32,8 @@ export function StudyTaskCard({ task, isLast = false }: StudyTaskCardProps) {
     >
       <div className="mt-1">
         <Checkbox
-          defaultChecked={task.completed}
+          checked={task.completed}
+          onCheckedChange={(checked) => onToggle?.(checked)}
           aria-label={`Mark "${task.title}" as ${task.completed ? "incomplete" : "complete"}`}
         />
       </div>
@@ -35,18 +41,20 @@ export function StudyTaskCard({ task, isLast = false }: StudyTaskCardProps) {
         <div className="flex justify-between items-start mb-1 gap-2">
           <h4
             className={cn(
-              "text-[16px] font-semibold text-foreground",
-              task.completed && "line-through decoration-border"
+              "text-[16px] font-semibold text-foreground transition-all",
+              task.completed && "line-through decoration-border text-muted-foreground"
             )}
           >
             {task.title}
           </h4>
-          <Badge variant={task.priority}>{priorityLabels[task.priority]}</Badge>
+          <Badge variant={task.completed ? "success" : task.priority}>
+            {task.completed ? "Completed" : priorityLabels[task.priority]}
+          </Badge>
         </div>
         <div className="flex items-center gap-3 text-label-sm text-muted-foreground">
           <span className="flex items-center gap-1">
             <span className="material-symbols-outlined text-[14px]">
-              {task.subjectIcon}
+              {task.subjectIcon || "book"}
             </span>
             {task.subject}
           </span>

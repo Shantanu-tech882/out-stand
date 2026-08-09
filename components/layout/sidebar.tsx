@@ -1,13 +1,42 @@
 "use client";
 
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { NAV_ITEMS, APP_NAME, APP_TAGLINE } from "@/lib/constants";
-import { MOCK_DAILY_PROGRESS } from "@/lib/mock-data";
 
 export function Sidebar() {
   const pathname = usePathname();
+  const [completedTopics, setCompletedTopics] = useState(0);
+  const [totalTopics, setTotalTopics] = useState(0);
+  const [activeSubjectsCount, setActiveSubjectsCount] = useState(0);
+
+  useEffect(() => {
+    fetch("/api/subjects")
+      .then((res) => (res.ok ? res.json() : []))
+      .then((subjects) => {
+        if (Array.isArray(subjects)) {
+          setActiveSubjectsCount(subjects.length);
+          let completed = 0;
+          let total = 0;
+          subjects.forEach((s) => {
+            if (Array.isArray(s.topics)) {
+              total += s.topics.length;
+              completed += s.topics.filter(
+                (t: { status: string }) => t.status === "COMPLETED"
+              ).length;
+            }
+          });
+          setCompletedTopics(completed);
+          setTotalTopics(total);
+        }
+      })
+      .catch(() => {});
+  }, [pathname]);
+
+  const progressPercentage =
+    totalTopics > 0 ? Math.round((completedTopics / totalTopics) * 100) : 0;
 
   return (
     <aside
@@ -72,37 +101,37 @@ export function Sidebar() {
 
       {/* Bottom Section */}
       <div className="px-md mt-auto">
-        {/* Daily Progress Card */}
+        {/* Real Progress Summary Card */}
         <div className="bg-card border border-border rounded-xl p-4 mb-4">
           <div className="flex justify-between items-center mb-2">
             <span className="text-label-sm text-muted-foreground">
-              Daily Progress
+              Curriculum Progress
             </span>
-            <span className="text-label-sm text-primary">
-              {MOCK_DAILY_PROGRESS.completed}/{MOCK_DAILY_PROGRESS.total}
+            <span className="text-label-sm font-semibold text-primary">
+              {completedTopics}/{totalTopics} topics
             </span>
           </div>
-          <div className="w-full bg-surface-0 rounded-full h-1.5 mb-4">
+          <div className="w-full bg-surface-0 rounded-full h-1.5 mb-4 border border-border/50">
             <div
-              className="bg-primary h-1.5 rounded-full transition-all"
+              className="bg-primary h-1.5 rounded-full transition-all duration-500"
               style={{
-                width: `${(MOCK_DAILY_PROGRESS.completed / MOCK_DAILY_PROGRESS.total) * 100}%`,
+                width: `${progressPercentage}%`,
               }}
             />
           </div>
           <div className="flex justify-between items-center">
             <span className="text-label-sm text-muted-foreground">
-              Study Streak
+              Active Courses
             </span>
             <div className="flex items-center gap-1">
               <span
-                className="material-symbols-outlined text-warning text-[16px]"
+                className="material-symbols-outlined text-primary text-[16px]"
                 style={{ fontVariationSettings: "'FILL' 1" }}
               >
-                local_fire_department
+                menu_book
               </span>
-              <span className="text-label-sm text-foreground">
-                {MOCK_DAILY_PROGRESS.streak} days
+              <span className="text-label-sm font-semibold text-foreground">
+                {activeSubjectsCount} subjects
               </span>
             </div>
           </div>
@@ -114,7 +143,7 @@ export function Sidebar() {
           className="flex items-center gap-3 px-4 py-3 text-muted-foreground hover:text-foreground hover:bg-accent/50 rounded-lg transition-colors"
         >
           <span className="material-symbols-outlined">account_circle</span>
-          <span className="text-label-md">Profile</span>
+          <span className="text-label-md">Account Settings</span>
         </Link>
       </div>
     </aside>
