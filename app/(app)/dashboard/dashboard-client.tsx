@@ -22,11 +22,16 @@ interface SubjectData {
   topics: TopicData[];
 }
 
+interface DisplayPlanTask extends StudyTask {
+  topicId: string | null;
+}
+
 interface DashboardClientProps {
   profileName: string;
   daysUntilExam: number | null;
   earliestSubjectName: string | null;
   initialSubjects: SubjectData[];
+  initialTodayPlanTasks: DisplayPlanTask[];
 }
 
 export function DashboardClient({
@@ -34,12 +39,14 @@ export function DashboardClient({
   daysUntilExam,
   earliestSubjectName,
   initialSubjects,
+  initialTodayPlanTasks,
 }: DashboardClientProps) {
   const [subjects, setSubjects] = useState<SubjectData[]>(initialSubjects);
+  const [planTasks, setPlanTasks] = useState<DisplayPlanTask[]>(initialTodayPlanTasks);
   const [isScheduleModalOpen, setIsScheduleModalOpen] = useState(false);
 
-  // Flatten topics into daily study tasks
-  const tasks: (StudyTask & { topicId: string })[] = subjects.flatMap((subj) =>
+  // Fallback to topic derivation if no AI plan tasks exist yet
+  const fallbackTasks: DisplayPlanTask[] = subjects.flatMap((subj) =>
     subj.topics.map((t) => {
       let priority: Priority = "medium";
       let duration = "30 min";
@@ -53,7 +60,7 @@ export function DashboardClient({
       }
 
       return {
-        id: `task-${t.id}`,
+        id: `topic-task-${t.id}`,
         topicId: t.id,
         title: t.name,
         subject: subj.name,
@@ -64,6 +71,8 @@ export function DashboardClient({
       };
     })
   );
+
+  const activeDisplayTasks = planTasks.length > 0 ? planTasks : fallbackTasks;
 
   // Calculate dynamic metrics
   let totalTopics = 0;
@@ -104,35 +113,46 @@ export function DashboardClient({
     }
   });
 
-  // Handle task checkbox toggle with real database persistence
-  const handleTaskToggle = async (topicId: string, currentCompleted: boolean) => {
-    const nextCompleted = !currentCompleted;
-    const nextStatus = nextCompleted ? "COMPLETED" : "PENDING";
+  // Handle task checkbox toggle with persistence
+  const handleTaskToggle = async (task: DisplayPlanTask) => {
+    const nextCompleted = !task.completed;
 
-    // Optimistic UI update
-    setSubjects((prevSubjects) =>
-      prevSubjects.map((s) => ({
-        ...s,
-        topics: s.topics.map((t) =>
-          t.id === topicId ? { ...t, status: nextStatus } : t
-        ),
-      }))
-    );
+    if (planTasks.length > 0) {
+      // Optimistic update for plan tasks
+      setPlanTasks((prev) =>
+        prev.map((t) => (t.id === task.id ? { ...t, completed: nextCompleted } : t))
+      );
 
-    try {
-      const res = await fetch("/api/topics", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: topicId, status: nextStatus }),
-      });
-
-      if (!res.ok) {
-        // Revert on error
-        setSubjects(initialSubjects);
+      try {
+        await fetch("/api/tasks", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: task.id, completed: nextCompleted }),
+        });
+      } catch (err) {
+        console.error("Failed to toggle plan task:", err);
       }
-    } catch (err) {
-      console.error("Failed to persist task completion:", err);
-      setSubjects(initialSubjects);
+    } else if (task.topicId) {
+      // Fallback topic toggle
+      const nextStatus = nextCompleted ? "COMPLETED" : "PENDING";
+      setSubjects((prevSubjects) =>
+        prevSubjects.map((s) => ({
+          ...s,
+          topics: s.topics.map((t) =>
+            t.id === task.topicId ? { ...t, status: nextStatus } : t
+          ),
+        }))
+      );
+
+      try {
+        await fetch("/api/topics", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: task.topicId, status: nextStatus }),
+        });
+      } catch (err) {
+        console.error("Failed to toggle topic task:", err);
+      }
     }
   };
 
@@ -186,7 +206,7 @@ export function DashboardClient({
           </div>
 
           <Card className="overflow-hidden border-border bg-card">
-            {tasks.length === 0 ? (
+            {activeDisplayTasks.length === 0 ? (
               <div className="p-8 text-center space-y-3">
                 <span className="material-symbols-outlined text-muted-foreground text-4xl">
                   task_alt
@@ -195,21 +215,21 @@ export function DashboardClient({
                   No study tasks scheduled for today
                 </h4>
                 <p className="text-body-sm text-muted-foreground max-w-sm mx-auto">
-                  Add syllabus topics to your subjects to automatically generate daily study sessions.
+                  Generate an AI study plan to automatically schedule personalized daily study sessions.
                 </p>
-                <Link href="/subjects">
+                <Link href="/plan">
                   <Button variant="secondary" size="sm" className="mt-2">
-                    Manage Subjects
+                    Generate AI Plan
                   </Button>
                 </Link>
               </div>
             ) : (
-              tasks.slice(0, 5).map((task, index) => (
+              activeDisplayTasks.slice(0, 5).map((task, index) => (
                 <StudyTaskCard
                   key={task.id}
                   task={task}
-                  isLast={index === Math.min(tasks.length, 5) - 1}
-                  onToggle={() => handleTaskToggle(task.topicId, task.completed)}
+                  isLast={index === Math.min(activeDisplayTasks.length, 5) - 1}
+                  onToggle={() => handleTaskToggle(task)}
                 />
               ))
             )}
@@ -275,9 +295,6 @@ export function DashboardClient({
       <AdjustScheduleModal
         isOpen={isScheduleModalOpen}
         onClose={() => setIsScheduleModalOpen(false)}
-        onSaved={() => {
-          // Re-fetch or trigger refresh if needed
-        }}
       />
     </>
   );

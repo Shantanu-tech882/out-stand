@@ -29,6 +29,17 @@ export default async function DashboardPage() {
     }>;
   }> = [];
 
+  let todayPlanTasks: Array<{
+    id: string;
+    topicId: string | null;
+    title: string;
+    subject: string;
+    subjectIcon: string;
+    duration: string;
+    priority: "high" | "medium" | "review";
+    completed: boolean;
+  }> = [];
+
   try {
     const profile = await prisma.profile.findUnique({
       where: { userId: user.id },
@@ -68,6 +79,42 @@ export default async function DashboardPage() {
         status: t.status as "PENDING" | "WEAK" | "COMPLETED",
       })),
     }));
+
+    // Fetch active StudyPlan tasks for today
+    const activePlan = await prisma.studyPlan.findFirst({
+      where: { userId: user.id, isActive: true },
+      include: {
+        tasks: {
+          orderBy: { date: "asc" },
+        },
+      },
+    });
+
+    if (activePlan) {
+      const todayStr = new Date().toISOString().split("T")[0];
+      const matchingTasks = activePlan.tasks.filter((t) => {
+        const taskDateStr = t.date.toISOString().split("T")[0];
+        return taskDateStr === todayStr;
+      });
+
+      const displayTasks = matchingTasks.length > 0 ? matchingTasks : activePlan.tasks.slice(0, 5);
+
+      todayPlanTasks = displayTasks.map((t) => ({
+        id: t.id,
+        topicId: t.topicId,
+        title: t.title,
+        subject: t.subjectName,
+        subjectIcon: "book",
+        duration: `${t.durationMinutes} min`,
+        priority:
+          t.priority === "HIGH"
+            ? "high"
+            : t.priority === "REVIEW"
+            ? "review"
+            : "medium",
+        completed: t.completed,
+      }));
+    }
   } catch (error) {
     console.error("Database query error on Dashboard:", error);
   }
@@ -82,6 +129,7 @@ export default async function DashboardPage() {
       daysUntilExam={daysUntilExam}
       earliestSubjectName={earliestSubjectName}
       initialSubjects={subjects}
+      initialTodayPlanTasks={todayPlanTasks}
     />
   );
 }

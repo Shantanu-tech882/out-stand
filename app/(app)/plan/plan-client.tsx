@@ -2,27 +2,49 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
 import { AdjustScheduleModal } from "@/components/study/adjust-schedule-modal";
-import { Phase3Modal } from "@/components/study/phase3-modal";
 
-interface TopicItem {
+interface TaskItem {
   id: string;
-  name: string;
-  confidence: number;
-  status: "PENDING" | "WEAK" | "COMPLETED";
+  topicId: string | null;
+  subjectId: string | null;
+  title: string;
+  subjectName: string;
+  date: string;
+  durationMinutes: number;
+  priority: "HIGH" | "MEDIUM" | "REVIEW";
+  taskType: string;
+  reason: string | null;
+  completed: boolean;
+}
+
+interface ActivePlan {
+  id: string;
+  version: number;
+  summary: string | null;
+  createdAt: string;
+  tasks: TaskItem[];
 }
 
 interface SubjectItem {
   id: string;
   name: string;
   examDate: string;
-  topics: TopicItem[];
+  topics: Array<{
+    id: string;
+    name: string;
+    confidence: number;
+    status: string;
+  }>;
 }
 
 interface PlanClientProps {
+  initialPlan: ActivePlan | null;
   subjects: SubjectItem[];
   weekdayMinutes: number;
   weekendMinutes: number;
@@ -31,86 +53,152 @@ interface PlanClientProps {
 const DAYS_OF_WEEK = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"];
 
 export function PlanClient({
-  subjects: initialSubjects,
+  initialPlan,
+  subjects,
   weekdayMinutes,
   weekendMinutes,
 }: PlanClientProps) {
-  const [subjects, setSubjects] = useState<SubjectItem[]>(initialSubjects);
+  const router = useRouter();
+  const [activePlan, setActivePlan] = useState<ActivePlan | null>(initialPlan);
+  const [generating, setGenerating] = useState(false);
+  const [genError, setGenError] = useState<string | null>(null);
   const [isRescheduleOpen, setIsRescheduleOpen] = useState(false);
-  const [isPhase3NoticeOpen, setIsPhase3NoticeOpen] = useState(false);
 
-  // Flatten all topics and assign to days
-  const allTopics: Array<{
-    id: string;
-    name: string;
-    subjectName: string;
-    confidence: number;
-    status: "PENDING" | "WEAK" | "COMPLETED";
-    assignedDay: string;
-    durationMinutes: number;
-  }> = [];
+  // Group tasks by day of week
+  const groupedTasks: Record<string, TaskItem[]> = {
+    MON: [],
+    TUE: [],
+    WED: [],
+    THU: [],
+    FRI: [],
+    SAT: [],
+    SUN: [],
+  };
 
-  subjects.forEach((subj) => {
-    subj.topics.forEach((t, index) => {
-      const dayIndex = index % 7;
-      allTopics.push({
-        id: t.id,
-        name: t.name,
-        subjectName: subj.name,
-        confidence: t.confidence,
-        status: t.status,
-        assignedDay: DAYS_OF_WEEK[dayIndex],
-        durationMinutes: t.confidence <= 2 ? 45 : 30,
-      });
+  if (activePlan?.tasks) {
+    activePlan.tasks.forEach((task) => {
+      const taskDate = new Date(task.date);
+      const dayIndex = taskDate.getDay(); // 0 is Sun, 1 is Mon...
+      const dayName =
+        dayIndex === 0
+          ? "SUN"
+          : dayIndex === 1
+          ? "MON"
+          : dayIndex === 2
+          ? "TUE"
+          : dayIndex === 3
+          ? "WED"
+          : dayIndex === 4
+          ? "THU"
+          : dayIndex === 5
+          ? "FRI"
+          : "SAT";
+
+      if (groupedTasks[dayName]) {
+        groupedTasks[dayName].push(task);
+      }
     });
-  });
+  }
 
   // Calculate total weekly planned time
-  const totalPlannedMinutes = allTopics.reduce(
-    (acc, t) => acc + (t.status === "COMPLETED" ? 0 : t.durationMinutes),
-    0
-  );
+  const totalPlannedMinutes =
+    activePlan?.tasks.reduce(
+      (acc, t) => acc + (t.completed ? 0 : t.durationMinutes),
+      0
+    ) || 0;
+
   const plannedHours = Math.floor(totalPlannedMinutes / 60);
   const plannedMins = totalPlannedMinutes % 60;
 
-  // Handle task completion toggle
-  const handleToggleTask = async (topicId: string, currentStatus: string) => {
-    const nextStatus = currentStatus === "COMPLETED" ? "PENDING" : "COMPLETED";
-
-    // Optimistic update
-    setSubjects((prev) =>
-      prev.map((s) => ({
-        ...s,
-        topics: s.topics.map((t) =>
-          t.id === topicId ? { ...t, status: nextStatus } : t
-        ),
-      }))
-    );
+  // Trigger AI Plan Generation / Regeneration
+  const handleGeneratePlan = async () => {
+    setGenerating(true);
+    setGenError(null);
 
     try {
-      const res = await fetch("/api/topics", {
+      const res = await fetch("/api/ai/generate-plan", {
+        method: "POST",
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(
+          data.error || "Failed to generate AI study plan."
+        );
+      }
+
+      if (data.plan) {
+        setActivePlan(data.plan);
+        router.refresh();
+      }
+    } catch (err: unknown) {
+      console.error(err);
+      setGenError(
+        err instanceof Error
+          ? err.message
+          : "An unexpected error occurred during plan generation."
+      );
+    } finally {
+      setGenerating(false);
+    }
+  };
+
+  // Toggle task completion status
+  const handleToggleTask = async (taskId: string, currentCompleted: boolean) => {
+    const nextCompleted = !currentCompleted;
+
+    // Optimistic update
+    if (activePlan) {
+      setActivePlan({
+        ...activePlan,
+        tasks: activePlan.tasks.map((t) =>
+          t.id === taskId ? { ...t, completed: nextCompleted } : t
+        ),
+      });
+    }
+
+    try {
+      const res = await fetch("/api/tasks", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: topicId, status: nextStatus }),
+        body: JSON.stringify({ id: taskId, completed: nextCompleted }),
       });
 
       if (!res.ok) {
-        setSubjects(initialSubjects);
+        setActivePlan(initialPlan);
       }
     } catch (err) {
       console.error(err);
-      setSubjects(initialSubjects);
+      setActivePlan(initialPlan);
     }
   };
 
   return (
     <>
-      <PageHeader title="Weekly Study Plan">
-        <Button variant="secondary" onClick={() => setIsPhase3NoticeOpen(true)}>
-          <span className="material-symbols-outlined text-[18px]">
-            autorenew
+      <PageHeader
+        title={
+          activePlan
+            ? `Weekly Study Plan (v${activePlan.version})`
+            : "Weekly Study Plan"
+        }
+      >
+        <Button
+          variant="secondary"
+          onClick={handleGeneratePlan}
+          disabled={generating}
+        >
+          <span
+            className={`material-symbols-outlined text-[18px] ${
+              generating ? "animate-spin" : ""
+            }`}
+          >
+            {generating ? "sync" : "auto_awesome"}
           </span>
-          Regenerate Plan
+          {generating
+            ? "Generating AI Plan..."
+            : activePlan
+            ? "Regenerate AI Plan"
+            : "Generate AI Plan"}
         </Button>
         <Button onClick={() => setIsRescheduleOpen(true)}>
           <span className="material-symbols-outlined text-[18px]">
@@ -120,7 +208,37 @@ export function PlanClient({
         </Button>
       </PageHeader>
 
-      <p className="text-body-md text-muted-foreground flex items-center mb-xl -mt-lg">
+      {/* Plan Strategy Summary or Error Notification */}
+      {genError && (
+        <Card className="p-4 mb-6 border-destructive/30 bg-destructive-container/20 text-destructive text-body-sm flex justify-between items-center">
+          <div className="flex items-center gap-2">
+            <span className="material-symbols-outlined text-lg">warning</span>
+            <span>{genError}</span>
+          </div>
+          <button
+            onClick={() => setGenError(null)}
+            className="text-xs underline hover:no-underline ml-4"
+          >
+            Dismiss
+          </button>
+        </Card>
+      )}
+
+      {activePlan?.summary && (
+        <Card className="p-4 mb-6 border-primary/30 bg-primary-muted/20 text-body-sm flex items-start gap-3">
+          <span className="material-symbols-outlined text-primary text-xl mt-0.5 shrink-0">
+            auto_awesome
+          </span>
+          <div>
+            <span className="font-bold text-foreground block mb-0.5">
+              AI Strategy Summary (v{activePlan.version}):
+            </span>
+            <p className="text-muted-foreground">{activePlan.summary}</p>
+          </div>
+        </Card>
+      )}
+
+      <p className="text-body-md text-muted-foreground flex items-center mb-xl -mt-sm">
         <span className="material-symbols-outlined text-[18px] mr-1 text-primary">
           schedule
         </span>
@@ -129,27 +247,39 @@ export function PlanClient({
         {weekdayMinutes}m weekdays, {weekendMinutes}m weekends).
       </p>
 
-      {allTopics.length === 0 ? (
+      {/* Main Study Plan Board */}
+      {!activePlan || activePlan.tasks.length === 0 ? (
         <Card className="p-12 text-center space-y-4 max-w-lg mx-auto border-border bg-card">
           <div className="w-16 h-16 rounded-full bg-primary-muted flex items-center justify-center mx-auto text-primary mb-2">
             <span className="material-symbols-outlined text-4xl">
-              calendar_today
+              auto_awesome
             </span>
           </div>
           <h3 className="text-headline-md font-bold text-foreground">
-            No study sessions planned yet
+            No active AI Study Plan
           </h3>
           <p className="text-body-sm text-muted-foreground leading-relaxed">
-            Add syllabus topics to your active subjects to populate your weekly study schedule.
+            Generate an optimized, personalized study schedule derived from your subject exam dates, topic confidence levels, and study availability.
           </p>
-          <Link href="/subjects">
-            <Button className="mt-2">Go to Subjects</Button>
-          </Link>
+          <div className="pt-2 flex justify-center gap-3">
+            {subjects.length === 0 ? (
+              <Link href="/subjects">
+                <Button>Add Subjects First</Button>
+              </Link>
+            ) : (
+              <Button onClick={handleGeneratePlan} disabled={generating}>
+                <span className="material-symbols-outlined text-lg">
+                  auto_awesome
+                </span>
+                {generating ? "Generating AI Plan..." : "Generate AI Study Plan"}
+              </Button>
+            )}
+          </div>
         </Card>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-4 gap-lg">
           {DAYS_OF_WEEK.map((day) => {
-            const dayTasks = allTopics.filter((t) => t.assignedDay === day);
+            const dayTasks = groupedTasks[day] || [];
 
             return (
               <div key={day} className="flex flex-col gap-md">
@@ -176,60 +306,90 @@ export function PlanClient({
                     <Card
                       key={task.id}
                       className={`p-md transition-all hover:border-primary duration-200 group relative overflow-hidden border-border bg-card ${
-                        task.status === "COMPLETED" ? "opacity-60" : ""
+                        task.completed ? "opacity-60" : ""
                       }`}
                     >
                       <div className="flex justify-between items-start mb-2 gap-2">
                         <span className="text-label-sm px-2 py-0.5 rounded bg-accent text-foreground font-medium border border-border">
                           {task.subjectName}
                         </span>
-                        <button
-                          onClick={() => handleToggleTask(task.id, task.status)}
-                          className="text-muted-foreground hover:text-primary transition-colors"
-                          aria-label={`Mark ${task.name} as ${
-                            task.status === "COMPLETED"
-                              ? "incomplete"
-                              : "complete"
-                          }`}
-                        >
-                          <span
-                            className={`material-symbols-outlined text-[20px] ${
-                              task.status === "COMPLETED"
-                                ? "text-primary"
-                                : "text-muted-foreground"
+                        <div className="flex items-center gap-2">
+                          <Badge
+                            variant={
+                              task.completed
+                                ? "success"
+                                : task.priority === "HIGH"
+                                ? "high"
+                                : task.priority === "REVIEW"
+                                ? "review"
+                                : "medium"
+                            }
+                          >
+                            {task.completed
+                              ? "Done"
+                              : task.priority}
+                          </Badge>
+                          <button
+                            onClick={() =>
+                              handleToggleTask(task.id, task.completed)
+                            }
+                            className="text-muted-foreground hover:text-primary transition-colors"
+                            aria-label={`Mark ${task.title} as ${
+                              task.completed ? "incomplete" : "complete"
                             }`}
-                            style={{
-                              fontVariationSettings:
-                                task.status === "COMPLETED"
+                          >
+                            <span
+                              className={`material-symbols-outlined text-[20px] ${
+                                task.completed
+                                  ? "text-primary"
+                                  : "text-muted-foreground"
+                              }`}
+                              style={{
+                                fontVariationSettings: task.completed
                                   ? "'FILL' 1"
                                   : undefined,
-                            }}
-                          >
-                            {task.status === "COMPLETED"
-                              ? "check_circle"
-                              : "radio_button_unchecked"}
-                          </span>
-                        </button>
+                              }}
+                            >
+                              {task.completed
+                                ? "check_circle"
+                                : "radio_button_unchecked"}
+                            </span>
+                          </button>
+                        </div>
                       </div>
+
                       <h4
                         className={`text-body-md font-semibold mb-1 ${
-                          task.status === "COMPLETED"
+                          task.completed
                             ? "text-muted-foreground line-through decoration-border"
                             : "text-foreground"
                         }`}
                       >
-                        {task.name}
+                        {task.title}
                       </h4>
-                      <div className="flex items-center text-body-sm text-muted-foreground">
-                        <span className="material-symbols-outlined text-[16px] mr-1">
-                          timer
+
+                      <div className="flex items-center text-body-sm text-muted-foreground gap-2">
+                        <span className="flex items-center">
+                          <span className="material-symbols-outlined text-[16px] mr-1">
+                            timer
+                          </span>
+                          {task.durationMinutes} min
                         </span>
-                        {task.durationMinutes} min
-                        <span className="mx-2 opacity-40">•</span>
-                        <span className="text-xs text-primary font-medium">
-                          Confidence {task.confidence}/5
-                        </span>
+                        {task.taskType && (
+                          <>
+                            <span className="opacity-40">•</span>
+                            <span className="text-xs uppercase tracking-wider text-primary font-medium">
+                              {task.taskType}
+                            </span>
+                          </>
+                        )}
                       </div>
+
+                      {task.reason && (
+                        <p className="text-xs text-muted-foreground/80 mt-2 pt-2 border-t border-border/40 italic">
+                          &ldquo;{task.reason}&rdquo;
+                        </p>
+                      )}
                     </Card>
                   ))
                 )}
@@ -243,12 +403,9 @@ export function PlanClient({
       <AdjustScheduleModal
         isOpen={isRescheduleOpen}
         onClose={() => setIsRescheduleOpen(false)}
-      />
-
-      {/* Phase 3 Roadmap Notice */}
-      <Phase3Modal
-        isOpen={isPhase3NoticeOpen}
-        onClose={() => setIsPhase3NoticeOpen(false)}
+        onSaved={() => {
+          router.refresh();
+        }}
       />
     </>
   );
