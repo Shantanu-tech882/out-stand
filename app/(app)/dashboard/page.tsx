@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { calculateDailyMetrics } from "@/lib/daily-metrics";
+import { calculateAdvancedAnalytics } from "@/lib/analytics-engine";
 import { DashboardClient } from "./dashboard-client";
 
 export default async function DashboardPage() {
@@ -19,5 +20,7 @@ export default async function DashboardPage() {
     redirect("/onboarding");
   }
 
-  return <DashboardClient metrics={metrics} />;
+  const analytics = await calculateAdvancedAnalytics(user.id);
+
+  return <DashboardClient metrics={metrics} analytics={analytics} />;
 }

@@ -45,14 +45,17 @@ model Subject {
 }
 
 model Topic {
-  id         String      @id @default(uuid())
-  subjectId  String
-  subject    Subject     @relation(fields: [subjectId], references: [id], onDelete: Cascade)
-  name       String
-  confidence Int         @default(3)
-  status     TopicStatus @default(PENDING)
-  createdAt  DateTime    @default(now())
-  updatedAt  DateTime    @updatedAt
+  id             String      @id @default(uuid())
+  subjectId      String
+  subject        Subject     @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  name           String
+  confidence     Int         @default(3)
+  status         TopicStatus @default(PENDING)
+  reviewStage    Int         @default(0)
+  lastReviewedAt DateTime?
+  nextReviewAt   DateTime?
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
 
   @@index([subjectId])
 }

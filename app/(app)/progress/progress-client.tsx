@@ -1,310 +1,386 @@
 "use client";
 
-import Link from "next/link";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { PageHeader } from "@/components/layout/page-header";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
-import type { DailyMetricsResult } from "@/lib/daily-metrics";
-import type { Priority } from "@/types";
-
-interface TopicData {
-  id: string;
-  name: string;
-  confidence: number;
-  status: "PENDING" | "WEAK" | "COMPLETED";
-}
-
-interface SubjectData {
-  id: string;
-  name: string;
-  examDate: string;
-  topics: TopicData[];
-}
+import type { AdvancedAnalyticsResult } from "@/lib/analytics-engine";
 
 interface ProgressClientProps {
-  metrics: DailyMetricsResult;
-  subjects: SubjectData[];
-  weekdayMinutes: number;
-  weekendMinutes: number;
+  analytics: AdvancedAnalyticsResult;
 }
 
-const SUBJECT_COLORS = ["#4F6BFF", "#a78bfa", "#60a5fa", "#f472b6", "#fbbf24", "#4ade80"];
+export function ProgressClient({ analytics }: ProgressClientProps) {
+  const router = useRouter();
+  const [timeframe, setTimeframe] = useState<"7d" | "30d">("7d");
+  const [loadingReview, setLoadingReview] = useState<string | null>(null);
 
-export function ProgressClient({
-  metrics,
-  subjects,
-  weekdayMinutes,
-  weekendMinutes,
-}: ProgressClientProps) {
-  // Extract focus areas (weak or low-confidence topics)
-  const focusAreas: Array<{
-    subject: string;
-    topicName: string;
-    description: string;
-    priority: Priority;
-  }> = [];
+  const activeTrends = timeframe === "7d" ? analytics.trends7Days : analytics.trends30Days;
+  const maxMinsInTrend = Math.max(
+    ...activeTrends.map((t) => Math.max(t.plannedMinutes, t.actualMinutes)),
+    120
+  );
 
-  subjects.forEach((s) => {
-    s.topics.forEach((t) => {
-      if (t.status === "WEAK" || t.confidence <= 2) {
-        focusAreas.push({
-          subject: s.name,
-          topicName: t.name,
-          description: `Confidence level is ${t.confidence}/5. Needs dedicated review time.`,
-          priority: t.confidence <= 1 ? "high" : "review",
-        });
+  const weeklyActualHours = (analytics.weeklyActualMinutes / 60).toFixed(1);
+  const weeklyPlannedHours = (analytics.weeklyPlannedMinutes / 60).toFixed(1);
+  const monthlyActualHours = (analytics.monthlyActualMinutes / 60).toFixed(1);
+
+  const handleTriggerReview = async (topicId: string) => {
+    setLoadingReview(topicId);
+    try {
+      const res = await fetch("/api/reviews", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ topicId }),
+      });
+
+      if (res.ok) {
+        router.refresh();
       }
-    });
-  });
-
-  // Calculate subject mastery
-  const subjectMastery = subjects.map((s, idx) => {
-    const total = s.topics.length;
-    const completed = s.topics.filter((t) => t.status === "COMPLETED").length;
-    const percent = total > 0 ? Math.round((completed / total) * 100) : 0;
-
-    return {
-      id: s.id,
-      name: s.name,
-      icon: "book",
-      color: SUBJECT_COLORS[idx % SUBJECT_COLORS.length],
-      progress: percent,
-      totalTopics: total,
-    };
-  });
-
-  const weeklyActualHours = (metrics.weeklyActualMinutes / 60).toFixed(1);
-  const weeklyPlannedHours = (metrics.weeklyPlannedMinutes / 60).toFixed(1);
+    } catch (err) {
+      console.error("Failed to trigger review:", err);
+    } finally {
+      setLoadingReview(null);
+    }
+  };
 
   return (
     <>
       <PageHeader
-        title="Progress Analytics"
-        description="Real-time insights into your study trajectory, streak, and topic mastery."
+        title="Learning Intelligence & Analytics"
+        description="Comprehensive analytics, weak topic diagnostics, and spaced repetition review schedules."
       />
 
-      {/* Bento Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
-        {/* Overall Journey Ring */}
-        <Card className="md:col-span-4 p-6 flex flex-col items-center justify-center relative overflow-hidden border-border bg-card">
-          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,var(--primary-muted),transparent)] opacity-20 pointer-events-none" />
-          <h3 className="text-label-md font-bold text-muted-foreground self-start w-full border-b border-border pb-4 mb-6">
-            Overall Journey
-          </h3>
-          <div className="relative w-48 h-48 flex items-center justify-center mb-4">
-            <svg
-              className="w-full h-full transform -rotate-90"
-              viewBox="0 0 36 36"
-            >
-              <path
-                className="text-surface-2"
-                d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="3"
-              />
-              <path
-                className="text-primary transition-all duration-700"
-                d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
-                fill="none"
-                stroke="currentColor"
-                strokeDasharray={`${metrics.curriculumReadinessPercent}, 100`}
-                strokeLinecap="round"
-                strokeWidth="3"
-              />
-            </svg>
-            <div className="absolute flex flex-col items-center justify-center">
-              <span className="text-display font-bold text-foreground">
-                {metrics.curriculumReadinessPercent}
-                <span className="text-2xl text-muted-foreground">%</span>
-              </span>
-              <span className="text-label-sm text-muted-foreground uppercase tracking-wider mt-1 font-semibold">
-                Readiness
-              </span>
-            </div>
+      {/* 1. Study Overview Bento */}
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-6">
+        {/* Streak */}
+        <Card className="p-5 border-border bg-card flex items-center gap-4">
+          <div className="w-12 h-12 rounded-xl bg-warning/10 text-warning flex items-center justify-center shrink-0">
+            <span className="material-symbols-outlined text-3xl">local_fire_department</span>
           </div>
-
-          <div className="flex justify-between w-full mt-4 pt-4 border-t border-border/50">
-            <div className="text-center">
-              <div className="text-label-sm text-muted-foreground">Topics</div>
-              <div className="text-label-md font-bold text-foreground">
-                {metrics.completedTopicsCount}/{metrics.totalTopicsCount}
-              </div>
+          <div>
+            <div className="text-display-sm font-bold text-foreground">
+              {analytics.currentStreak} {analytics.currentStreak === 1 ? "Day" : "Days"}
             </div>
-            <div className="text-center">
-              <div className="text-label-sm text-muted-foreground">Streak</div>
-              <div className="text-label-md font-bold text-warning flex items-center gap-1 justify-center">
-                <span className="material-symbols-outlined text-[16px]">
-                  local_fire_department
-                </span>
-                {metrics.currentStreak} Days
-              </div>
+            <div className="text-label-sm text-muted-foreground uppercase tracking-wider font-semibold">
+              Current Streak
             </div>
           </div>
         </Card>
 
-        {/* Rhythm of Focus (Planned vs Actual Study Hours) */}
-        <Card className="md:col-span-8 p-6 flex flex-col border-border bg-card">
-          <div className="flex justify-between items-center border-b border-border pb-4 mb-6">
-            <h3 className="text-label-md font-bold text-muted-foreground">
-              Rhythm of Focus (Planned vs Actual)
-            </h3>
-            <div className="flex items-center gap-2 text-muted-foreground text-label-sm">
-              <span className="w-3 h-3 rounded-sm bg-primary inline-block" />{" "}
-              Weekday Target ({weekdayMinutes}m)
-              <span className="w-3 h-3 rounded-sm bg-surface-2 border border-border inline-block ml-3" />{" "}
-              Weekend Target ({weekendMinutes}m)
+        {/* Consistency Score */}
+        <Card className="p-5 border-border bg-card flex items-center gap-4">
+          <div className="w-12 h-12 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+            <span className="material-symbols-outlined text-3xl">verified</span>
+          </div>
+          <div>
+            <div className="text-display-sm font-bold text-primary">
+              {analytics.consistencyScorePercent}%
+            </div>
+            <div className="text-label-sm text-muted-foreground uppercase tracking-wider font-semibold">
+              Completion Rate
             </div>
           </div>
+        </Card>
 
-          <div className="flex-1 flex items-end justify-between gap-2 h-56 mt-2">
-            {[
-              { day: "M", depth: Math.min(100, Math.round((weekdayMinutes / 300) * 100)) },
-              { day: "T", depth: Math.min(100, Math.round((weekdayMinutes / 300) * 100)) },
-              { day: "W", depth: Math.min(100, Math.round((weekdayMinutes / 300) * 100)) },
-              { day: "T", depth: Math.min(100, Math.round((weekdayMinutes / 300) * 100)) },
-              { day: "F", depth: Math.min(100, Math.round((weekdayMinutes / 300) * 100)) },
-              { day: "S", depth: Math.min(100, Math.round((weekendMinutes / 300) * 100)) },
-              { day: "S", depth: Math.min(100, Math.round((weekendMinutes / 300) * 100)) },
-            ].map((bar, i) => (
-              <div
-                key={i}
-                className="flex flex-col items-center flex-1 h-full justify-end"
+        {/* 7-Day Focus Time */}
+        <Card className="p-5 border-border bg-card flex items-center gap-4">
+          <div className="w-12 h-12 rounded-xl bg-surface-2 text-foreground flex items-center justify-center shrink-0 border border-border">
+            <span className="material-symbols-outlined text-3xl">schedule</span>
+          </div>
+          <div>
+            <div className="text-display-sm font-bold text-foreground">
+              {weeklyActualHours}h
+            </div>
+            <div className="text-label-sm text-muted-foreground uppercase tracking-wider font-semibold">
+              7-Day Focus Time ({weeklyPlannedHours}h Target)
+            </div>
+          </div>
+        </Card>
+
+        {/* 30-Day Focus Time */}
+        <Card className="p-5 border-border bg-card flex items-center gap-4">
+          <div className="w-12 h-12 rounded-xl bg-surface-2 text-foreground flex items-center justify-center shrink-0 border border-border">
+            <span className="material-symbols-outlined text-3xl">calendar_month</span>
+          </div>
+          <div>
+            <div className="text-display-sm font-bold text-foreground">
+              {monthlyActualHours}h
+            </div>
+            <div className="text-label-sm text-muted-foreground uppercase tracking-wider font-semibold">
+              30-Day Focus Time
+            </div>
+          </div>
+        </Card>
+      </div>
+
+      {/* 2. Interactive Focus Time Trend Chart */}
+      <Card className="p-6 border-border bg-card mb-6">
+        <div className="flex flex-wrap justify-between items-center border-b border-border pb-4 mb-6 gap-3">
+          <div>
+            <h3 className="text-headline-sm font-bold text-foreground">
+              Study Time Trends
+            </h3>
+            <p className="text-body-sm text-muted-foreground">
+              Planned target vs actual logged study time
+            </p>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2 text-xs text-muted-foreground mr-2">
+              <span className="w-3 h-3 rounded bg-primary inline-block" /> Actual Focus
+              <span className="w-3 h-3 rounded bg-surface-2 border border-border inline-block ml-2" /> Planned Target
+            </div>
+
+            <div className="flex border border-border rounded-lg p-0.5 bg-accent/40">
+              <button
+                onClick={() => setTimeframe("7d")}
+                className={`px-3 py-1 text-xs font-semibold rounded-md transition-colors ${
+                  timeframe === "7d"
+                    ? "bg-card text-foreground shadow-sm"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
               >
-                <div className="w-full max-w-[40px] flex flex-col gap-1 justify-end h-full">
+                7 Days
+              </button>
+              <button
+                onClick={() => setTimeframe("30d")}
+                className={`px-3 py-1 text-xs font-semibold rounded-md transition-colors ${
+                  timeframe === "30d"
+                    ? "bg-card text-foreground shadow-sm"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                30 Days
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Dual Bar SVG Chart */}
+        <div className="flex items-end justify-between gap-1.5 h-64 pt-4 px-2">
+          {activeTrends.map((pt, idx) => {
+            const actualHeight = Math.max(4, Math.round((pt.actualMinutes / maxMinsInTrend) * 100));
+            const plannedHeight = Math.max(4, Math.round((pt.plannedMinutes / maxMinsInTrend) * 100));
+
+            return (
+              <div key={idx} className="flex flex-col items-center flex-1 h-full justify-end group">
+                <div className="w-full flex items-end justify-center gap-1 h-full">
+                  {/* Planned Bar */}
                   <div
-                    className={`w-full rounded-t-sm transition-all duration-500 ${
-                      i >= 5 ? "bg-surface-2 border border-border" : "bg-primary"
-                    }`}
-                    style={{ height: `${bar.depth}%` }}
+                    className="w-2.5 bg-surface-2 border border-border rounded-t-sm transition-all duration-300 group-hover:bg-accent"
+                    style={{ height: `${plannedHeight}%` }}
+                    title={`Planned: ${pt.plannedMinutes} mins`}
+                  />
+                  {/* Actual Bar */}
+                  <div
+                    className="w-2.5 bg-primary rounded-t-sm transition-all duration-300 group-hover:brightness-110"
+                    style={{ height: `${actualHeight}%` }}
+                    title={`Actual: ${pt.actualMinutes} mins`}
                   />
                 </div>
-                <span className="text-label-sm text-muted-foreground mt-2 font-medium">
-                  {bar.day}
+                <span className="text-[10px] text-muted-foreground mt-2 font-medium truncate max-w-full">
+                  {pt.dayLabel}
                 </span>
               </div>
-            ))}
-          </div>
+            );
+          })}
+        </div>
+      </Card>
 
-          <div className="pt-4 border-t border-border mt-4 flex justify-between items-center text-body-sm text-muted-foreground">
-            <span>
-              Total Logged Study Time:{" "}
-              <strong className="text-foreground font-bold">{weeklyActualHours}h</strong>
-            </span>
-            <span>
-              Total Planned:{" "}
-              <strong className="text-foreground font-bold">{weeklyPlannedHours}h</strong>
-            </span>
-          </div>
-        </Card>
-
-        {/* Areas for Focus */}
-        <Card className="md:col-span-6 p-6 border-border bg-card">
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-6 mb-6">
+        {/* 3. Weak Topics & Diagnostics (Col 6) */}
+        <Card className="md:col-span-6 p-6 border-border bg-card flex flex-col">
           <div className="flex justify-between items-center border-b border-border pb-4 mb-4">
-            <h3 className="text-label-md font-bold text-muted-foreground">
-              Areas for Focus
+            <h3 className="text-headline-sm font-bold text-foreground">
+              Weak Topic Diagnostics
             </h3>
-            <Link
-              href="/subjects"
-              className="text-primary hover:underline text-label-sm flex items-center gap-1 font-semibold"
-            >
-              Manage Subjects
-              <span className="material-symbols-outlined text-[16px]">
-                arrow_forward
-              </span>
-            </Link>
+            <Badge variant="high">
+              {analytics.weakTopics.length} {analytics.weakTopics.length === 1 ? "Topic" : "Topics"}
+            </Badge>
           </div>
 
-          {focusAreas.length === 0 ? (
-            <div className="py-8 text-center text-muted-foreground space-y-2">
-              <span className="material-symbols-outlined text-3xl text-success">
-                check_circle
+          {analytics.weakTopics.length === 0 ? (
+            <div className="py-12 text-center text-muted-foreground space-y-2 my-auto">
+              <span className="material-symbols-outlined text-4xl text-success">
+                task_alt
               </span>
-              <p className="text-body-sm font-medium text-foreground">
+              <p className="text-body-md font-bold text-foreground">
                 No weak topics identified!
               </p>
-              <p className="text-xs text-muted-foreground">
-                All syllabus topics have confidence ratings of 3 or higher.
+              <p className="text-body-sm text-muted-foreground max-w-xs mx-auto">
+                All syllabus topics have confidence ratings {">="} 3 and steady study progress.
               </p>
             </div>
           ) : (
-            <ul className="space-y-3 max-h-[320px] overflow-y-auto pr-1">
-              {focusAreas.map((area, idx) => (
-                <li
-                  key={idx}
-                  className="bg-accent/50 border border-border rounded-lg p-4 flex items-start gap-4 hover:border-primary transition-colors group"
+            <div className="space-y-3 max-h-[380px] overflow-y-auto pr-1">
+              {analytics.weakTopics.map((wt) => (
+                <div
+                  key={wt.topicId}
+                  className="p-4 rounded-xl border border-border bg-accent/30 hover:bg-accent/60 transition-colors flex items-start gap-3"
                 >
-                  <div className="w-10 h-10 rounded bg-warning/10 flex items-center justify-center text-warning mt-1 shrink-0">
-                    <span className="material-symbols-outlined">warning</span>
+                  <div className="w-9 h-9 rounded-lg bg-warning/10 text-warning flex items-center justify-center shrink-0 mt-0.5">
+                    <span className="material-symbols-outlined text-xl">warning</span>
                   </div>
                   <div className="flex-1">
                     <div className="flex justify-between items-start mb-1 gap-2">
-                      <h4 className="text-label-md font-bold text-foreground group-hover:text-primary transition-colors">
-                        {area.topicName}{" "}
-                        <span className="text-muted-foreground font-normal">
-                          ({area.subject})
+                      <h4 className="text-label-md font-bold text-foreground">
+                        {wt.topicName}{" "}
+                        <span className="text-muted-foreground font-normal text-xs">
+                          ({wt.subjectName})
                         </span>
                       </h4>
-                      <Badge variant={area.priority}>
-                        {area.priority === "high" ? "Needs Review" : "Low Confidence"}
-                      </Badge>
+                      <Badge variant="high">Stage {wt.reviewStage}</Badge>
                     </div>
-                    <p className="text-body-sm text-muted-foreground leading-relaxed">
-                      {area.description}
+                    <p className="text-body-sm text-muted-foreground mb-2">
+                      {wt.reason}
                     </p>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => handleTriggerReview(wt.topicId)}
+                      disabled={loadingReview === wt.topicId}
+                      className="text-xs h-8"
+                    >
+                      <span className="material-symbols-outlined text-sm">edit_calendar</span>
+                      {loadingReview === wt.topicId ? "Scheduling..." : "Schedule Review"}
+                    </Button>
                   </div>
-                </li>
+                </div>
               ))}
-            </ul>
+            </div>
           )}
         </Card>
 
-        {/* Subject Mastery */}
-        <Card className="md:col-span-6 p-6 border-border bg-card">
-          <div className="flex justify-between items-center border-b border-border pb-4 mb-6">
-            <h3 className="text-label-md font-bold text-muted-foreground">
-              Subject Mastery
+        {/* 4. Subject Performance & Transparent Mastery (Col 6) */}
+        <Card className="md:col-span-6 p-6 border-border bg-card flex flex-col">
+          <div className="flex justify-between items-center border-b border-border pb-4 mb-4">
+            <h3 className="text-headline-sm font-bold text-foreground">
+              Subject Mastery & Progress
             </h3>
-            <span className="material-symbols-outlined text-muted-foreground text-[20px]">
+            <span className="material-symbols-outlined text-muted-foreground">
               leaderboard
             </span>
           </div>
 
-          {subjectMastery.length === 0 ? (
-            <div className="py-8 text-center text-muted-foreground space-y-2">
-              <span className="material-symbols-outlined text-3xl text-muted-foreground/60">
+          {analytics.subjectAnalytics.length === 0 ? (
+            <div className="py-12 text-center text-muted-foreground space-y-2 my-auto">
+              <span className="material-symbols-outlined text-4xl text-muted-foreground/60">
                 book
               </span>
+              <p className="text-body-md font-bold text-foreground">
+                No subjects added yet
+              </p>
               <p className="text-body-sm text-muted-foreground">
-                Add subjects to track individual subject mastery.
+                Add courses to track subject performance and topic mastery.
               </p>
             </div>
           ) : (
-            <div className="space-y-6">
-              {subjectMastery.map((subject) => (
-                <div key={subject.id}>
-                  <div className="flex justify-between items-center mb-2">
-                    <span className="text-label-md font-semibold text-foreground flex items-center gap-2">
-                      <span
-                        className="material-symbols-outlined text-[16px]"
-                        style={{ color: subject.color }}
-                      >
-                        {subject.icon}
-                      </span>
-                      {subject.name}
-                    </span>
-                    <span className="text-label-md font-bold text-foreground">
-                      {subject.progress}%
-                    </span>
+            <div className="space-y-5 max-h-[380px] overflow-y-auto pr-1">
+              {analytics.subjectAnalytics.map((sub) => (
+                <div key={sub.id} className="space-y-2 border-b border-border/40 pb-4 last:border-0 last:pb-0">
+                  <div className="flex justify-between items-center">
+                    <div>
+                      <h4 className="text-label-md font-bold text-foreground">
+                        {sub.name}
+                      </h4>
+                      <p className="text-xs text-muted-foreground">
+                        {sub.completedTopics} of {sub.totalTopics} topics completed ·{" "}
+                        {(sub.actualMinutes / 60).toFixed(1)}h studied
+                      </p>
+                    </div>
+                    {sub.insufficientData ? (
+                      <Badge variant="medium">Not enough data yet</Badge>
+                    ) : (
+                      <div className="text-right">
+                        <span className="text-headline-sm font-bold text-primary">
+                          {sub.masteryScorePercent}%
+                        </span>
+                        <span className="block text-[10px] text-muted-foreground uppercase font-semibold">
+                          Mastery
+                        </span>
+                      </div>
+                    )}
                   </div>
-                  <Progress value={subject.progress} size="md" />
+                  {!sub.insufficientData && (
+                    <Progress value={sub.masteryScorePercent} size="sm" />
+                  )}
                 </div>
               ))}
             </div>
           )}
         </Card>
       </div>
+
+      {/* 5. Spaced Repetition Upcoming Schedule */}
+      <Card className="p-6 border-border bg-card">
+        <div className="flex justify-between items-center border-b border-border pb-4 mb-4">
+          <div>
+            <h3 className="text-headline-sm font-bold text-foreground">
+              Spaced Repetition Review Schedule
+            </h3>
+            <p className="text-body-sm text-muted-foreground">
+              Deterministic review intervals (+1d, +3d, +7d, +14d) generated from study activity
+            </p>
+          </div>
+          <Badge variant="review">
+            {analytics.upcomingReviews.length} Upcoming
+          </Badge>
+        </div>
+
+        {analytics.upcomingReviews.length === 0 ? (
+          <div className="py-10 text-center text-muted-foreground space-y-2">
+            <span className="material-symbols-outlined text-4xl text-primary/60">
+              history_edu
+            </span>
+            <p className="text-body-md font-bold text-foreground">
+              No reviews scheduled yet
+            </p>
+            <p className="text-body-sm text-muted-foreground max-w-sm mx-auto">
+              Complete study tasks to trigger automated spaced repetition review cycles.
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {analytics.upcomingReviews.map((rev) => (
+              <div
+                key={rev.topicId}
+                className="p-4 rounded-xl border border-border bg-accent/30 flex flex-col justify-between gap-3"
+              >
+                <div>
+                  <div className="flex justify-between items-start mb-1 gap-2">
+                    <span className="text-xs font-semibold text-primary">
+                      {rev.subjectName}
+                    </span>
+                    <Badge variant="review">Stage {rev.reviewStage}</Badge>
+                  </div>
+                  <h4 className="text-label-md font-bold text-foreground">
+                    {rev.topicName}
+                  </h4>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Target Date: <strong className="text-foreground">{rev.nextReviewAt}</strong>{" "}
+                    ({rev.daysUntilReview === 0 ? "Today" : `in ${rev.daysUntilReview} days`})
+                  </p>
+                </div>
+
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => handleTriggerReview(rev.topicId)}
+                  disabled={loadingReview === rev.topicId}
+                  className="w-full text-xs h-8"
+                >
+                  <span className="material-symbols-outlined text-sm">rotate_right</span>
+                  {loadingReview === rev.topicId ? "Updating..." : "Advance Review Stage"}
+                </Button>
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
     </>
   );
 }

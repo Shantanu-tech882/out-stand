@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { prisma } from "@/lib/prisma";
+import { triggerSpacedRepetitionOnCompletion } from "@/lib/spaced-repetition";
 
 export async function PATCH(request: Request) {
   try {
@@ -32,11 +33,13 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: "Task not found" }, { status: 404 });
     }
 
+    const wasAlreadyCompleted = task.completed;
+
     const updatedTask = await prisma.studyTask.update({
       where: { id },
       data: {
         completed,
-        completedAt: completed ? new Date() : null,
+        completedAt: completed ? (wasAlreadyCompleted ? task.completedAt : new Date()) : null,
         actualMinutes: completed
           ? task.actualMinutes > 0
             ? task.actualMinutes
@@ -45,7 +48,7 @@ export async function PATCH(request: Request) {
       },
     });
 
-    // If associated with a topic, sync topic status
+    // If newly completed and associated with a topic, sync topic status and trigger spaced repetition
     if (task.topicId) {
       const topic = await prisma.topic.findUnique({
         where: { id: task.topicId },
@@ -62,6 +65,14 @@ export async function PATCH(request: Request) {
           where: { id: task.topicId },
           data: { status: nextStatus },
         });
+
+        // Trigger spaced repetition ONLY on initial completion (not repeated requests)
+        if (completed && !wasAlreadyCompleted) {
+          await triggerSpacedRepetitionOnCompletion({
+            userId: user.id,
+            taskId: task.id,
+          });
+        }
       }
     }
 

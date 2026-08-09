@@ -11,12 +11,14 @@ import { AdjustScheduleModal } from "@/components/study/adjust-schedule-modal";
 import { StartSessionModal } from "@/components/study/start-session-modal";
 import { RescheduleTaskModal } from "@/components/study/reschedule-task-modal";
 import type { DailyMetricsResult } from "@/lib/daily-metrics";
+import type { AdvancedAnalyticsResult } from "@/lib/analytics-engine";
 
 interface DashboardClientProps {
   metrics: DailyMetricsResult;
+  analytics?: AdvancedAnalyticsResult;
 }
 
-export function DashboardClient({ metrics }: DashboardClientProps) {
+export function DashboardClient({ metrics, analytics }: DashboardClientProps) {
   const router = useRouter();
   const [isScheduleModalOpen, setIsScheduleModalOpen] = useState(false);
   const [selectedTaskForSession, setSelectedTaskForSession] = useState<{
@@ -65,6 +67,10 @@ export function DashboardClient({ metrics }: DashboardClientProps) {
   const plannedHours = (metrics.todayPlannedMinutes / 60).toFixed(1);
   const actualHours = (metrics.todayActualMinutes / 60).toFixed(1);
 
+  const reviewsDueTodayCount = analytics?.upcomingReviews.filter(
+    (r) => r.daysUntilReview === 0
+  ).length || 0;
+
   return (
     <>
       {/* Hero Header */}
@@ -94,21 +100,65 @@ export function DashboardClient({ metrics }: DashboardClientProps) {
           </div>
         </div>
 
-        {/* Streak Counter Badge */}
-        <div className="flex items-center gap-3 bg-card border border-border px-4 py-2.5 rounded-xl">
-          <div className="w-10 h-10 rounded-lg bg-warning/10 flex items-center justify-center text-warning">
-            <span className="material-symbols-outlined text-2xl">local_fire_department</span>
-          </div>
-          <div>
-            <div className="text-headline-sm font-bold text-foreground leading-none">
-              {metrics.currentStreak} {metrics.currentStreak === 1 ? "Day" : "Days"}
+        {/* Streak & Consistency Badges */}
+        <div className="flex items-center gap-3">
+          {analytics && (
+            <div className="flex items-center gap-3 bg-card border border-border px-4 py-2.5 rounded-xl">
+              <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center text-primary">
+                <span className="material-symbols-outlined text-2xl">verified</span>
+              </div>
+              <div>
+                <div className="text-headline-sm font-bold text-primary leading-none">
+                  {analytics.consistencyScorePercent}%
+                </div>
+                <div className="text-label-sm text-muted-foreground uppercase tracking-wider mt-0.5">
+                  Consistency
+                </div>
+              </div>
             </div>
-            <div className="text-label-sm text-muted-foreground uppercase tracking-wider mt-0.5">
-              Study Streak
+          )}
+
+          <div className="flex items-center gap-3 bg-card border border-border px-4 py-2.5 rounded-xl">
+            <div className="w-10 h-10 rounded-lg bg-warning/10 flex items-center justify-center text-warning">
+              <span className="material-symbols-outlined text-2xl">local_fire_department</span>
+            </div>
+            <div>
+              <div className="text-headline-sm font-bold text-foreground leading-none">
+                {metrics.currentStreak} {metrics.currentStreak === 1 ? "Day" : "Days"}
+              </div>
+              <div className="text-label-sm text-muted-foreground uppercase tracking-wider mt-0.5">
+                Study Streak
+              </div>
             </div>
           </div>
         </div>
       </section>
+
+      {/* Spaced Repetition Due Today Alert Banner */}
+      {reviewsDueTodayCount > 0 && (
+        <Card className="p-4 mb-4 border-primary/40 bg-primary/10 text-foreground flex justify-between items-center gap-3">
+          <div className="flex items-center gap-3">
+            <span className="material-symbols-outlined text-primary text-2xl">
+              history_edu
+            </span>
+            <div>
+              <h4 className="text-label-md font-bold text-foreground">
+                {reviewsDueTodayCount}{" "}
+                {reviewsDueTodayCount === 1 ? "spaced repetition review" : "spaced repetition reviews"}{" "}
+                due today
+              </h4>
+              <p className="text-body-sm text-muted-foreground">
+                Reinforce weak memory traces before forgetting.
+              </p>
+            </div>
+          </div>
+          <Link href="/progress">
+            <Button size="sm" variant="secondary">
+              View Reviews
+            </Button>
+          </Link>
+        </Card>
+      )}
 
       {/* Missed / Overdue Tasks Alert Banner */}
       {metrics.overdueTasks.length > 0 && (
