@@ -1,0 +1,152 @@
+@import url("https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap");
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+ * SmartStudy AI Design System
+ * Design tokens extracted from Stitch Obsidian Deep reference.
+ * Light theme derived with inverted luminance, same accent.
+ */
+
+@layer base {
+  :root {
+    /* ── Light Theme ── */
+    --background: #F8F9FC;
+    --foreground: #111318;
+
+    --surface-0: #F2F3F7;
+    --surface-1: #FFFFFF;
+    --surface-2: #F3F4F8;
+    --sidebar: #FAFBFE;
+    --border: #E2E5EB;
+    --border-hover: #C8CCD4;
+    --ring: #4F6BFF;
+    --input: #F5F6FA;
+
+    --primary: #4F6BFF;
+    --primary-foreground: #FFFFFF;
+    --primary-hover: #5A75FF;
+    --primary-muted: rgba(79, 107, 255, 0.1);
+    --primary-container: #DEE0FF;
+    --primary-container-foreground: #00105B;
+
+    --secondary: #6B7280;
+    --secondary-foreground: #FFFFFF;
+
+    --muted: #F3F4F6;
+    --muted-foreground: #6B7280;
+
+    --accent: #F3F4F8;
+    --accent-foreground: #111318;
+
+    --destructive: #DC2626;
+    --destructive-foreground: #FFFFFF;
+    --destructive-container: #FEE2E2;
+
+    --success: #16A34A;
+    --success-foreground: #FFFFFF;
+
+    --warning: #D97706;
+    --warning-foreground: #FFFFFF;
+    --warning-container: #FEF3C7;
+
+    --card: #FFFFFF;
+    --card-foreground: #111318;
+  }
+
+  .dark {
+    /* ── Obsidian Deep Dark Theme ── */
+    --background: #0B0D12;
+    --foreground: #F5F7FA;
+
+    --surface-0: #0B0D12;
+    --surface-1: #151922;
+    --surface-2: #1A1F29;
+    --sidebar: #10131A;
+    --border: #272D38;
+    --border-hover: #3A4150;
+    --ring: #4F6BFF;
+    --input: #10131A;
+
+    --primary: #4F6BFF;
+    --primary-foreground: #F5F7FA;
+    --primary-hover: #5A75FF;
+    --primary-muted: rgba(79, 107, 255, 0.2);
+    --primary-container: #7287FF;
+    --primary-container-foreground: #001A7F;
+
+    --secondary: #A7AFBF;
+    --secondary-foreground: #111318;
+
+    --muted: #1E1F25;
+    --muted-foreground: #A7AFBF;
+
+    --accent: #1A1F29;
+    --accent-foreground: #F5F7FA;
+
+    --destructive: #FFB4AB;
+    --destructive-foreground: #690005;
+    --destructive-container: #93000A;
+
+    --success: #4ADE80;
+    --success-foreground: #052E16;
+
+    --warning: #E66F1E;
+    --warning-foreground: #491C00;
+    --warning-container: #773200;
+
+    --card: #151922;
+    --card-foreground: #F5F7FA;
+  }
+
+  /* ── Base Resets ── */
+  * {
+    border-color: var(--border);
+  }
+
+  body {
+    background-color: var(--background);
+    color: var(--foreground);
+    font-feature-settings: "rlig" 1, "calt" 1;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  /* ── Scrollbar ── */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--border);
+    border-radius: 4px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--border-hover);
+  }
+}
+
+/* Custom checkbox checkmark */
+.checkbox-custom:checked {
+  background-image: none;
+}
+
+.checkbox-custom:checked::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 5px;
+  width: 4px;
+  height: 8px;
+  border: solid var(--primary-foreground);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}

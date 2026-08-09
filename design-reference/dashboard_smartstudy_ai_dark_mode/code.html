@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>SmartStudy AI - Dashboard</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    "colors": {
+                        "surface-container-lowest": "#0c0e13",
+                        "inverse-on-surface": "#2e3036",
+                        "tertiary-fixed-dim": "#ffb68f",
+                        "on-error-container": "#ffdad6",
+                        "on-primary-fixed": "#00105b",
+                        "surface-container-low": "#1a1b21",
+                        "outline": "#8e8fa1",
+                        "secondary-fixed": "#dee2f0",
+                        "surface-container": "#1e1f25",
+                        "on-error": "#690005",
+                        "on-secondary-fixed": "#171c26",
+                        "secondary": "#c2c6d4",
+                        "primary": "#bac3ff",
+                        "inverse-primary": "#2d4ce2",
+                        "tertiary-container": "#e66f1e",
+                        "outline-variant": "#444655",
+                        "on-tertiary-fixed-variant": "#773200",
+                        "surface-bright": "#37393f",
+                        "surface-dim": "#111318",
+                        "surface-variant": "#33353a",
+                        "surface-container-high": "#282a2f",
+                        "primary-fixed-dim": "#bac3ff",
+                        "on-tertiary-container": "#491c00",
+                        "on-tertiary-fixed": "#331200",
+                        "on-secondary": "#2b303b",
+                        "on-primary-container": "#001a7f",
+                        "on-surface-variant": "#c5c5d8",
+                        "surface": "#111318",
+                        "on-surface": "#e2e2e9",
+                        "on-primary-fixed-variant": "#002fc9",
+                        "on-background": "#e2e2e9",
+                        "secondary-container": "#444954",
+                        "background": "#111318",
+                        "on-tertiary": "#542100",
+                        "on-secondary-container": "#b4b8c6",
+                        "primary-fixed": "#dee0ff",
+                        "surface-tint": "#bac3ff",
+                        "error-container": "#93000a",
+                        "error": "#ffb4ab",
+                        "inverse-surface": "#e2e2e9",
+                        "primary-container": "#7287ff",
+                        "tertiary-fixed": "#ffdbca",
+                        "on-secondary-fixed-variant": "#424752",
+                        "tertiary": "#ffb68f",
+                        "on-primary": "#001f90",
+                        "surface-container-highest": "#33353a",
+                        "secondary-fixed-dim": "#c2c6d4"
+                    },
+                    "borderRadius": {
+                        "DEFAULT": "0.125rem",
+                        "lg": "0.25rem",
+                        "xl": "0.5rem",
+                        "full": "0.75rem"
+                    },
+                    "spacing": {
+                        "sm": "8px",
+                        "xs": "4px",
+                        "base": "4px",
+                        "container-max": "1280px",
+                        "gutter": "24px",
+                        "md": "16px",
+                        "margin-mobile": "16px",
+                        "lg": "24px",
+                        "xxl": "48px",
+                        "xl": "32px"
+                    },
+                    "fontFamily": {
+                        "label-sm": ["Hanken Grotesk"],
+                        "body-md": ["Hanken Grotesk"],
+                        "body-sm": ["Hanken Grotesk"],
+                        "headline-md": ["Hanken Grotesk"],
+                        "label-md": ["Hanken Grotesk"],
+                        "display": ["Hanken Grotesk"],
+                        "headline-lg": ["Hanken Grotesk"],
+                        "body-lg": ["Hanken Grotesk"],
+                        "headline-lg-mobile": ["Hanken Grotesk"]
+                    },
+                    "fontSize": {
+                        "label-sm": ["12px", { "lineHeight": "14px", "letterSpacing": "0.04em", "fontWeight": "500" }],
+                        "body-md": ["16px", { "lineHeight": "24px", "fontWeight": "400" }],
+                        "body-sm": ["14px", { "lineHeight": "20px", "fontWeight": "400" }],
+                        "headline-md": ["24px", { "lineHeight": "32px", "fontWeight": "600" }],
+                        "label-md": ["14px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "600" }],
+                        "display": ["48px", { "lineHeight": "56px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+                        "headline-lg": ["32px", { "lineHeight": "40px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+                        "body-lg": ["18px", { "lineHeight": "28px", "fontWeight": "400" }],
+                        "headline-lg-mobile": ["24px", { "lineHeight": "32px", "fontWeight": "600" }]
+                    }
+                }
+            }
+        }
+    </script>
+<style>
+        body { background-color: #0B0D12; color: #F5F7FA; }
+        .sidebar { background-color: #10131A; }
+        .card { background-color: #151922; border: 1px solid #272D38; }
+        .border-brand { border-color: #272D38; }
+        .text-muted { color: #A7AFBF; }
+        .bg-primary-accent { background-color: #4F6BFF; }
+        .text-primary-accent { color: #4F6BFF; }
+        .border-primary-accent { border-color: #4F6BFF; }
+        
+        .checkbox-custom {
+            appearance: none;
+            background-color: #10131A;
+            border: 1px solid #272D38;
+            border-radius: 4px;
+            display: inline-block;
+            position: relative;
+            cursor: pointer;
+        }
+        .checkbox-custom:checked {
+            background-color: #4F6BFF;
+            border-color: #4F6BFF;
+        }
+        .checkbox-custom:checked::after {
+            content: '';
+            position: absolute;
+            top: 2px;
+            left: 5px;
+            width: 4px;
+            height: 8px;
+            border: solid #F5F7FA;
+            border-width: 0 2px 2px 0;
+            transform: rotate(45deg);
+        }
+    </style>
+</head>
+<body class="flex h-screen overflow-hidden font-body-md text-body-md">
+<!-- Desktop SideNavBar -->
+<aside class="sidebar hidden md:flex flex-col h-screen w-[280px] fixed left-0 top-0 border-r border-brand z-10 py-lg">
+<div class="px-gutter mb-xl flex items-center gap-3">
+<div class="w-8 h-8 rounded-lg bg-primary-accent flex items-center justify-center">
+<span class="material-symbols-outlined text-white" style="font-variation-settings: 'FILL' 1;">school</span>
+</div>
+<div>
+<h1 class="font-headline-md text-[20px] font-bold leading-tight">SmartStudy AI</h1>
+<p class="font-label-sm text-label-sm text-muted">Personalized Learning</p>
+</div>
+</div>
+<nav class="flex-1 flex flex-col gap-1 px-md">
+<!-- Active: Dashboard -->
+<a class="flex items-center gap-3 px-4 py-3 bg-[#1A1F29] border-l-4 border-primary-accent text-[#F5F7FA] rounded-r-lg group hover:bg-[#1A1F29]/80 transition-colors" href="#">
+<span class="material-symbols-outlined">dashboard</span>
+<span class="font-label-md text-label-md">Dashboard</span>
+</a>
+<a class="flex items-center gap-3 px-4 py-3 text-muted hover:text-[#F5F7FA] hover:bg-[#1A1F29]/50 rounded-r-lg border-l-4 border-transparent transition-colors" href="#">
+<span class="material-symbols-outlined">book</span>
+<span class="font-label-md text-label-md">Subjects</span>
+</a>
+<a class="flex items-center gap-3 px-4 py-3 text-muted hover:text-[#F5F7FA] hover:bg-[#1A1F29]/50 rounded-r-lg border-l-4 border-transparent transition-colors" href="#">
+<span class="material-symbols-outlined">calendar_today</span>
+<span class="font-label-md text-label-md">Plan</span>
+</a>
+<a class="flex items-center gap-3 px-4 py-3 text-muted hover:text-[#F5F7FA] hover:bg-[#1A1F29]/50 rounded-r-lg border-l-4 border-transparent transition-colors" href="#">
+<span class="material-symbols-outlined">insights</span>
+<span class="font-label-md text-label-md">Progress</span>
+</a>
+<a class="flex items-center gap-3 px-4 py-3 text-muted hover:text-[#F5F7FA] hover:bg-[#1A1F29]/50 rounded-r-lg border-l-4 border-transparent transition-colors" href="#">
+<span class="material-symbols-outlined">settings</span>
+<span class="font-label-md text-label-md">Settings</span>
+</a>
+</nav>
+<div class="px-md mt-auto">
+<div class="card p-4 rounded-xl mb-4">
+<div class="flex justify-between items-center mb-2">
+<span class="font-label-sm text-label-sm text-muted">Daily Progress</span>
+<span class="font-label-sm text-label-sm text-primary-accent">1/3</span>
+</div>
+<div class="w-full bg-[#0B0D12] rounded-full h-1.5 mb-4">
+<div class="bg-primary-accent h-1.5 rounded-full" style="width: 33%"></div>
+</div>
+<div class="flex justify-between items-center">
+<span class="font-label-sm text-label-sm text-muted">Study Streak</span>
+<div class="flex items-center gap-1">
+<span class="material-symbols-outlined text-[#e66f1e] text-[16px]" style="font-variation-settings: 'FILL' 1;">local_fire_department</span>
+<span class="font-label-sm text-label-sm text-[#F5F7FA]">5 days</span>
+</div>
+</div>
+</div>
+<a class="flex items-center gap-3 px-4 py-3 text-muted hover:text-[#F5F7FA] hover:bg-[#1A1F29]/50 rounded-lg transition-colors" href="#">
+<span class="material-symbols-outlined">account_circle</span>
+<span class="font-label-md text-label-md">Profile</span>
+</a>
+</div>
+</aside>
+<!-- Main Content Area -->
+<main class="flex-1 md:ml-[280px] h-screen overflow-y-auto pb-24 md:pb-0">
+<!-- Mobile Top Nav -->
+<header class="md:hidden flex justify-between items-center w-full px-margin-mobile h-16 bg-[#111318] border-b border-brand z-20 sticky top-0">
+<h1 class="font-headline-md-mobile text-headline-md-mobile font-bold text-[#F5F7FA]">SmartStudy AI</h1>
+<div class="flex gap-4">
+<span class="material-symbols-outlined text-muted">notifications</span>
+<span class="material-symbols-outlined text-muted">account_circle</span>
+</div>
+</header>
+<!-- Desktop Top Nav -->
+<header class="hidden md:flex justify-between items-center w-full px-xxl h-20 z-20 sticky top-0 bg-[#0B0D12]/90 backdrop-blur-sm">
+<div class="flex-1">
+<!-- Search could go here -->
+</div>
+<div class="flex gap-4 items-center">
+<button class="w-10 h-10 rounded-full border border-brand flex items-center justify-center text-muted hover:text-[#F5F7FA] hover:bg-[#1A1F29] transition-colors relative">
+<span class="material-symbols-outlined">notifications</span>
+<span class="absolute top-2 right-2 w-2 h-2 bg-primary-accent rounded-full"></span>
+</button>
+<button class="w-10 h-10 rounded-full border border-brand overflow-hidden">
+<img class="w-full h-full object-cover" data-alt="A highly detailed close-up portrait of a young professional with a neutral expression. Studio lighting, shallow depth of field. Modern, clean aesthetic with deep shadows and soft highlights. The background is a blurred, dark gray gradient to match a professional dark mode interface." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAj-9nB5lnQxx97K63KwGGioF6MF2emFWrJ_TpP3w9cQjtQqT7TLWuMwakRBp0xBiBCi5jeGQDSSYqFBdBS1XLj__rAA-BzCbNq7UM570goPdDsLPIGhrtGfLcrSTnRkai9UrKpwsJylsNF7TsakPalX2147e3YWJzLmXh2tV4t3hdqCjpT_n0SDWI8xIA-BiqMh93uBQEA9p6xofTYONP2wVPNzB4L9Y8YKMugojoA2F9VcV3ZSyTg"/>
+</button>
+</div>
+</header>
+<div class="px-margin-mobile md:px-xxl py-lg md:py-xl max-w-container-max mx-auto">
+<!-- Hero Section -->
+<section class="mb-xl">
+<h2 class="font-display text-[32px] md:text-display text-[#F5F7FA] mb-2 tracking-tight">Good morning, Alex.</h2>
+<div class="flex items-center gap-2 text-muted">
+<span class="material-symbols-outlined text-primary-accent" style="font-variation-settings: 'FILL' 1;">event</span>
+<p class="font-body-lg text-body-lg">You have an exam in <span class="text-[#F5F7FA] font-semibold">18 days</span>. Keep it up!</p>
+</div>
+</section>
+<!-- Bento Grid Layout -->
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+<!-- Main Focus: Today's Plan -->
+<div class="lg:col-span-2 flex flex-col gap-4">
+<div class="flex justify-between items-center">
+<h3 class="font-headline-md text-headline-md text-[#F5F7FA]">Today's Study Plan</h3>
+<button class="text-primary-accent font-label-md text-label-md hover:underline">View All</button>
+</div>
+<div class="card rounded-xl overflow-hidden">
+<!-- Task 1 -->
+<div class="p-6 border-b border-brand flex items-start gap-4 hover:bg-[#1A1F29]/50 transition-colors group">
+<div class="mt-1">
+<input class="checkbox-custom w-5 h-5 focus:ring-0 focus:ring-offset-0" type="checkbox"/>
+</div>
+<div class="flex-1">
+<div class="flex justify-between items-start mb-1">
+<h4 class="font-label-md text-[16px] text-[#F5F7FA]">Linked Lists</h4>
+<span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold tracking-wider uppercase bg-[#491c00] text-[#ffb68f] border border-[#773200]">High Priority</span>
+</div>
+<div class="flex items-center gap-3 text-label-sm text-muted font-label-sm">
+<span class="flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">category</span> Data Structures</span>
+<span class="w-1 h-1 rounded-full bg-[#444655]"></span>
+<span class="flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">schedule</span> 45 min</span>
+</div>
+</div>
+</div>
+<!-- Task 2 -->
+<div class="p-6 border-b border-brand flex items-start gap-4 hover:bg-[#1A1F29]/50 transition-colors group">
+<div class="mt-1">
+<input class="checkbox-custom w-5 h-5 focus:ring-0 focus:ring-offset-0" type="checkbox"/>
+</div>
+<div class="flex-1">
+<div class="flex justify-between items-start mb-1">
+<h4 class="font-label-md text-[16px] text-[#F5F7FA]">Probability Basics</h4>
+<span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold tracking-wider uppercase bg-[#1e1f25] text-[#c2c6d4] border border-brand">Medium Priority</span>
+</div>
+<div class="flex items-center gap-3 text-label-sm text-muted font-label-sm">
+<span class="flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">functions</span> Mathematics</span>
+<span class="w-1 h-1 rounded-full bg-[#444655]"></span>
+<span class="flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">schedule</span> 30 min</span>
+</div>
+</div>
+</div>
+<!-- Task 3 -->
+<div class="p-6 flex items-start gap-4 hover:bg-[#1A1F29]/50 transition-colors group opacity-70">
+<div class="mt-1">
+<input checked="" class="checkbox-custom w-5 h-5 focus:ring-0 focus:ring-offset-0" type="checkbox"/>
+</div>
+<div class="flex-1">
+<div class="flex justify-between items-start mb-1">
+<h4 class="font-label-md text-[16px] text-[#F5F7FA] line-through decoration-[#444655]">Python Functions</h4>
+<span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold tracking-wider uppercase bg-[#00105b] text-[#bac3ff] border border-[#002fc9]">Review</span>
+</div>
+<div class="flex items-center gap-3 text-label-sm text-muted font-label-sm">
+<span class="flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">terminal</span> Programming</span>
+<span class="w-1 h-1 rounded-full bg-[#444655]"></span>
+<span class="flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">schedule</span> 40 min</span>
+</div>
+</div>
+</div>
+</div>
+</div>
+<!-- Secondary Panel: AI Suggestions / Quick Stats -->
+<div class="flex flex-col gap-6">
+<!-- AI Assistant Card -->
+<div class="card rounded-xl p-6 relative overflow-hidden">
+<div class="absolute -right-12 -top-12 w-32 h-32 bg-primary-accent/20 rounded-full blur-3xl pointer-events-none"></div>
+<div class="flex items-center gap-3 mb-4">
+<span class="material-symbols-outlined text-primary-accent text-headline-lg">auto_awesome</span>
+<h3 class="font-headline-md text-[18px] text-[#F5F7FA]">Study Insights</h3>
+</div>
+<p class="font-body-sm text-body-sm text-muted mb-4">Based on your recent performance, dedicating 15 extra minutes to <strong class="text-[#F5F7FA] font-medium">Data Structures</strong> could improve your projected exam score.</p>
+<button class="w-full py-2 px-4 bg-[#1A1F29] border border-[#272D38] hover:bg-[#282a2f] text-[#F5F7FA] rounded-lg font-label-md text-label-md transition-colors flex items-center justify-center gap-2">
+                            Adjust Schedule
+                        </button>
+</div>
+<!-- Decorative Graphic Area -->
+<div class="card rounded-xl border-brand h-48 relative overflow-hidden flex items-center justify-center">
+<div class="absolute inset-0 opacity-20 pointer-events-none" style="background-image: radial-gradient(#4F6BFF 1px, transparent 1px); background-size: 20px 20px;"></div>
+<div class="text-center z-10 p-4">
+<div class="font-display text-[36px] text-primary-accent mb-1">68%</div>
+<div class="font-label-sm text-label-sm text-muted uppercase tracking-widest">Exam Readiness</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</main>
+<!-- Mobile Bottom NavBar -->
+<nav class="md:hidden fixed bottom-0 left-0 w-full z-50 flex justify-around items-center px-margin-mobile py-sm bg-[#1e1f25] border-t border-brand shadow-lg">
+<a class="flex flex-col items-center justify-center bg-[#7287ff] text-[#001a7f] rounded-full px-4 py-1 scale-90 transition-transform duration-200" href="#">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">home</span>
+<span class="font-label-sm text-label-sm mt-1 font-semibold">Home</span>
+</a>
+<a class="flex flex-col items-center justify-center text-[#c5c5d8] active:bg-[#33353a] rounded-lg p-2 transition-colors" href="#">
+<span class="material-symbols-outlined">book</span>
+<span class="font-label-sm text-[10px] mt-1">Subjects</span>
+</a>
+<a class="flex flex-col items-center justify-center text-[#c5c5d8] active:bg-[#33353a] rounded-lg p-2 transition-colors" href="#">
+<span class="material-symbols-outlined">event_note</span>
+<span class="font-label-sm text-[10px] mt-1">Plan</span>
+</a>
+<a class="flex flex-col items-center justify-center text-[#c5c5d8] active:bg-[#33353a] rounded-lg p-2 transition-colors" href="#">
+<span class="material-symbols-outlined">bar_chart</span>
+<span class="font-label-sm text-[10px] mt-1">Stats</span>
+</a>
+<a class="flex flex-col items-center justify-center text-[#c5c5d8] active:bg-[#33353a] rounded-lg p-2 transition-colors" href="#">
+<span class="material-symbols-outlined">settings</span>
+<span class="font-label-sm text-[10px] mt-1">Settings</span>
+</a>
+</nav>
+</body></html>

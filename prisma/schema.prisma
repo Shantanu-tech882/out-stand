@@ -1,0 +1,70 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum TopicStatus {
+  PENDING
+  WEAK
+  COMPLETED
+}
+
+enum PreferredStudyPeriod {
+  MORNING
+  AFTERNOON
+  EVENING
+  NIGHT
+  FLEXIBLE
+}
+
+model Profile {
+  id                  String   @id @default(uuid())
+  userId              String   @unique
+  name                String
+  university          String
+  onboardingCompleted Boolean  @default(false)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+}
+
+model Subject {
+  id        String   @id @default(uuid())
+  userId    String
+  name      String
+  examDate  DateTime
+  topics    Topic[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model Topic {
+  id         String      @id @default(uuid())
+  subjectId  String
+  subject    Subject     @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  name       String
+  confidence Int         @default(3)
+  status     TopicStatus @default(PENDING)
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+
+  @@index([subjectId])
+}
+
+model StudyPreference {
+  id              String               @id @default(uuid())
+  userId          String               @unique
+  weekdayMinutes  Int                  @default(60)
+  weekendMinutes  Int                  @default(120)
+  preferredPeriod PreferredStudyPeriod @default(FLEXIBLE)
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+
+  @@index([userId])
+}

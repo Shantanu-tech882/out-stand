@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>SmartStudy AI - Weekly Plan</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    "colors": {
+                        "surface-container-lowest": "#0c0e13",
+                        "inverse-on-surface": "#2e3036",
+                        "tertiary-fixed-dim": "#ffb68f",
+                        "on-error-container": "#ffdad6",
+                        "on-primary-fixed": "#00105b",
+                        "surface-container-low": "#1a1b21",
+                        "outline": "#8e8fa1",
+                        "secondary-fixed": "#dee2f0",
+                        "surface-container": "#1e1f25",
+                        "on-error": "#690005",
+                        "on-secondary-fixed": "#171c26",
+                        "secondary": "#c2c6d4",
+                        "primary": "#bac3ff",
+                        "inverse-primary": "#2d4ce2",
+                        "tertiary-container": "#e66f1e",
+                        "outline-variant": "#444655",
+                        "on-tertiary-fixed-variant": "#773200",
+                        "surface-bright": "#37393f",
+                        "surface-dim": "#111318",
+                        "surface-variant": "#33353a",
+                        "surface-container-high": "#282a2f",
+                        "primary-fixed-dim": "#bac3ff",
+                        "on-tertiary-container": "#491c00",
+                        "on-tertiary-fixed": "#331200",
+                        "on-secondary": "#2b303b",
+                        "on-primary-container": "#001a7f",
+                        "on-surface-variant": "#c5c5d8",
+                        "surface": "#111318",
+                        "on-surface": "#e2e2e9",
+                        "on-primary-fixed-variant": "#002fc9",
+                        "on-background": "#e2e2e9",
+                        "secondary-container": "#444954",
+                        "background": "#111318",
+                        "on-tertiary": "#542100",
+                        "on-secondary-container": "#b4b8c6",
+                        "primary-fixed": "#dee0ff",
+                        "surface-tint": "#bac3ff",
+                        "error-container": "#93000a",
+                        "error": "#ffb4ab",
+                        "inverse-surface": "#e2e2e9",
+                        "primary-container": "#7287ff",
+                        "tertiary-fixed": "#ffdbca",
+                        "on-secondary-fixed-variant": "#424752",
+                        "tertiary": "#ffb68f",
+                        "on-primary": "#001f90",
+                        "surface-container-highest": "#33353a",
+                        "secondary-fixed-dim": "#c2c6d4"
+                    },
+                    "borderRadius": {
+                        "DEFAULT": "0.125rem",
+                        "lg": "0.25rem",
+                        "xl": "0.5rem",
+                        "full": "0.75rem"
+                    },
+                    "spacing": {
+                        "sm": "8px",
+                        "xs": "4px",
+                        "base": "4px",
+                        "container-max": "1280px",
+                        "gutter": "24px",
+                        "md": "16px",
+                        "margin-mobile": "16px",
+                        "lg": "24px",
+                        "xxl": "48px",
+                        "xl": "32px"
+                    },
+                    "fontFamily": {
+                        "label-sm": ["Hanken Grotesk"],
+                        "body-md": ["Hanken Grotesk"],
+                        "body-sm": ["Hanken Grotesk"],
+                        "headline-md": ["Hanken Grotesk"],
+                        "label-md": ["Hanken Grotesk"],
+                        "display": ["Hanken Grotesk"],
+                        "headline-lg": ["Hanken Grotesk"],
+                        "body-lg": ["Hanken Grotesk"],
+                        "headline-lg-mobile": ["Hanken Grotesk"]
+                    },
+                    "fontSize": {
+                        "label-sm": ["12px", { "lineHeight": "14px", "letterSpacing": "0.04em", "fontWeight": "500" }],
+                        "body-md": ["16px", { "lineHeight": "24px", "fontWeight": "400" }],
+                        "body-sm": ["14px", { "lineHeight": "20px", "fontWeight": "400" }],
+                        "headline-md": ["24px", { "lineHeight": "32px", "fontWeight": "600" }],
+                        "label-md": ["14px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "600" }],
+                        "display": ["48px", { "lineHeight": "56px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+                        "headline-lg": ["32px", { "lineHeight": "40px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+                        "body-lg": ["18px", { "lineHeight": "28px", "fontWeight": "400" }],
+                        "headline-lg-mobile": ["24px", { "lineHeight": "32px", "fontWeight": "600" }]
+                    }
+                }
+            }
+        }
+    </script>
+<style>
+        body { background-color: #0B0D12; color: #F5F7FA; }
+        .card-surface { background-color: #151922; border: 1px solid #272D38; }
+        .card-popover { background-color: #1A1F29; box-shadow: inset 0 1px 0 0 rgba(255,255,255,0.08); }
+        .btn-primary { background-color: #4F6BFF; color: #F5F7FA; }
+        .btn-primary:hover { filter: brightness(1.1); }
+        .btn-secondary { background-color: transparent; border: 1px solid #272D38; color: #F5F7FA; }
+        .btn-secondary:hover { background-color: #1A1F29; }
+        .nav-active { background-color: #1A1F29; border-left: 3px solid #4F6BFF; color: #F5F7FA; }
+        .nav-inactive { color: #A7AFBF; }
+        .nav-inactive:hover { color: #F5F7FA; }
+    </style>
+</head>
+<body class="flex min-h-screen">
+<!-- Desktop SideNav -->
+<aside class="hidden md:flex flex-col h-screen w-[280px] bg-surface-container-lowest border-r border-outline-variant fixed left-0 top-0 py-lg z-40">
+<div class="px-gutter mb-xl flex items-center space-x-sm">
+<span class="material-symbols-outlined text-primary font-headline-md">school</span>
+<div>
+<h1 class="font-headline-md text-headline-md font-bold text-primary">SmartStudy AI</h1>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Personalized Learning</p>
+</div>
+</div>
+<nav class="flex-1 flex flex-col space-y-2">
+<a class="nav-inactive flex items-center px-gutter py-sm font-label-md text-label-md transition-all hover:bg-surface-container" href="#">
+<span class="material-symbols-outlined mr-md">dashboard</span> Dashboard
+            </a>
+<a class="nav-inactive flex items-center px-gutter py-sm font-label-md text-label-md transition-all hover:bg-surface-container" href="#">
+<span class="material-symbols-outlined mr-md">book</span> Subjects
+            </a>
+<a class="nav-active flex items-center px-gutter py-sm font-label-md text-label-md transition-transform translate-x-1" href="#">
+<span class="material-symbols-outlined mr-md">calendar_today</span> Plan
+            </a>
+<a class="nav-inactive flex items-center px-gutter py-sm font-label-md text-label-md transition-all hover:bg-surface-container" href="#">
+<span class="material-symbols-outlined mr-md">insights</span> Progress
+            </a>
+<a class="nav-inactive flex items-center px-gutter py-sm font-label-md text-label-md transition-all hover:bg-surface-container" href="#">
+<span class="material-symbols-outlined mr-md">settings</span> Settings
+            </a>
+</nav>
+<div class="mt-auto">
+<a class="nav-inactive flex items-center px-gutter py-sm font-label-md text-label-md transition-all hover:bg-surface-container" href="#">
+<span class="material-symbols-outlined mr-md">account_circle</span> Profile
+            </a>
+</div>
+</aside>
+<!-- Mobile TopAppBar -->
+<header class="md:hidden flex justify-between items-center w-full px-margin-mobile h-16 bg-surface-dim border-b border-outline-variant fixed top-0 z-40">
+<h1 class="font-headline-md-mobile text-headline-md-mobile font-bold text-primary">SmartStudy AI</h1>
+<div class="flex space-x-md text-on-surface-variant">
+<span class="material-symbols-outlined cursor-pointer hover:text-on-surface transition-colors">notifications</span>
+<span class="material-symbols-outlined cursor-pointer hover:text-on-surface transition-colors">account_circle</span>
+</div>
+</header>
+<!-- Main Content Canvas -->
+<main class="flex-1 w-full md:pl-[280px] pt-16 md:pt-0 pb-20 md:pb-0 min-h-screen relative overflow-x-hidden">
+<div class="max-w-container-max mx-auto px-margin-mobile md:px-xxl py-xl md:py-xxl">
+<!-- Page Header -->
+<div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-xl gap-md">
+<div>
+<h2 class="font-headline-lg text-headline-lg text-on-surface mb-xs">Aug 12 - Aug 18</h2>
+<p class="font-body-md text-body-md text-on-surface-variant flex items-center">
+<span class="material-symbols-outlined text-[18px] mr-xs">schedule</span>
+                        14h 30m planned this week across 4 subjects.
+                    </p>
+</div>
+<div class="flex space-x-sm w-full md:w-auto">
+<button class="btn-secondary rounded flex-1 md:flex-none px-md py-sm font-label-md text-label-md flex justify-center items-center transition-colors">
+<span class="material-symbols-outlined mr-xs text-[18px]">autorenew</span> Regenerate Plan
+                    </button>
+<button class="btn-primary rounded flex-1 md:flex-none px-md py-sm font-label-md text-label-md flex justify-center items-center transition-all">
+<span class="material-symbols-outlined mr-xs text-[18px]">edit_calendar</span> Reschedule
+                    </button>
+</div>
+</div>
+<!-- Kanban/Bento Week View -->
+<div class="grid grid-cols-1 md:grid-cols-3 gap-lg">
+<!-- Monday -->
+<div class="flex flex-col space-y-md">
+<div class="flex justify-between items-center border-b border-outline-variant pb-xs mb-sm">
+<h3 class="font-label-md text-label-md text-on-surface">MON</h3>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Aug 12</span>
+</div>
+<!-- Task 1 -->
+<div class="card-surface rounded-lg p-md transition-transform hover:-translate-y-1 duration-200 group relative overflow-hidden">
+<div class="absolute left-0 top-0 bottom-0 w-1 bg-primary rounded-l-lg opacity-50 group-hover:opacity-100 transition-opacity"></div>
+<div class="flex justify-between items-start mb-sm">
+<span class="font-label-sm text-label-sm px-2 py-0.5 rounded bg-surface-container text-on-surface-variant border border-outline-variant">Data Structures</span>
+<span class="material-symbols-outlined text-on-surface-variant text-[18px] cursor-pointer hover:text-primary">more_horiz</span>
+</div>
+<h4 class="font-headline-md text-body-md font-semibold text-on-surface mb-xs">Linked Lists</h4>
+<div class="flex items-center text-on-surface-variant font-body-sm text-body-sm">
+<span class="material-symbols-outlined text-[16px] mr-xs">timer</span> 45m
+                        </div>
+</div>
+<!-- Task 2 -->
+<div class="card-surface rounded-lg p-md transition-transform hover:-translate-y-1 duration-200 group relative overflow-hidden">
+<div class="absolute left-0 top-0 bottom-0 w-1 bg-tertiary rounded-l-lg opacity-50 group-hover:opacity-100 transition-opacity"></div>
+<div class="flex justify-between items-start mb-sm">
+<span class="font-label-sm text-label-sm px-2 py-0.5 rounded bg-surface-container text-on-surface-variant border border-outline-variant">Math</span>
+<span class="material-symbols-outlined text-on-surface-variant text-[18px] cursor-pointer hover:text-primary">more_horiz</span>
+</div>
+<h4 class="font-headline-md text-body-md font-semibold text-on-surface mb-xs">Probability</h4>
+<div class="flex items-center text-on-surface-variant font-body-sm text-body-sm">
+<span class="material-symbols-outlined text-[16px] mr-xs">timer</span> 30m
+                        </div>
+</div>
+<!-- Task 3 (Completed) -->
+<div class="card-surface rounded-lg p-md opacity-60 relative overflow-hidden">
+<div class="flex justify-between items-start mb-sm">
+<span class="font-label-sm text-label-sm px-2 py-0.5 rounded bg-surface-container text-on-surface-variant border border-outline-variant line-through decoration-outline">Computer Science</span>
+<span class="material-symbols-outlined text-primary text-[18px]" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+</div>
+<h4 class="font-headline-md text-body-md font-semibold text-on-surface-variant mb-xs line-through decoration-outline">Python Functions</h4>
+<div class="flex items-center text-outline font-body-sm text-body-sm">
+<span class="material-symbols-outlined text-[16px] mr-xs">timer</span> 60m
+                        </div>
+</div>
+</div>
+<!-- Tuesday -->
+<div class="flex flex-col space-y-md">
+<div class="flex justify-between items-center border-b border-outline-variant pb-xs mb-sm">
+<h3 class="font-label-md text-label-md text-on-surface">TUE</h3>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Aug 13</span>
+</div>
+<!-- Task 1 -->
+<div class="card-surface rounded-lg p-md transition-transform hover:-translate-y-1 duration-200 group relative overflow-hidden">
+<div class="absolute left-0 top-0 bottom-0 w-1 bg-error rounded-l-lg opacity-50 group-hover:opacity-100 transition-opacity"></div>
+<div class="flex justify-between items-start mb-sm">
+<span class="font-label-sm text-label-sm px-2 py-0.5 rounded bg-surface-container text-on-surface-variant border border-outline-variant">History</span>
+<span class="material-symbols-outlined text-on-surface-variant text-[18px] cursor-pointer hover:text-primary">more_horiz</span>
+</div>
+<h4 class="font-headline-md text-body-md font-semibold text-on-surface mb-xs">World War II</h4>
+<div class="flex items-center text-on-surface-variant font-body-sm text-body-sm">
+<span class="material-symbols-outlined text-[16px] mr-xs">timer</span> 120m
+                        </div>
+<div class="mt-sm pt-sm border-t border-outline-variant flex items-center justify-between">
+<div class="flex -space-x-2">
+<img class="w-6 h-6 rounded-full border border-surface-container-lowest" data-alt="A small circular avatar placeholder image depicting an abstract minimalist geometric pattern in dark mode color palette." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAjmNQ9JN5TMhLfH8HpOCzNC5m_l0Wi0itP_W1wUU8fh9zgVwWlzobpaS7RaRxx2gbAb-3Wl9EidWm-m6o6uaUDq36JS74PPaCcOfmfz3rw7GZ-2_dT7eLoLDci3JUyRnzsNCxwSJKrRwCtZd75IwDakxiGcQ5LlLu-vYsad3HkZ2qkISgulytjw087iarkyeMwFkXdDdXgmulSOvM3BG6kfG9O1RyjxWmE0cda_F4o5yshR-cfuTDc"/>
+<img class="w-6 h-6 rounded-full border border-surface-container-lowest" data-alt="Another small circular avatar placeholder image depicting a subtle gradient texture in dark gray and muted blue tones." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBXi1NkbGszDuNUlvxZ8s8ttGAnWU6Z3gv4nYB7imWlQhxwzm9Hhe2tpLwjCFYcP99AjvzhaFiTi2H-1wS5jvf0w1Y61jdLwuhdpjay7Z31pAMWcSq-NU6TrUuZseCTmZlotTgHZalEXpnYfYzTg1Qrs58jb-hjAGMY0LkRxtRUp18w4GuQNVMmQ0yl8TiX5DZ1o2cO_J1EGJK4o9fCfWNpbZ1Tv1RFrYYLmMzF1gWHt3GJTIYgjZdU"/>
+</div>
+<span class="font-label-sm text-label-sm text-outline">Group Study</span>
+</div>
+</div>
+<!-- Task 2 -->
+<div class="card-surface rounded-lg p-md transition-transform hover:-translate-y-1 duration-200 group relative overflow-hidden">
+<div class="absolute left-0 top-0 bottom-0 w-1 bg-primary rounded-l-lg opacity-50 group-hover:opacity-100 transition-opacity"></div>
+<div class="flex justify-between items-start mb-sm">
+<span class="font-label-sm text-label-sm px-2 py-0.5 rounded bg-surface-container text-on-surface-variant border border-outline-variant">Data Structures</span>
+<span class="material-symbols-outlined text-on-surface-variant text-[18px] cursor-pointer hover:text-primary">more_horiz</span>
+</div>
+<h4 class="font-headline-md text-body-md font-semibold text-on-surface mb-xs">Trees &amp; Graphs</h4>
+<div class="flex items-center text-on-surface-variant font-body-sm text-body-sm">
+<span class="material-symbols-outlined text-[16px] mr-xs">timer</span> 60m
+                        </div>
+</div>
+</div>
+<!-- Wednesday -->
+<div class="flex flex-col space-y-md">
+<div class="flex justify-between items-center border-b border-outline-variant pb-xs mb-sm">
+<h3 class="font-label-md text-label-md text-on-surface">WED</h3>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Aug 14</span>
+</div>
+<!-- Rest Day -->
+<div class="card-surface rounded-lg p-md border-dashed border-2 flex flex-col items-center justify-center text-center py-xl bg-opacity-30">
+<span class="material-symbols-outlined text-outline text-display mb-sm">self_improvement</span>
+<h4 class="font-headline-md text-body-md font-semibold text-outline mb-xs">Rest Day</h4>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Take a break to recharge.</p>
+<button class="mt-md font-label-sm text-label-sm text-primary hover:underline flex items-center">
+<span class="material-symbols-outlined text-[14px] mr-xs">add</span> Add Task
+                        </button>
+</div>
+</div>
+</div>
+</div>
+</main>
+<!-- Mobile Bottom Nav -->
+<nav class="md:hidden fixed bottom-0 left-0 w-full z-50 flex justify-around items-center px-margin-mobile py-sm bg-surface-container shadow-lg dark:shadow-none border-t border-outline-variant">
+<a class="flex flex-col items-center justify-center text-on-surface-variant font-label-sm text-label-sm active:bg-surface-variant" href="#">
+<span class="material-symbols-outlined">home</span>
+<span>Home</span>
+</a>
+<a class="flex flex-col items-center justify-center text-on-surface-variant font-label-sm text-label-sm active:bg-surface-variant" href="#">
+<span class="material-symbols-outlined">book</span>
+<span>Subjects</span>
+</a>
+<a class="flex flex-col items-center justify-center bg-primary-container text-on-primary-container rounded-full px-4 py-1 font-label-sm text-label-sm scale-90 transition-transform duration-200" href="#">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">event_note</span>
+<span>Plan</span>
+</a>
+<a class="flex flex-col items-center justify-center text-on-surface-variant font-label-sm text-label-sm active:bg-surface-variant" href="#">
+<span class="material-symbols-outlined">bar_chart</span>
+<span>Stats</span>
+</a>
+<a class="flex flex-col items-center justify-center text-on-surface-variant font-label-sm text-label-sm active:bg-surface-variant" href="#">
+<span class="material-symbols-outlined">settings</span>
+<span>Settings</span>
+</a>
+</nav>
+</body></html>

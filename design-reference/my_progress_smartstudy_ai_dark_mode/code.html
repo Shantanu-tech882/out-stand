@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Progress Analytics | SmartStudy AI</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+      tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            "colors": {
+                    "surface-container-lowest": "#0c0e13",
+                    "inverse-on-surface": "#2e3036",
+                    "tertiary-fixed-dim": "#ffb68f",
+                    "on-error-container": "#ffdad6",
+                    "on-primary-fixed": "#00105b",
+                    "surface-container-low": "#1a1b21",
+                    "outline": "#8e8fa1",
+                    "secondary-fixed": "#dee2f0",
+                    "surface-container": "#1e1f25",
+                    "on-error": "#690005",
+                    "on-secondary-fixed": "#171c26",
+                    "secondary": "#c2c6d4",
+                    "primary": "#bac3ff",
+                    "inverse-primary": "#2d4ce2",
+                    "tertiary-container": "#e66f1e",
+                    "outline-variant": "#444655",
+                    "on-tertiary-fixed-variant": "#773200",
+                    "surface-bright": "#37393f",
+                    "surface-dim": "#111318",
+                    "surface-variant": "#33353a",
+                    "surface-container-high": "#282a2f",
+                    "primary-fixed-dim": "#bac3ff",
+                    "on-tertiary-container": "#491c00",
+                    "on-tertiary-fixed": "#331200",
+                    "on-secondary": "#2b303b",
+                    "on-primary-container": "#001a7f",
+                    "on-surface-variant": "#c5c5d8",
+                    "surface": "#111318",
+                    "on-surface": "#e2e2e9",
+                    "on-primary-fixed-variant": "#002fc9",
+                    "on-background": "#e2e2e9",
+                    "secondary-container": "#444954",
+                    "background": "#111318",
+                    "on-tertiary": "#542100",
+                    "on-secondary-container": "#b4b8c6",
+                    "primary-fixed": "#dee0ff",
+                    "surface-tint": "#bac3ff",
+                    "error-container": "#93000a",
+                    "error": "#ffb4ab",
+                    "inverse-surface": "#e2e2e9",
+                    "primary-container": "#7287ff",
+                    "tertiary-fixed": "#ffdbca",
+                    "on-secondary-fixed-variant": "#424752",
+                    "tertiary": "#ffb68f",
+                    "on-primary": "#001f90",
+                    "surface-container-highest": "#33353a",
+                    "secondary-fixed-dim": "#c2c6d4",
+                    "brand-primary": "#4F6BFF",
+                    "brand-primary-hover": "#5a75ff",
+                    "brand-primary-muted": "rgba(79, 107, 255, 0.2)",
+                    "brand-text": "#F5F7FA",
+                    "brand-text-muted": "#A7AFBF",
+                    "brand-surface-0": "#0B0D12",
+                    "brand-surface-1": "#151922",
+                    "brand-surface-2": "#1A1F29",
+                    "brand-border": "#272D38"
+            },
+            "borderRadius": {
+                    "DEFAULT": "0.125rem",
+                    "lg": "0.25rem",
+                    "xl": "0.5rem",
+                    "full": "0.75rem"
+            },
+            "spacing": {
+                    "sm": "8px",
+                    "xs": "4px",
+                    "base": "4px",
+                    "container-max": "1280px",
+                    "gutter": "24px",
+                    "md": "16px",
+                    "margin-mobile": "16px",
+                    "lg": "24px",
+                    "xxl": "48px",
+                    "xl": "32px"
+            },
+            "fontFamily": {
+                    "label-sm": ["Hanken Grotesk"],
+                    "body-md": ["Hanken Grotesk"],
+                    "body-sm": ["Hanken Grotesk"],
+                    "headline-md": ["Hanken Grotesk"],
+                    "label-md": ["Hanken Grotesk"],
+                    "display": ["Hanken Grotesk"],
+                    "headline-lg": ["Hanken Grotesk"],
+                    "body-lg": ["Hanken Grotesk"],
+                    "headline-lg-mobile": ["Hanken Grotesk"]
+            },
+            "fontSize": {
+                    "label-sm": ["12px", {"lineHeight": "14px", "letterSpacing": "0.04em", "fontWeight": "500"}],
+                    "body-md": ["16px", {"lineHeight": "24px", "fontWeight": "400"}],
+                    "body-sm": ["14px", {"lineHeight": "20px", "fontWeight": "400"}],
+                    "headline-md": ["24px", {"lineHeight": "32px", "fontWeight": "600"}],
+                    "label-md": ["14px", {"lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "600"}],
+                    "display": ["48px", {"lineHeight": "56px", "letterSpacing": "-0.02em", "fontWeight": "700"}],
+                    "headline-lg": ["32px", {"lineHeight": "40px", "letterSpacing": "-0.01em", "fontWeight": "600"}],
+                    "body-lg": ["18px", {"lineHeight": "28px", "fontWeight": "400"}],
+                    "headline-lg-mobile": ["24px", {"lineHeight": "32px", "fontWeight": "600"}]
+            }
+          },
+        },
+      }
+    </script>
+<style>
+        body { background-color: #0B0D12; color: #F5F7FA; }
+        .material-symbols-outlined { font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24; }
+        .material-symbols-outlined.fill-icon { font-variation-settings: 'FILL' 1; }
+        
+        /* Ring Chart Animation */
+        @keyframes stroke-dashoffset {
+            to { stroke-dashoffset: 27; } /* 73% of 100 */
+        }
+        .progress-ring-circle {
+            stroke-dasharray: 100;
+            stroke-dashoffset: 100;
+            animation: stroke-dashoffset 1.5s ease-out forwards;
+        }
+
+        /* Scrollbar styling for lists */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #272D38; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #444655; }
+    </style>
+</head>
+<body class="antialiased min-h-screen flex font-body-md text-body-md overflow-x-hidden">
+<!-- Desktop SideNav (hidden on mobile) -->
+<nav class="hidden md:flex flex-col bg-surface-container-lowest dark:bg-surface-container-lowest text-primary dark:text-primary fixed left-0 top-0 h-screen w-[280px] border-r border-outline-variant dark:border-outline-variant py-lg z-50">
+<!-- Header -->
+<div class="px-lg mb-8">
+<div class="flex items-center gap-3">
+<div class="w-10 h-10 rounded-lg bg-brand-surface-2 border border-brand-border flex items-center justify-center">
+<span class="material-symbols-outlined text-brand-primary">auto_awesome</span>
+</div>
+<div>
+<h1 class="font-headline-md text-headline-md font-bold text-primary dark:text-primary leading-tight">SmartStudy AI</h1>
+<p class="font-label-sm text-label-sm text-brand-text-muted mt-1">Personalized Learning</p>
+</div>
+</div>
+</div>
+<!-- Main Navigation Links -->
+<ul class="flex-1 px-4 space-y-2">
+<li>
+<a class="flex items-center gap-3 px-4 py-3 rounded-lg text-on-surface-variant dark:text-on-surface-variant hover:text-on-surface dark:hover:text-on-surface hover:bg-surface-container dark:hover:bg-surface-container transition-all" href="#">
+<span class="material-symbols-outlined">dashboard</span>
+<span class="font-label-md text-label-md">Dashboard</span>
+</a>
+</li>
+<li>
+<a class="flex items-center gap-3 px-4 py-3 rounded-lg text-on-surface-variant dark:text-on-surface-variant hover:text-on-surface dark:hover:text-on-surface hover:bg-surface-container dark:hover:bg-surface-container transition-all" href="#">
+<span class="material-symbols-outlined">book</span>
+<span class="font-label-md text-label-md">Subjects</span>
+</a>
+</li>
+<li>
+<a class="flex items-center gap-3 px-4 py-3 rounded-lg text-on-surface-variant dark:text-on-surface-variant hover:text-on-surface dark:hover:text-on-surface hover:bg-surface-container dark:hover:bg-surface-container transition-all" href="#">
+<span class="material-symbols-outlined">calendar_today</span>
+<span class="font-label-md text-label-md">Plan</span>
+</a>
+</li>
+<li>
+<a class="flex items-center gap-3 px-4 py-3 rounded-lg bg-surface-container-high dark:bg-surface-container-high border-l-4 border-primary text-on-surface dark:text-on-surface transition-transform translate-x-1" href="#">
+<span class="material-symbols-outlined fill-icon">insights</span>
+<span class="font-label-md text-label-md">Progress</span>
+</a>
+</li>
+<li>
+<a class="flex items-center gap-3 px-4 py-3 rounded-lg text-on-surface-variant dark:text-on-surface-variant hover:text-on-surface dark:hover:text-on-surface hover:bg-surface-container dark:hover:bg-surface-container transition-all" href="#">
+<span class="material-symbols-outlined">settings</span>
+<span class="font-label-md text-label-md">Settings</span>
+</a>
+</li>
+</ul>
+<!-- Footer Links -->
+<ul class="px-4 mt-auto">
+<li>
+<a class="flex items-center gap-3 px-4 py-3 rounded-lg text-on-surface-variant dark:text-on-surface-variant hover:text-on-surface dark:hover:text-on-surface hover:bg-surface-container dark:hover:bg-surface-container transition-all" href="#">
+<span class="material-symbols-outlined">account_circle</span>
+<span class="font-label-md text-label-md">Profile</span>
+</a>
+</li>
+</ul>
+</nav>
+<!-- Mobile Top NavBar -->
+<header class="md:hidden flex justify-between items-center w-full px-lg mx-auto h-16 bg-surface-dim dark:bg-surface-dim text-primary dark:text-primary fixed top-0 left-0 right-0 z-50 border-b border-outline-variant dark:border-outline-variant">
+<h1 class="font-headline-md text-headline-md font-bold text-primary dark:text-primary">SmartStudy AI</h1>
+<div class="flex items-center gap-4">
+<button class="text-on-surface-variant dark:text-on-surface-variant hover:text-primary transition-colors">
+<span class="material-symbols-outlined">notifications</span>
+</button>
+<button class="text-on-surface-variant dark:text-on-surface-variant hover:text-primary transition-colors">
+<span class="material-symbols-outlined">account_circle</span>
+</button>
+</div>
+</header>
+<!-- Main Content Area -->
+<main class="flex-1 md:ml-[280px] pt-20 md:pt-12 pb-24 md:pb-12 px-margin-mobile md:px-gutter max-w-container-max mx-auto w-full">
+<!-- Page Header -->
+<div class="mb-8 flex flex-col md:flex-row md:items-end justify-between gap-4">
+<div>
+<h2 class="font-headline-lg-mobile md:font-headline-lg text-headline-lg-mobile md:text-headline-lg text-brand-text mb-2">Progress Analytics</h2>
+<p class="font-body-md text-body-md text-brand-text-muted">A clear view of your learning trajectory and focus areas.</p>
+</div>
+<!-- Quick Actions / Filters -->
+<div class="flex gap-2">
+<button class="px-4 py-2 rounded-lg bg-brand-surface-2 border border-brand-border text-brand-text font-label-md text-label-md flex items-center gap-2 hover:bg-surface-variant transition-colors">
+<span class="material-symbols-outlined text-[18px]">calendar_month</span>
+                    Last 30 Days
+                </button>
+<button class="px-4 py-2 rounded-lg bg-brand-primary text-brand-text font-label-md text-label-md hover:bg-brand-primary-hover transition-colors shadow-[0_0_15px_rgba(79,107,255,0.2)]">
+                    Generate Report
+                </button>
+</div>
+</div>
+<!-- Bento Grid Layout -->
+<div class="grid grid-cols-1 md:grid-cols-12 gap-6 auto-rows-min">
+<!-- 1. Overall Journey Ring Chart (Spans 4 cols on desktop) -->
+<div class="md:col-span-4 bg-brand-surface-1 border border-brand-border rounded-xl p-6 flex flex-col items-center justify-center relative overflow-hidden group">
+<!-- Subtle background glow -->
+<div class="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-brand-primary-muted to-transparent opacity-20 pointer-events-none"></div>
+<h3 class="font-label-md text-label-md text-brand-text-muted self-start w-full border-b border-brand-border pb-4 mb-6">Overall Journey</h3>
+<div class="relative w-48 h-48 flex items-center justify-center mb-4">
+<!-- SVG Ring Chart -->
+<svg class="w-full h-full transform -rotate-90" viewbox="0 0 36 36">
+<!-- Background Ring -->
+<path class="text-brand-surface-2" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="currentColor" stroke-width="3"></path>
+<!-- Progress Ring -->
+<path class="text-brand-primary progress-ring-circle transition-all duration-1000 ease-out" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="currentColor" stroke-dasharray="100, 100" stroke-linecap="round" stroke-width="3"></path>
+</svg>
+<!-- Center Content -->
+<div class="absolute flex flex-col items-center justify-center">
+<span class="font-display text-display text-brand-text">73<span class="text-2xl text-brand-text-muted">%</span></span>
+<span class="font-label-sm text-label-sm text-brand-text-muted uppercase tracking-wider mt-1">Completed</span>
+</div>
+</div>
+<div class="flex justify-between w-full mt-4 pt-4 border-t border-brand-border border-opacity-50">
+<div class="text-center">
+<div class="font-label-sm text-label-sm text-brand-text-muted">Target</div>
+<div class="font-label-md text-label-md text-brand-text">Q3 Goals</div>
+</div>
+<div class="text-center">
+<div class="font-label-sm text-label-sm text-brand-text-muted">Trend</div>
+<div class="font-label-md text-label-md text-[#4ade80] flex items-center gap-1">
+<span class="material-symbols-outlined text-[16px]">trending_up</span> +5%
+                         </div>
+</div>
+</div>
+</div>
+<!-- 2. Rhythm of Focus Bar Chart (Spans 8 cols on desktop) -->
+<div class="md:col-span-8 bg-brand-surface-1 border border-brand-border rounded-xl p-6 flex flex-col">
+<div class="flex justify-between items-center border-b border-brand-border pb-4 mb-6">
+<h3 class="font-label-md text-label-md text-brand-text-muted">Rhythm of Focus</h3>
+<div class="flex items-center gap-2 text-brand-text-muted font-label-sm text-label-sm">
+<span class="w-3 h-3 rounded-sm bg-brand-primary inline-block"></span> Deep Work
+                        <span class="w-3 h-3 rounded-sm bg-brand-surface-2 border border-brand-border inline-block ml-3"></span> Review
+                    </div>
+</div>
+<!-- CSS Grid Based Bar Chart -->
+<div class="flex-1 flex items-end justify-between gap-2 h-64 mt-4 relative pb-6 border-b border-brand-border">
+<!-- Y Axis Labels (Absolute) -->
+<div class="absolute left-0 top-0 h-full flex flex-col justify-between text-brand-text-muted font-label-sm text-label-sm pb-6 -ml-2 -translate-x-full">
+<span>4h</span>
+<span>3h</span>
+<span>2h</span>
+<span>1h</span>
+<span>0</span>
+</div>
+<!-- Grid lines -->
+<div class="absolute inset-0 flex flex-col justify-between pb-6 pointer-events-none z-0">
+<div class="border-t border-brand-border border-opacity-30 w-full"></div>
+<div class="border-t border-brand-border border-opacity-30 w-full"></div>
+<div class="border-t border-brand-border border-opacity-30 w-full"></div>
+<div class="border-t border-brand-border border-opacity-30 w-full"></div>
+<div class="border-t border-brand-border border-opacity-30 w-full"></div>
+</div>
+<!-- Bars (M to S) -->
+<!-- Mon -->
+<div class="flex flex-col items-center flex-1 z-10 group relative h-full justify-end">
+<div class="w-full max-w-[40px] flex flex-col gap-1 justify-end h-full cursor-pointer">
+<!-- Tooltip -->
+<div class="absolute -top-10 left-1/2 -translate-x-1/2 bg-brand-surface-2 border border-brand-border px-3 py-1 rounded opacity-0 group-hover:opacity-100 transition-opacity text-xs whitespace-nowrap z-20 shadow-lg pointer-events-none">
+                                3.5 hrs total
+                            </div>
+<div class="w-full bg-brand-primary rounded-t-sm transition-all duration-500 hover:brightness-110" style="height: 60%"></div>
+<div class="w-full bg-brand-surface-2 border border-brand-border rounded-sm transition-all duration-500" style="height: 25%"></div>
+</div>
+<span class="absolute -bottom-6 font-label-sm text-label-sm text-brand-text-muted mt-2">M</span>
+</div>
+<!-- Tue -->
+<div class="flex flex-col items-center flex-1 z-10 group relative h-full justify-end">
+<div class="w-full max-w-[40px] flex flex-col gap-1 justify-end h-full cursor-pointer">
+<div class="absolute -top-10 left-1/2 -translate-x-1/2 bg-brand-surface-2 border border-brand-border px-3 py-1 rounded opacity-0 group-hover:opacity-100 transition-opacity text-xs whitespace-nowrap z-20 shadow-lg pointer-events-none">4.2 hrs total</div>
+<div class="w-full bg-brand-primary rounded-t-sm transition-all duration-500 hover:brightness-110" style="height: 80%"></div>
+<div class="w-full bg-brand-surface-2 border border-brand-border rounded-sm transition-all duration-500" style="height: 20%"></div>
+</div>
+<span class="absolute -bottom-6 font-label-sm text-label-sm text-brand-text-muted mt-2">T</span>
+</div>
+<!-- Wed -->
+<div class="flex flex-col items-center flex-1 z-10 group relative h-full justify-end">
+<div class="w-full max-w-[40px] flex flex-col gap-1 justify-end h-full cursor-pointer">
+<div class="absolute -top-10 left-1/2 -translate-x-1/2 bg-brand-surface-2 border border-brand-border px-3 py-1 rounded opacity-0 group-hover:opacity-100 transition-opacity text-xs whitespace-nowrap z-20 shadow-lg pointer-events-none">2.8 hrs total</div>
+<div class="w-full bg-brand-primary rounded-t-sm transition-all duration-500 hover:brightness-110" style="height: 45%"></div>
+<div class="w-full bg-brand-surface-2 border border-brand-border rounded-sm transition-all duration-500" style="height: 30%"></div>
+</div>
+<span class="absolute -bottom-6 font-label-sm text-label-sm text-brand-text-muted mt-2">W</span>
+</div>
+<!-- Thu -->
+<div class="flex flex-col items-center flex-1 z-10 group relative h-full justify-end">
+<div class="w-full max-w-[40px] flex flex-col gap-1 justify-end h-full cursor-pointer">
+<div class="absolute -top-10 left-1/2 -translate-x-1/2 bg-brand-surface-2 border border-brand-border px-3 py-1 rounded opacity-0 group-hover:opacity-100 transition-opacity text-xs whitespace-nowrap z-20 shadow-lg pointer-events-none">3.1 hrs total</div>
+<div class="w-full bg-brand-primary rounded-t-sm transition-all duration-500 hover:brightness-110" style="height: 55%"></div>
+<div class="w-full bg-brand-surface-2 border border-brand-border rounded-sm transition-all duration-500" style="height: 25%"></div>
+</div>
+<span class="absolute -bottom-6 font-label-sm text-label-sm text-brand-text-muted mt-2">T</span>
+</div>
+<!-- Fri -->
+<div class="flex flex-col items-center flex-1 z-10 group relative h-full justify-end">
+<div class="w-full max-w-[40px] flex flex-col gap-1 justify-end h-full cursor-pointer">
+<div class="absolute -top-10 left-1/2 -translate-x-1/2 bg-brand-surface-2 border border-brand-border px-3 py-1 rounded opacity-0 group-hover:opacity-100 transition-opacity text-xs whitespace-nowrap z-20 shadow-lg pointer-events-none">4.5 hrs total</div>
+<div class="w-full bg-brand-primary rounded-t-sm transition-all duration-500 hover:brightness-110" style="height: 85%"></div>
+<div class="w-full bg-brand-surface-2 border border-brand-border rounded-sm transition-all duration-500" style="height: 15%"></div>
+</div>
+<span class="absolute -bottom-6 font-label-sm text-label-sm text-brand-text-muted mt-2">F</span>
+</div>
+<!-- Sat -->
+<div class="flex flex-col items-center flex-1 z-10 group relative h-full justify-end">
+<div class="w-full max-w-[40px] flex flex-col gap-1 justify-end h-full cursor-pointer">
+<div class="absolute -top-10 left-1/2 -translate-x-1/2 bg-brand-surface-2 border border-brand-border px-3 py-1 rounded opacity-0 group-hover:opacity-100 transition-opacity text-xs whitespace-nowrap z-20 shadow-lg pointer-events-none">1.5 hrs total</div>
+<div class="w-full bg-brand-primary rounded-t-sm transition-all duration-500 hover:brightness-110" style="height: 20%"></div>
+<div class="w-full bg-brand-surface-2 border border-brand-border rounded-sm transition-all duration-500" style="height: 10%"></div>
+</div>
+<span class="absolute -bottom-6 font-label-sm text-label-sm text-brand-text-muted mt-2">S</span>
+</div>
+<!-- Sun -->
+<div class="flex flex-col items-center flex-1 z-10 group relative h-full justify-end">
+<div class="w-full max-w-[40px] flex flex-col gap-1 justify-end h-full cursor-pointer">
+<div class="absolute -top-10 left-1/2 -translate-x-1/2 bg-brand-surface-2 border border-brand-border px-3 py-1 rounded opacity-0 group-hover:opacity-100 transition-opacity text-xs whitespace-nowrap z-20 shadow-lg pointer-events-none">2.0 hrs total</div>
+<div class="w-full bg-brand-primary rounded-t-sm transition-all duration-500 hover:brightness-110" style="height: 30%"></div>
+<div class="w-full bg-brand-surface-2 border border-brand-border rounded-sm transition-all duration-500" style="height: 20%"></div>
+</div>
+<span class="absolute -bottom-6 font-label-sm text-label-sm text-brand-text-muted mt-2">S</span>
+</div>
+</div>
+</div>
+<!-- 3. Areas for Focus List (Spans 6 cols) -->
+<div class="md:col-span-6 bg-brand-surface-1 border border-brand-border rounded-xl p-6">
+<div class="flex justify-between items-center border-b border-brand-border pb-4 mb-4">
+<h3 class="font-label-md text-label-md text-brand-text-muted">Areas for Focus</h3>
+<button class="text-brand-primary hover:text-brand-text transition-colors font-label-sm text-label-sm flex items-center gap-1">
+                        View Details <span class="material-symbols-outlined text-[16px]">arrow_forward</span>
+</button>
+</div>
+<ul class="space-y-3">
+<!-- Item 1 -->
+<li class="bg-brand-surface-2 border border-brand-border rounded-lg p-4 flex items-start gap-4 hover:border-brand-primary transition-colors cursor-pointer group">
+<div class="w-10 h-10 rounded bg-[#93000a] bg-opacity-20 flex items-center justify-center text-[#ffb4ab] mt-1 shrink-0">
+<span class="material-symbols-outlined">science</span>
+</div>
+<div class="flex-1">
+<div class="flex justify-between items-start mb-1">
+<h4 class="font-label-md text-label-md text-brand-text group-hover:text-brand-primary transition-colors">Physics</h4>
+<span class="bg-[#93000a] text-[#ffb4ab] font-label-sm text-label-sm px-2 py-0.5 rounded text-[10px]">High Priority</span>
+</div>
+<p class="font-body-sm text-body-sm text-brand-text-muted">Thermodynamics concepts require review. Quiz scores below average.</p>
+</div>
+</li>
+<!-- Item 2 -->
+<li class="bg-brand-surface-2 border border-brand-border rounded-lg p-4 flex items-start gap-4 hover:border-brand-primary transition-colors cursor-pointer group">
+<div class="w-10 h-10 rounded bg-tertiary-container bg-opacity-20 flex items-center justify-center text-tertiary mt-1 shrink-0">
+<span class="material-symbols-outlined">history_edu</span>
+</div>
+<div class="flex-1">
+<div class="flex justify-between items-start mb-1">
+<h4 class="font-label-md text-label-md text-brand-text group-hover:text-brand-primary transition-colors">History</h4>
+<span class="bg-tertiary-container text-tertiary font-label-sm text-label-sm px-2 py-0.5 rounded text-[10px]">Medium Priority</span>
+</div>
+<p class="font-body-sm text-body-sm text-brand-text-muted">Industrial Revolution timeline events need solidification before finals.</p>
+</div>
+</li>
+<!-- Item 3 -->
+<li class="bg-brand-surface-2 border border-brand-border rounded-lg p-4 flex items-start gap-4 hover:border-brand-primary transition-colors cursor-pointer group">
+<div class="w-10 h-10 rounded bg-secondary-container bg-opacity-40 flex items-center justify-center text-secondary mt-1 shrink-0">
+<span class="material-symbols-outlined">functions</span>
+</div>
+<div class="flex-1">
+<div class="flex justify-between items-start mb-1">
+<h4 class="font-label-md text-label-md text-brand-text group-hover:text-brand-primary transition-colors">Math</h4>
+<span class="bg-secondary-container text-secondary font-label-sm text-label-sm px-2 py-0.5 rounded text-[10px]">Review</span>
+</div>
+<p class="font-body-sm text-body-sm text-brand-text-muted">Complex Integrals practice set scheduled for tomorrow. Preparedness check.</p>
+</div>
+</li>
+</ul>
+</div>
+<!-- 4. Subject Mastery Progress Bars (Spans 6 cols) -->
+<div class="md:col-span-6 bg-brand-surface-1 border border-brand-border rounded-xl p-6">
+<div class="flex justify-between items-center border-b border-brand-border pb-4 mb-6">
+<h3 class="font-label-md text-label-md text-brand-text-muted">Subject Mastery</h3>
+<span class="material-symbols-outlined text-brand-text-muted text-[20px]">leaderboard</span>
+</div>
+<div class="space-y-6">
+<!-- Progress Bar 1 -->
+<div>
+<div class="flex justify-between items-center mb-2">
+<span class="font-label-md text-label-md text-brand-text flex items-center gap-2">
+<span class="material-symbols-outlined text-[16px] text-[#a78bfa]">biotech</span> Biology
+                            </span>
+<span class="font-label-md text-label-md text-brand-text">92%</span>
+</div>
+<div class="w-full h-2 bg-brand-surface-2 rounded-full overflow-hidden border border-brand-border">
+<div class="h-full bg-gradient-to-r from-brand-primary to-[#a78bfa] rounded-full transition-all duration-1000" style="width: 92%"></div>
+</div>
+</div>
+<!-- Progress Bar 2 -->
+<div>
+<div class="flex justify-between items-center mb-2">
+<span class="font-label-md text-label-md text-brand-text flex items-center gap-2">
+<span class="material-symbols-outlined text-[16px] text-[#60a5fa]">code</span> Computer Science
+                            </span>
+<span class="font-label-md text-label-md text-brand-text">85%</span>
+</div>
+<div class="w-full h-2 bg-brand-surface-2 rounded-full overflow-hidden border border-brand-border">
+<div class="h-full bg-gradient-to-r from-brand-primary to-[#60a5fa] rounded-full transition-all duration-1000 delay-100" style="width: 85%"></div>
+</div>
+</div>
+<!-- Progress Bar 3 -->
+<div>
+<div class="flex justify-between items-center mb-2">
+<span class="font-label-md text-label-md text-brand-text flex items-center gap-2">
+<span class="material-symbols-outlined text-[16px] text-[#f472b6]">menu_book</span> Literature
+                            </span>
+<span class="font-label-md text-label-md text-brand-text">78%</span>
+</div>
+<div class="w-full h-2 bg-brand-surface-2 rounded-full overflow-hidden border border-brand-border">
+<div class="h-full bg-gradient-to-r from-brand-primary to-[#f472b6] rounded-full transition-all duration-1000 delay-200" style="width: 78%"></div>
+</div>
+</div>
+<!-- Progress Bar 4 -->
+<div>
+<div class="flex justify-between items-center mb-2">
+<span class="font-label-md text-label-md text-brand-text flex items-center gap-2">
+<span class="material-symbols-outlined text-[16px] text-[#fbbf24]">calculate</span> Mathematics
+                            </span>
+<span class="font-label-md text-label-md text-brand-text">64%</span>
+</div>
+<div class="w-full h-2 bg-brand-surface-2 rounded-full overflow-hidden border border-brand-border">
+<div class="h-full bg-gradient-to-r from-brand-primary to-[#fbbf24] rounded-full transition-all duration-1000 delay-300" style="width: 64%"></div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</main>
+<!-- Mobile Bottom NavBar -->
+<nav class="md:hidden fixed bottom-0 left-0 w-full z-50 flex justify-around items-center px-margin-mobile py-sm bg-surface-container dark:bg-surface-container border-t border-outline-variant dark:border-outline-variant shadow-lg dark:shadow-none pb-safe">
+<a class="flex flex-col items-center justify-center text-on-surface-variant dark:text-on-surface-variant hover:text-primary transition-colors p-2" href="#">
+<span class="material-symbols-outlined">home</span>
+<span class="font-label-sm text-label-sm mt-1">Home</span>
+</a>
+<a class="flex flex-col items-center justify-center text-on-surface-variant dark:text-on-surface-variant hover:text-primary transition-colors p-2" href="#">
+<span class="material-symbols-outlined">book</span>
+<span class="font-label-sm text-label-sm mt-1">Subjects</span>
+</a>
+<a class="flex flex-col items-center justify-center text-on-surface-variant dark:text-on-surface-variant hover:text-primary transition-colors p-2" href="#">
+<span class="material-symbols-outlined">event_note</span>
+<span class="font-label-sm text-label-sm mt-1">Plan</span>
+</a>
+<a class="flex flex-col items-center justify-center bg-primary-container dark:bg-primary-container text-on-primary-container dark:text-on-primary-container rounded-full px-4 py-1 transition-transform duration-200 active:scale-95" href="#">
+<span class="material-symbols-outlined fill-icon">bar_chart</span>
+<span class="font-label-sm text-label-sm mt-1">Stats</span>
+</a>
+<a class="flex flex-col items-center justify-center text-on-surface-variant dark:text-on-surface-variant hover:text-primary transition-colors p-2" href="#">
+<span class="material-symbols-outlined">settings</span>
+<span class="font-label-sm text-label-sm mt-1">Settings</span>
+</a>
+</nav>
+<style>
+        /* Mobile safe area padding for devices with home indicators */
+        @supports (padding-bottom: env(safe-area-inset-bottom)) {
+            .pb-safe {
+                padding-bottom: calc(env(safe-area-inset-bottom) + 8px);
+            }
+        }
+    </style>
+</body></html>
