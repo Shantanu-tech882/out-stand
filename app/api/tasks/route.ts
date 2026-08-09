@@ -34,7 +34,15 @@ export async function PATCH(request: Request) {
 
     const updatedTask = await prisma.studyTask.update({
       where: { id },
-      data: { completed },
+      data: {
+        completed,
+        completedAt: completed ? new Date() : null,
+        actualMinutes: completed
+          ? task.actualMinutes > 0
+            ? task.actualMinutes
+            : task.durationMinutes
+          : 0,
+      },
     });
 
     // If associated with a topic, sync topic status

@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
+import type { DailyMetricsResult } from "@/lib/daily-metrics";
 import type { Priority } from "@/types";
 
 interface TopicData {
@@ -22,6 +23,7 @@ interface SubjectData {
 }
 
 interface ProgressClientProps {
+  metrics: DailyMetricsResult;
   subjects: SubjectData[];
   weekdayMinutes: number;
   weekendMinutes: number;
@@ -30,23 +32,11 @@ interface ProgressClientProps {
 const SUBJECT_COLORS = ["#4F6BFF", "#a78bfa", "#60a5fa", "#f472b6", "#fbbf24", "#4ade80"];
 
 export function ProgressClient({
+  metrics,
   subjects,
   weekdayMinutes,
   weekendMinutes,
 }: ProgressClientProps) {
-  let totalTopics = 0;
-  let completedTopics = 0;
-
-  subjects.forEach((s) => {
-    s.topics.forEach((t) => {
-      totalTopics++;
-      if (t.status === "COMPLETED") completedTopics++;
-    });
-  });
-
-  const overallProgress =
-    totalTopics > 0 ? Math.round((completedTopics / totalTopics) * 100) : 0;
-
   // Extract focus areas (weak or low-confidence topics)
   const focusAreas: Array<{
     subject: string;
@@ -61,7 +51,7 @@ export function ProgressClient({
         focusAreas.push({
           subject: s.name,
           topicName: t.name,
-          description: `Confidence level is ${t.confidence}/5. Dedicate extra review time before the exam.`,
+          description: `Confidence level is ${t.confidence}/5. Needs dedicated review time.`,
           priority: t.confidence <= 1 ? "high" : "review",
         });
       }
@@ -84,11 +74,14 @@ export function ProgressClient({
     };
   });
 
+  const weeklyActualHours = (metrics.weeklyActualMinutes / 60).toFixed(1);
+  const weeklyPlannedHours = (metrics.weeklyPlannedMinutes / 60).toFixed(1);
+
   return (
     <>
       <PageHeader
         title="Progress Analytics"
-        description="A clear view of your learning trajectory, topic mastery, and weak areas."
+        description="Real-time insights into your study trajectory, streak, and topic mastery."
       />
 
       {/* Bento Grid */}
@@ -116,51 +109,56 @@ export function ProgressClient({
                 d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
                 fill="none"
                 stroke="currentColor"
-                strokeDasharray={`${overallProgress}, 100`}
+                strokeDasharray={`${metrics.curriculumReadinessPercent}, 100`}
                 strokeLinecap="round"
                 strokeWidth="3"
               />
             </svg>
             <div className="absolute flex flex-col items-center justify-center">
               <span className="text-display font-bold text-foreground">
-                {overallProgress}
+                {metrics.curriculumReadinessPercent}
                 <span className="text-2xl text-muted-foreground">%</span>
               </span>
-              <span className="text-label-sm text-muted-foreground uppercase tracking-wider mt-1">
-                Completed
+              <span className="text-label-sm text-muted-foreground uppercase tracking-wider mt-1 font-semibold">
+                Readiness
               </span>
             </div>
           </div>
+
           <div className="flex justify-between w-full mt-4 pt-4 border-t border-border/50">
             <div className="text-center">
               <div className="text-label-sm text-muted-foreground">Topics</div>
               <div className="text-label-md font-bold text-foreground">
-                {completedTopics}/{totalTopics}
+                {metrics.completedTopicsCount}/{metrics.totalTopicsCount}
               </div>
             </div>
             <div className="text-center">
-              <div className="text-label-sm text-muted-foreground">Courses</div>
-              <div className="text-label-md font-bold text-primary">
-                {subjects.length} active
+              <div className="text-label-sm text-muted-foreground">Streak</div>
+              <div className="text-label-md font-bold text-warning flex items-center gap-1 justify-center">
+                <span className="material-symbols-outlined text-[16px]">
+                  local_fire_department
+                </span>
+                {metrics.currentStreak} Days
               </div>
             </div>
           </div>
         </Card>
 
-        {/* Rhythm of Focus */}
+        {/* Rhythm of Focus (Planned vs Actual Study Hours) */}
         <Card className="md:col-span-8 p-6 flex flex-col border-border bg-card">
           <div className="flex justify-between items-center border-b border-border pb-4 mb-6">
             <h3 className="text-label-md font-bold text-muted-foreground">
-              Rhythm of Focus
+              Rhythm of Focus (Planned vs Actual)
             </h3>
             <div className="flex items-center gap-2 text-muted-foreground text-label-sm">
               <span className="w-3 h-3 rounded-sm bg-primary inline-block" />{" "}
-              Weekday ({weekdayMinutes}m)
+              Weekday Target ({weekdayMinutes}m)
               <span className="w-3 h-3 rounded-sm bg-surface-2 border border-border inline-block ml-3" />{" "}
-              Weekend ({weekendMinutes}m)
+              Weekend Target ({weekendMinutes}m)
             </div>
           </div>
-          <div className="flex-1 flex items-end justify-between gap-2 h-64 mt-4">
+
+          <div className="flex-1 flex items-end justify-between gap-2 h-56 mt-2">
             {[
               { day: "M", depth: Math.min(100, Math.round((weekdayMinutes / 300) * 100)) },
               { day: "T", depth: Math.min(100, Math.round((weekdayMinutes / 300) * 100)) },
@@ -187,6 +185,17 @@ export function ProgressClient({
                 </span>
               </div>
             ))}
+          </div>
+
+          <div className="pt-4 border-t border-border mt-4 flex justify-between items-center text-body-sm text-muted-foreground">
+            <span>
+              Total Logged Study Time:{" "}
+              <strong className="text-foreground font-bold">{weeklyActualHours}h</strong>
+            </span>
+            <span>
+              Total Planned:{" "}
+              <strong className="text-foreground font-bold">{weeklyPlannedHours}h</strong>
+            </span>
           </div>
         </Card>
 
@@ -224,7 +233,7 @@ export function ProgressClient({
               {focusAreas.map((area, idx) => (
                 <li
                   key={idx}
-                  className="bg-accent border border-border rounded-lg p-4 flex items-start gap-4 hover:border-primary transition-colors group"
+                  className="bg-accent/50 border border-border rounded-lg p-4 flex items-start gap-4 hover:border-primary transition-colors group"
                 >
                   <div className="w-10 h-10 rounded bg-warning/10 flex items-center justify-center text-warning mt-1 shrink-0">
                     <span className="material-symbols-outlined">warning</span>

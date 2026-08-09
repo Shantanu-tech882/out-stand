@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { calculateDailyMetrics } from "@/lib/daily-metrics";
 import { prisma } from "@/lib/prisma";
 import { ProgressClient } from "./progress-client";
 
@@ -12,6 +13,8 @@ export default async function ProgressPage() {
   if (!user) {
     redirect("/login");
   }
+
+  const metrics = await calculateDailyMetrics(user.id);
 
   let subjects: Array<{
     id: string;
@@ -32,9 +35,7 @@ export default async function ProgressPage() {
     const dbSubjects = await prisma.subject.findMany({
       where: { userId: user.id },
       include: {
-        topics: {
-          orderBy: { createdAt: "asc" },
-        },
+        topics: { orderBy: { createdAt: "asc" } },
       },
       orderBy: { examDate: "asc" },
     });
@@ -60,11 +61,12 @@ export default async function ProgressPage() {
       weekendMinutes = pref.weekendMinutes;
     }
   } catch (error) {
-    console.error("Error loading progress data:", error);
+    console.error("Error loading progress page data:", error);
   }
 
   return (
     <ProgressClient
+      metrics={metrics}
       subjects={subjects}
       weekdayMinutes={weekdayMinutes}
       weekendMinutes={weekendMinutes}

@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { AdjustScheduleModal } from "@/components/study/adjust-schedule-modal";
+import { RescheduleTaskModal } from "@/components/study/reschedule-task-modal";
+import { StartSessionModal } from "@/components/study/start-session-modal";
 
 interface TaskItem {
   id: string;
@@ -63,6 +65,17 @@ export function PlanClient({
   const [generating, setGenerating] = useState(false);
   const [genError, setGenError] = useState<string | null>(null);
   const [isRescheduleOpen, setIsRescheduleOpen] = useState(false);
+  const [selectedTaskForReschedule, setSelectedTaskForReschedule] = useState<{
+    id: string;
+    title: string;
+    subject?: string;
+  } | null>(null);
+  const [selectedTaskForSession, setSelectedTaskForSession] = useState<{
+    id: string;
+    title: string;
+    subject: string;
+    durationMinutes: number;
+  } | null>(null);
 
   // Group tasks by day of week
   const groupedTasks: Record<string, TaskItem[]> = {
@@ -166,6 +179,8 @@ export function PlanClient({
 
       if (!res.ok) {
         setActivePlan(initialPlan);
+      } else {
+        router.refresh();
       }
     } catch (err) {
       console.error(err);
@@ -204,7 +219,7 @@ export function PlanClient({
           <span className="material-symbols-outlined text-[18px]">
             edit_calendar
           </span>
-          Reschedule
+          Reschedule Commitment
         </Button>
       </PageHeader>
 
@@ -368,21 +383,42 @@ export function PlanClient({
                         {task.title}
                       </h4>
 
-                      <div className="flex items-center text-body-sm text-muted-foreground gap-2">
+                      <div className="flex items-center justify-between text-body-sm text-muted-foreground mt-2">
                         <span className="flex items-center">
                           <span className="material-symbols-outlined text-[16px] mr-1">
                             timer
                           </span>
                           {task.durationMinutes} min
                         </span>
-                        {task.taskType && (
-                          <>
-                            <span className="opacity-40">•</span>
-                            <span className="text-xs uppercase tracking-wider text-primary font-medium">
-                              {task.taskType}
-                            </span>
-                          </>
-                        )}
+                        <div className="flex gap-2">
+                          {!task.completed && (
+                            <button
+                              onClick={() =>
+                                setSelectedTaskForSession({
+                                  id: task.id,
+                                  title: task.title,
+                                  subject: task.subjectName,
+                                  durationMinutes: task.durationMinutes,
+                                })
+                              }
+                              className="text-xs text-primary hover:underline font-semibold bg-primary/10 hover:bg-primary/20 px-2 py-0.5 rounded"
+                            >
+                              Start
+                            </button>
+                          )}
+                          <button
+                            onClick={() =>
+                              setSelectedTaskForReschedule({
+                                id: task.id,
+                                title: task.title,
+                                subject: task.subjectName,
+                              })
+                            }
+                            className="text-xs text-muted-foreground hover:text-foreground font-medium px-1.5 py-0.5 rounded hover:bg-accent"
+                          >
+                            Move
+                          </button>
+                        </div>
                       </div>
 
                       {task.reason && (
@@ -399,13 +435,27 @@ export function PlanClient({
         </div>
       )}
 
-      {/* Adjust Schedule Modal */}
+      {/* Adjust Schedule Commitment Modal */}
       <AdjustScheduleModal
         isOpen={isRescheduleOpen}
         onClose={() => setIsRescheduleOpen(false)}
-        onSaved={() => {
-          router.refresh();
-        }}
+        onSaved={() => router.refresh()}
+      />
+
+      {/* Quick Reschedule Task Modal */}
+      <RescheduleTaskModal
+        isOpen={Boolean(selectedTaskForReschedule)}
+        onClose={() => setSelectedTaskForReschedule(null)}
+        task={selectedTaskForReschedule}
+        onRescheduled={() => router.refresh()}
+      />
+
+      {/* Start Study Session Modal */}
+      <StartSessionModal
+        isOpen={Boolean(selectedTaskForSession)}
+        onClose={() => setSelectedTaskForSession(null)}
+        task={selectedTaskForSession}
+        onSessionComplete={() => router.refresh()}
       />
     </>
   );

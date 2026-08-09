@@ -98,10 +98,12 @@ model StudyTask {
   subjectName     String
   date            DateTime
   durationMinutes Int           @default(30)
+  actualMinutes   Int           @default(0)
   priority        PriorityLevel @default(MEDIUM)
   taskType        String        @default("STUDY")
   reason          String?
   completed       Boolean       @default(false)
+  completedAt     DateTime?
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
 
