@@ -1,0 +1,64 @@
+export interface TutorChatMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface NoteSummaryResult {
+  summary: string;
+  keyConcepts: string[];
+  definitions: Array<{ term: string; definition: string }>;
+  examTips: string[];
+}
+
+export interface GeneratedQuizQuestion {
+  question: string;
+  type: "MCQ" | "TRUE_FALSE" | "SHORT_ANSWER";
+  options: string[];
+  answer: string;
+  explanation: string;
+}
+
+export interface GeneratedFlashcard {
+  front: string;
+  back: string;
+}
+
+export class AIProviderError extends Error {
+  constructor(
+    message: string,
+    public code:
+      | "ANTHROPIC_API_KEY_MISSING"
+      | "API_REQUEST_FAILED"
+      | "JSON_PARSE_ERROR"
+      | "SCHEMA_VALIDATION_FAILED"
+  ) {
+    super(message);
+    this.name = "AIProviderError";
+  }
+}
+
+export interface AIProvider {
+  generateTutorResponse(params: {
+    messages: TutorChatMessage[];
+    subjectName?: string;
+    topicName?: string;
+    mode?: "beginner" | "intermediate" | "advanced";
+  }): Promise<string>;
+
+  generateNoteSummary(noteContent: string): Promise<NoteSummaryResult>;
+
+  generateQuiz(params: {
+    subjectName?: string;
+    topicName?: string;
+    noteContent?: string;
+    count?: number;
+    difficulty?: string;
+  }): Promise<GeneratedQuizQuestion[]>;
+
+  generateFlashcards(params: {
+    subjectName?: string;
+    topicName?: string;
+    noteContent?: string;
+    count?: number;
+  }): Promise<GeneratedFlashcard[]>;
+}

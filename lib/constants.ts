@@ -20,6 +20,31 @@ export const NAV_ITEMS: NavItem[] = [
     mobileLabel: "Home",
   },
   {
+    label: "Tutor",
+    href: "/tutor",
+    icon: "psychology",
+  },
+  {
+    label: "Notes",
+    href: "/notes",
+    icon: "edit_note",
+  },
+  {
+    label: "Quizzes",
+    href: "/quizzes",
+    icon: "quiz",
+  },
+  {
+    label: "Flashcards",
+    href: "/flashcards",
+    icon: "style",
+  },
+  {
+    label: "Focus",
+    href: "/focus",
+    icon: "timer",
+  },
+  {
     label: "Subjects",
     href: "/subjects",
     icon: "book",

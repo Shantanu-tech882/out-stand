@@ -114,3 +114,113 @@ model StudyTask {
   @@index([planId])
   @@index([planId, date])
 }
+
+model Note {
+  id          String   @id @default(uuid())
+  userId      String
+  subjectId   String?
+  topicId     String?
+  title       String
+  content     String
+  summary     String?
+  keyConcepts String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([userId])
+  @@index([subjectId])
+}
+
+model Quiz {
+  id          String         @id @default(uuid())
+  userId      String
+  subjectId   String?
+  topicId     String?
+  noteId      String?
+  title       String
+  difficulty  String         @default("MEDIUM")
+  questions   QuizQuestion[]
+  attempts    QuizAttempt[]
+  createdAt   DateTime       @default(now())
+
+  @@index([userId])
+}
+
+model QuizQuestion {
+  id          String   @id @default(uuid())
+  quizId      String
+  quiz        Quiz     @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  question    String
+  type        String   @default("MCQ")
+  options     String
+  answer      String
+  explanation String
+
+  @@index([quizId])
+}
+
+model QuizAttempt {
+  id             String   @id @default(uuid())
+  userId         String
+  quizId         String
+  quiz           Quiz     @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  score          Int
+  totalQuestions Int
+  createdAt      DateTime @default(now())
+
+  @@index([userId])
+  @@index([quizId])
+}
+
+model FlashcardDeck {
+  id        String      @id @default(uuid())
+  userId    String
+  subjectId String?
+  topicId   String?
+  title     String
+  cards     Flashcard[]
+  createdAt DateTime    @default(now())
+
+  @@index([userId])
+}
+
+model Flashcard {
+  id             String        @id @default(uuid())
+  deckId         String
+  deck           FlashcardDeck @relation(fields: [deckId], references: [id], onDelete: Cascade)
+  topicId        String?
+  front          String
+  back           String
+  reviewStage    Int           @default(0)
+  lastReviewedAt DateTime?
+  nextReviewAt   DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  @@index([deckId])
+  @@index([nextReviewAt])
+}
+
+model GamificationProfile {
+  id            String    @id @default(uuid())
+  userId        String    @unique
+  xp            Int       @default(0)
+  level         Int       @default(1)
+  streakDays    Int       @default(0)
+  lastStudyDate DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([userId])
+}
+
+model UserAchievement {
+  id             String   @id @default(uuid())
+  userId         String
+  achievementKey String
+  unlockedAt     DateTime @default(now())
+
+  @@unique([userId, achievementKey])
+  @@index([userId])
+}
+

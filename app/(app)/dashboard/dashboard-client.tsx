@@ -12,13 +12,25 @@ import { StartSessionModal } from "@/components/study/start-session-modal";
 import { RescheduleTaskModal } from "@/components/study/reschedule-task-modal";
 import type { DailyMetricsResult } from "@/lib/daily-metrics";
 import type { AdvancedAnalyticsResult } from "@/lib/analytics-engine";
+import type { SmartRecommendation } from "@/lib/smart-recommendations";
 
 interface DashboardClientProps {
   metrics: DailyMetricsResult;
   analytics?: AdvancedAnalyticsResult;
+  recommendations?: SmartRecommendation[];
+  gamification?: {
+    xp: number;
+    level: number;
+    streakDays: number;
+  };
 }
 
-export function DashboardClient({ metrics, analytics }: DashboardClientProps) {
+export function DashboardClient({
+  metrics,
+  analytics,
+  recommendations = [],
+  gamification = { xp: 0, level: 1, streakDays: 1 },
+}: DashboardClientProps) {
   const router = useRouter();
   const [isScheduleModalOpen, setIsScheduleModalOpen] = useState(false);
   const [selectedTaskForSession, setSelectedTaskForSession] = useState<{
@@ -118,21 +130,134 @@ export function DashboardClient({ metrics, analytics }: DashboardClientProps) {
             </div>
           )}
 
+          <div className="flex items-center gap-3 bg-card border border-primary/40 px-4 py-2.5 rounded-xl">
+            <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center text-primary font-black">
+              L{gamification.level}
+            </div>
+            <div>
+              <div className="text-headline-sm font-bold text-primary leading-none">
+                {gamification.xp} XP
+              </div>
+              <div className="text-label-sm text-muted-foreground uppercase tracking-wider mt-0.5">
+                Level {gamification.level}
+              </div>
+            </div>
+          </div>
+
           <div className="flex items-center gap-3 bg-card border border-border px-4 py-2.5 rounded-xl">
             <div className="w-10 h-10 rounded-lg bg-warning/10 flex items-center justify-center text-warning">
               <span className="material-symbols-outlined text-2xl">local_fire_department</span>
             </div>
             <div>
               <div className="text-headline-sm font-bold text-foreground leading-none">
-                {metrics.currentStreak} {metrics.currentStreak === 1 ? "Day" : "Days"}
+                {gamification.streakDays || metrics.currentStreak} {((gamification.streakDays || metrics.currentStreak) === 1 ? "Day" : "Days")}
               </div>
               <div className="text-label-sm text-muted-foreground uppercase tracking-wider mt-0.5">
-                Study Streak
+                Streak
               </div>
             </div>
           </div>
         </div>
       </section>
+
+      {/* Quick Action Shortcuts */}
+      <section className="mb-6 grid grid-cols-2 md:grid-cols-4 gap-3">
+        <Link
+          href="/focus"
+          className="p-3 bg-card border border-border hover:border-primary/50 rounded-xl flex items-center gap-3 transition-colors group"
+        >
+          <div className="w-9 h-9 rounded-lg bg-primary/10 text-primary flex items-center justify-center group-hover:scale-105 transition-transform">
+            <span className="material-symbols-outlined text-lg">timer</span>
+          </div>
+          <div>
+            <div className="text-label-sm font-bold text-foreground">Focus Mode</div>
+            <div className="text-[10px] text-muted-foreground">Pomodoro Timer</div>
+          </div>
+        </Link>
+
+        <Link
+          href="/tutor"
+          className="p-3 bg-card border border-border hover:border-primary/50 rounded-xl flex items-center gap-3 transition-colors group"
+        >
+          <div className="w-9 h-9 rounded-lg bg-primary/10 text-primary flex items-center justify-center group-hover:scale-105 transition-transform">
+            <span className="material-symbols-outlined text-lg">psychology</span>
+          </div>
+          <div>
+            <div className="text-label-sm font-bold text-foreground">AI Tutor</div>
+            <div className="text-[10px] text-muted-foreground">Interactive Help</div>
+          </div>
+        </Link>
+
+        <Link
+          href="/flashcards"
+          className="p-3 bg-card border border-border hover:border-primary/50 rounded-xl flex items-center gap-3 transition-colors group"
+        >
+          <div className="w-9 h-9 rounded-lg bg-primary/10 text-primary flex items-center justify-center group-hover:scale-105 transition-transform">
+            <span className="material-symbols-outlined text-lg">style</span>
+          </div>
+          <div>
+            <div className="text-label-sm font-bold text-foreground">Flashcards</div>
+            <div className="text-[10px] text-muted-foreground">SM-2 Spacing</div>
+          </div>
+        </Link>
+
+        <Link
+          href="/quizzes"
+          className="p-3 bg-card border border-border hover:border-primary/50 rounded-xl flex items-center gap-3 transition-colors group"
+        >
+          <div className="w-9 h-9 rounded-lg bg-primary/10 text-primary flex items-center justify-center group-hover:scale-105 transition-transform">
+            <span className="material-symbols-outlined text-lg">quiz</span>
+          </div>
+          <div>
+            <div className="text-label-sm font-bold text-foreground">Quizzes</div>
+            <div className="text-[10px] text-muted-foreground">Practice Tests</div>
+          </div>
+        </Link>
+      </section>
+
+      {/* Smart Recommendations Section */}
+      {recommendations.length > 0 && (
+        <section className="mb-6">
+          <Card className="p-4 bg-card border-primary/30">
+            <div className="flex items-center gap-2 mb-3">
+              <span className="material-symbols-outlined text-primary text-xl">auto_awesome</span>
+              <h3 className="text-label-md font-bold text-foreground">Smart Recommendations</h3>
+            </div>
+
+            <div className="space-y-3">
+              {recommendations.map((rec) => (
+                <div
+                  key={rec.id}
+                  className="p-3 rounded-xl bg-surface-1 border border-border flex flex-wrap justify-between items-center gap-3"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="w-8 h-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                      <span className="material-symbols-outlined text-base">
+                        {rec.type === "EXAM_WARNING"
+                          ? "warning"
+                          : rec.type === "SPACED_REPETITION"
+                          ? "psychology"
+                          : "lightbulb"}
+                      </span>
+                    </div>
+                    <div>
+                      <h4 className="text-label-sm font-bold text-foreground">{rec.title}</h4>
+                      <p className="text-xs text-muted-foreground">{rec.description}</p>
+                    </div>
+                  </div>
+
+                  <Link href={rec.actionHref}>
+                    <Button size="sm" variant="secondary" className="text-xs gap-1">
+                      <span>{rec.actionText}</span>
+                      <span className="material-symbols-outlined text-xs">arrow_forward</span>
+                    </Button>
+                  </Link>
+                </div>
+              ))}
+            </div>
+          </Card>
+        </section>
+      )}
 
       {/* Spaced Repetition Due Today Alert Banner */}
       {reviewsDueTodayCount > 0 && (

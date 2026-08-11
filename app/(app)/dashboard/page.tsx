@@ -2,6 +2,8 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { calculateDailyMetrics } from "@/lib/daily-metrics";
 import { calculateAdvancedAnalytics } from "@/lib/analytics-engine";
+import { generateSmartRecommendations } from "@/lib/smart-recommendations";
+import { getOrCreateGamificationProfile } from "@/lib/gamification";
 import { DashboardClient } from "./dashboard-client";
 
 export default async function DashboardPage() {
@@ -21,6 +23,15 @@ export default async function DashboardPage() {
   }
 
   const analytics = await calculateAdvancedAnalytics(user.id);
+  const recommendations = await generateSmartRecommendations(user.id);
+  const gamification = await getOrCreateGamificationProfile(user.id);
 
-  return <DashboardClient metrics={metrics} analytics={analytics} />;
+  return (
+    <DashboardClient
+      metrics={metrics}
+      analytics={analytics}
+      recommendations={recommendations}
+      gamification={gamification}
+    />
+  );
 }
