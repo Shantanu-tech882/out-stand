@@ -7,9 +7,11 @@ import { createClient } from "@/lib/supabase/client";
 import { APP_NAME } from "@/lib/constants";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { usePwa } from "@/components/providers/pwa-provider";
 
 export function TopBar() {
   const router = useRouter();
+  const { isInstallable, installApp } = usePwa();
   const [showNotifications, setShowNotifications] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [userEmail, setUserEmail] = useState<string | null>(null);
@@ -168,6 +170,17 @@ export function TopBar() {
       <header className="hidden md:flex justify-between items-center w-full px-xxl h-20 z-30 sticky top-0 bg-background/90 backdrop-blur-sm border-b border-border/40">
         <div className="flex-1"></div>
         <div className="flex gap-4 items-center">
+          {isInstallable && (
+            <button
+              onClick={installApp}
+              className="px-3 py-1.5 rounded-lg border border-primary/40 bg-primary/10 text-primary hover:bg-primary/20 text-label-sm font-semibold transition-colors flex items-center gap-1.5"
+              title="Install SmartStudy AI App"
+            >
+              <span className="material-symbols-outlined text-[18px]">download</span>
+              Install App
+            </button>
+          )}
+
           {/* Notifications Button */}
           <div className="relative" ref={notifRef}>
             <button

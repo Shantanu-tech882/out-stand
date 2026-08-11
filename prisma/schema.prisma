@@ -58,6 +58,7 @@ model Topic {
   updatedAt      DateTime    @updatedAt
 
   @@index([subjectId])
+  @@index([subjectId, nextReviewAt])
 }
 
 model StudyPreference {
@@ -111,4 +112,5 @@ model StudyTask {
   updatedAt       DateTime      @updatedAt
 
   @@index([planId])
+  @@index([planId, date])
 }

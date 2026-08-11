@@ -32,11 +32,12 @@ export function MobileNav() {
           <Link
             key={item.href}
             href={item.href}
+            aria-label={label}
             className={cn(
-              "flex flex-col items-center justify-center transition-all duration-200",
+              "flex flex-col items-center justify-center transition-all duration-200 min-h-[44px] min-w-[44px]",
               isActive
                 ? "bg-primary-container text-primary-container-foreground rounded-full px-4 py-1 scale-90"
-                : "text-muted-foreground p-2 rounded-lg active:bg-accent"
+                : "text-muted-foreground p-2 rounded-lg active:bg-accent focus-visible:ring-2 focus-visible:ring-primary"
             )}
           >
             <span

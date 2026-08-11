@@ -33,7 +33,7 @@ export function Sidebar() {
         }
       })
       .catch(() => {});
-  }, [pathname]);
+  }, []);
 
   const progressPercentage =
     totalTopics > 0 ? Math.round((completedTopics / totalTopics) * 100) : 0;
