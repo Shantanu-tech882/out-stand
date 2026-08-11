@@ -8,20 +8,29 @@ export default async function NotesPage() {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const notes = user
-    ? await prisma.note.findMany({
+  let notes: any[] = [];
+  let subjects: any[] = [];
+
+  if (user) {
+    try {
+      notes = await prisma.note.findMany({
         where: { userId: user.id },
         orderBy: { updatedAt: "desc" },
-      })
-    : [];
+      });
+    } catch (err) {
+      console.warn("NotesPage: Note table query failed:", err);
+    }
 
-  const subjects = user
-    ? await prisma.subject.findMany({
+    try {
+      subjects = await prisma.subject.findMany({
         where: { userId: user.id },
         include: { topics: true },
         orderBy: { name: "asc" },
-      })
-    : [];
+      });
+    } catch (err) {
+      console.warn("NotesPage: Subject table query failed:", err);
+    }
+  }
 
   return <NotesClient initialNotes={notes} subjects={subjects} />;
 }

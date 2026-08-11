@@ -8,8 +8,13 @@ export default async function FlashcardsPage() {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const decks = user
-    ? await prisma.flashcardDeck.findMany({
+  let decks: any[] = [];
+  let subjects: any[] = [];
+  let notes: any[] = [];
+
+  if (user) {
+    try {
+      decks = await prisma.flashcardDeck.findMany({
         where: { userId: user.id },
         include: {
           cards: {
@@ -17,23 +22,30 @@ export default async function FlashcardsPage() {
           },
         },
         orderBy: { createdAt: "desc" },
-      })
-    : [];
+      });
+    } catch (err) {
+      console.warn("FlashcardsPage: FlashcardDeck table query failed:", err);
+    }
 
-  const subjects = user
-    ? await prisma.subject.findMany({
+    try {
+      subjects = await prisma.subject.findMany({
         where: { userId: user.id },
         include: { topics: true },
         orderBy: { name: "asc" },
-      })
-    : [];
+      });
+    } catch (err) {
+      console.warn("FlashcardsPage: Subject table query failed:", err);
+    }
 
-  const notes = user
-    ? await prisma.note.findMany({
+    try {
+      notes = await prisma.note.findMany({
         where: { userId: user.id },
         orderBy: { title: "asc" },
-      })
-    : [];
+      });
+    } catch (err) {
+      console.warn("FlashcardsPage: Note table query failed:", err);
+    }
+  }
 
   return <FlashcardsClient initialDecks={decks} subjects={subjects} notes={notes} />;
 }
