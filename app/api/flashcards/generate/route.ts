@@ -3,8 +3,12 @@ import { createClient } from "@/lib/supabase/server";
 import { prisma } from "@/lib/prisma";
 import { getAIProvider } from "@/lib/ai/providers/factory";
 import { AIProviderError } from "@/lib/ai/providers/types";
+import { validateAndReserveCredit, recordUsage } from "@/lib/ai/credit-engine";
 
 export async function POST(request: Request) {
+  let userId = "";
+  let modelId = "smartstudy-fast";
+
   try {
     const supabase = createClient();
     const {
@@ -15,7 +19,10 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const { title, subjectId, topicId, noteId, count = 5 } = await request.json();
+    userId = user.id;
+    const body = await request.json();
+    const { title, subjectId, topicId, noteId, count = 5, modelId: requestedModelId } = body;
+    if (requestedModelId) modelId = requestedModelId;
 
     let subjectName = "";
     let topicName = "";
@@ -46,9 +53,26 @@ export async function POST(request: Request) {
       title ||
       (topicName ? `${topicName} Deck` : subjectName ? `${subjectName} Deck` : "Revision Deck");
 
+    // Entitlement & Credit Check
+    const creditCheck = await validateAndReserveCredit(userId, modelId);
+    if (!creditCheck.allowed) {
+      await recordUsage({
+        userId,
+        modelId: creditCheck.modelDef.id,
+        feature: "FLASHCARD",
+        creditsUsed: 0,
+        status: "INSUFFICIENT_CREDITS",
+        errorMessage: creditCheck.errorMessage,
+      });
+      return NextResponse.json(
+        { error: creditCheck.errorMessage, code: creditCheck.errorCode },
+        { status: 403 }
+      );
+    }
+
+    const provider = getAIProvider(modelId);
     let cardsData: Array<{ front: string; back: string }> = [];
 
-    const provider = getAIProvider();
     try {
       cardsData = await provider.generateFlashcards({
         subjectName,
@@ -57,10 +81,23 @@ export async function POST(request: Request) {
         count,
       });
     } catch (error) {
-      if (error instanceof AIProviderError && error.code === "ANTHROPIC_API_KEY_MISSING") {
+      if (error instanceof AIProviderError) {
+        const isMissingKey =
+          error.code === "ANTHROPIC_API_KEY_MISSING" ||
+          error.code === "NVIDIA_API_KEY_MISSING" ||
+          error.code === "GEMINI_API_KEY_MISSING";
+        const status = isMissingKey ? 503 : 500;
+        await recordUsage({
+          userId,
+          modelId,
+          feature: "FLASHCARD",
+          creditsUsed: 0,
+          status: "FAILED",
+          errorMessage: error.message,
+        });
         return NextResponse.json(
           { error: error.message, code: error.code },
-          { status: 503 }
+          { status }
         );
       }
       throw error;
@@ -84,6 +121,15 @@ export async function POST(request: Request) {
       include: {
         cards: true,
       },
+    });
+
+    // Record successful usage
+    await recordUsage({
+      userId,
+      modelId: creditCheck.modelDef.id,
+      feature: "FLASHCARD",
+      creditsUsed: creditCheck.modelDef.creditCost,
+      status: "SUCCESS",
     });
 
     return NextResponse.json(deck);

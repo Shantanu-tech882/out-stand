@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { createClient } from "@/lib/supabase/server";
+import { getUserSubscription } from "@/lib/ai/subscription-engine";
 import { TutorClient } from "./tutor-client";
 
 export default async function TutorPage() {
@@ -16,5 +17,7 @@ export default async function TutorPage() {
       })
     : [];
 
-  return <TutorClient initialSubjects={subjects} />;
+  const subscription = user ? await getUserSubscription(user.id) : null;
+
+  return <TutorClient initialSubjects={subjects} initialSubscription={subscription} />;
 }

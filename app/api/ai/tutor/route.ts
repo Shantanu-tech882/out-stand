@@ -2,8 +2,12 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getAIProvider } from "@/lib/ai/providers/factory";
 import { AIProviderError } from "@/lib/ai/providers/types";
+import { validateAndReserveCredit, recordUsage } from "@/lib/ai/credit-engine";
 
 export async function POST(request: Request) {
+  let userId = "";
+  let modelId = "smartstudy-fast";
+
   try {
     const supabase = createClient();
     const {
@@ -14,7 +18,10 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const { messages, subjectName, topicName, mode } = await request.json();
+    userId = user.id;
+    const body = await request.json();
+    const { messages, subjectName, topicName, mode, modelId: requestedModelId } = body;
+    if (requestedModelId) modelId = requestedModelId;
 
     if (!Array.isArray(messages) || messages.length === 0) {
       return NextResponse.json(
@@ -23,7 +30,24 @@ export async function POST(request: Request) {
       );
     }
 
-    const provider = getAIProvider();
+    // Entitlement & Credit Check
+    const creditCheck = await validateAndReserveCredit(userId, modelId);
+    if (!creditCheck.allowed) {
+      await recordUsage({
+        userId,
+        modelId: creditCheck.modelDef.id,
+        feature: "TUTOR",
+        creditsUsed: 0,
+        status: "INSUFFICIENT_CREDITS",
+        errorMessage: creditCheck.errorMessage,
+      });
+      return NextResponse.json(
+        { error: creditCheck.errorMessage, code: creditCheck.errorCode },
+        { status: 403 }
+      );
+    }
+
+    const provider = getAIProvider(modelId);
     const reply = await provider.generateTutorResponse({
       messages,
       subjectName,
@@ -31,10 +55,34 @@ export async function POST(request: Request) {
       mode,
     });
 
+    // Record successful usage
+    await recordUsage({
+      userId,
+      modelId: creditCheck.modelDef.id,
+      feature: "TUTOR",
+      creditsUsed: creditCheck.modelDef.creditCost,
+      status: "SUCCESS",
+    });
+
     return NextResponse.json({ reply });
   } catch (error) {
+    if (userId) {
+      await recordUsage({
+        userId,
+        modelId,
+        feature: "TUTOR",
+        creditsUsed: 0, // Failed request does not consume credits
+        status: "FAILED",
+        errorMessage: error instanceof Error ? error.message : "Request failed",
+      });
+    }
+
     if (error instanceof AIProviderError) {
-      const status = error.code === "ANTHROPIC_API_KEY_MISSING" ? 503 : 500;
+      const isMissingKey =
+        error.code === "ANTHROPIC_API_KEY_MISSING" ||
+        error.code === "NVIDIA_API_KEY_MISSING" ||
+        error.code === "GEMINI_API_KEY_MISSING";
+      const status = isMissingKey ? 503 : 500;
       return NextResponse.json(
         { error: error.message, code: error.code },
         { status }

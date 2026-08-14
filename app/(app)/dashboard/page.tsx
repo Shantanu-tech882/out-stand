@@ -4,6 +4,7 @@ import { calculateDailyMetrics } from "@/lib/daily-metrics";
 import { calculateAdvancedAnalytics } from "@/lib/analytics-engine";
 import { generateSmartRecommendations } from "@/lib/smart-recommendations";
 import { getOrCreateGamificationProfile } from "@/lib/gamification";
+import { getUserSubscription } from "@/lib/ai/subscription-engine";
 import { DashboardClient } from "./dashboard-client";
 
 export default async function DashboardPage() {
@@ -25,6 +26,7 @@ export default async function DashboardPage() {
   const analytics = await calculateAdvancedAnalytics(user.id);
   const recommendations = await generateSmartRecommendations(user.id);
   const gamification = await getOrCreateGamificationProfile(user.id);
+  const subscription = await getUserSubscription(user.id);
 
   return (
     <DashboardClient
@@ -32,6 +34,7 @@ export default async function DashboardPage() {
       analytics={analytics}
       recommendations={recommendations}
       gamification={gamification}
+      subscription={subscription}
     />
   );
 }

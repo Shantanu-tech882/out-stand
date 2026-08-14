@@ -224,3 +224,49 @@ model UserAchievement {
   @@index([userId])
 }
 
+enum SubscriptionTier {
+  FREE
+  PRO
+  ULTRA
+}
+
+model UserSubscription {
+  id             String           @id @default(uuid())
+  userId         String           @unique
+  tier           SubscriptionTier @default(FREE)
+  monthlyCredits Int              @default(100)
+  extraCredits   Int              @default(0)
+  renewsAt       DateTime
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  @@index([userId])
+}
+
+model AIModelRegistry {
+  id           String           @id
+  provider     String
+  displayName  String
+  description  String
+  capability   String
+  creditCost   Int              @default(1)
+  available    Boolean          @default(true)
+  requiredTier SubscriptionTier @default(FREE)
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+}
+
+model AIUsageLog {
+  id           String   @id @default(uuid())
+  userId       String
+  modelId      String
+  feature      String
+  creditsUsed  Int
+  status       String
+  errorMessage String?
+  createdAt    DateTime @default(now())
+
+  @@index([userId])
+  @@index([createdAt])
+}
+

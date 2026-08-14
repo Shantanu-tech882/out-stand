@@ -16,6 +16,11 @@ export function TopBar() {
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [userName, setUserName] = useState<string | null>(null);
+  const [subscription, setSubscription] = useState<{
+    tier: string;
+    creditsRemaining: number;
+    monthlyCredits: number;
+  } | null>(null);
 
   const notifRef = useRef<HTMLDivElement>(null);
   const profileRef = useRef<HTMLDivElement>(null);
@@ -33,6 +38,15 @@ export function TopBar() {
       .then((data) => {
         if (data.profile?.name) {
           setUserName(data.profile.name);
+        }
+      })
+      .catch(() => {});
+
+    fetch("/api/user/subscription")
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.subscription) {
+          setSubscription(data.subscription);
         }
       })
       .catch(() => {});
@@ -170,6 +184,22 @@ export function TopBar() {
       <header className="hidden md:flex justify-between items-center w-full px-xxl h-20 z-30 sticky top-0 bg-background/90 backdrop-blur-sm border-b border-border/40">
         <div className="flex-1"></div>
         <div className="flex gap-4 items-center">
+          {subscription && (
+            <Link
+              href="/settings"
+              className="px-3 py-1.5 rounded-lg border border-border bg-card text-foreground hover:border-primary/50 text-label-sm font-semibold transition-colors flex items-center gap-1.5 shadow-sm"
+              title="AI Credits Remaining"
+            >
+              <span className="text-primary font-bold">⚡</span>
+              <span>
+                {subscription.creditsRemaining} / {subscription.monthlyCredits}
+              </span>
+              <span className="text-[10px] bg-primary/10 text-primary px-1.5 py-0.5 rounded font-bold uppercase">
+                {subscription.tier}
+              </span>
+            </Link>
+          )}
+
           {isInstallable && (
             <button
               onClick={installApp}

@@ -3,8 +3,12 @@ import { createClient } from "@/lib/supabase/server";
 import { prisma } from "@/lib/prisma";
 import { getAIProvider } from "@/lib/ai/providers/factory";
 import { AIProviderError } from "@/lib/ai/providers/types";
+import { validateAndReserveCredit, recordUsage } from "@/lib/ai/credit-engine";
 
 export async function POST(request: Request) {
+  let userId = "";
+  let modelId = "smartstudy-fast";
+
   try {
     const supabase = createClient();
     const {
@@ -15,8 +19,18 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const { title, subjectId, topicId, noteId, count = 5, difficulty = "MEDIUM" } =
-      await request.json();
+    userId = user.id;
+    const body = await request.json();
+    const {
+      title,
+      subjectId,
+      topicId,
+      noteId,
+      count = 5,
+      difficulty = "MEDIUM",
+      modelId: requestedModelId,
+    } = body;
+    if (requestedModelId) modelId = requestedModelId;
 
     let subjectName = "";
     let topicName = "";
@@ -47,6 +61,24 @@ export async function POST(request: Request) {
       title ||
       (topicName ? `${topicName} Quiz` : subjectName ? `${subjectName} Quiz` : "Practice Quiz");
 
+    // Entitlement & Credit Check
+    const creditCheck = await validateAndReserveCredit(userId, modelId);
+    if (!creditCheck.allowed) {
+      await recordUsage({
+        userId,
+        modelId: creditCheck.modelDef.id,
+        feature: "QUIZ",
+        creditsUsed: 0,
+        status: "INSUFFICIENT_CREDITS",
+        errorMessage: creditCheck.errorMessage,
+      });
+      return NextResponse.json(
+        { error: creditCheck.errorMessage, code: creditCheck.errorCode },
+        { status: 403 }
+      );
+    }
+
+    const provider = getAIProvider(modelId);
     let questionsData: Array<{
       question: string;
       type: string;
@@ -55,21 +87,32 @@ export async function POST(request: Request) {
       explanation: string;
     }> = [];
 
-    const provider = getAIProvider();
     try {
-      const aiQuestions = await provider.generateQuiz({
+      questionsData = await provider.generateQuiz({
         subjectName,
         topicName,
         noteContent,
         count,
         difficulty,
       });
-      questionsData = aiQuestions;
     } catch (error) {
-      if (error instanceof AIProviderError && error.code === "ANTHROPIC_API_KEY_MISSING") {
+      if (error instanceof AIProviderError) {
+        const isMissingKey =
+          error.code === "ANTHROPIC_API_KEY_MISSING" ||
+          error.code === "NVIDIA_API_KEY_MISSING" ||
+          error.code === "GEMINI_API_KEY_MISSING";
+        const status = isMissingKey ? 503 : 500;
+        await recordUsage({
+          userId,
+          modelId,
+          feature: "QUIZ",
+          creditsUsed: 0,
+          status: "FAILED",
+          errorMessage: error.message,
+        });
         return NextResponse.json(
           { error: error.message, code: error.code },
-          { status: 503 }
+          { status }
         );
       }
       throw error;
@@ -96,6 +139,15 @@ export async function POST(request: Request) {
       include: {
         questions: true,
       },
+    });
+
+    // Record successful usage
+    await recordUsage({
+      userId,
+      modelId: creditCheck.modelDef.id,
+      feature: "QUIZ",
+      creditsUsed: creditCheck.modelDef.creditCost,
+      status: "SUCCESS",
     });
 
     return NextResponse.json(createdQuiz);

@@ -6,13 +6,17 @@ import {
   AIPlanGenerationError,
 } from "@/lib/ai/claude-service";
 import { persistValidatedStudyPlan } from "@/lib/ai/plan-persistence";
+import { validateAndReserveCredit, recordUsage } from "@/lib/ai/credit-engine";
 import type {
   PlanningContextInput,
   StudentSubjectInput,
   StudentTopicInput,
 } from "@/lib/ai/prompts";
 
-export async function POST() {
+export async function POST(request: Request) {
+  let userId = "";
+  let modelId = "smartstudy-fast";
+
   try {
     const supabase = createClient();
     const {
@@ -23,13 +27,39 @@ export async function POST() {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    // 1. Fetch authenticated student profile
+    userId = user.id;
+    let body: any = {};
+    try {
+      body = await request.json();
+    } catch {
+      // Empty body allowed
+    }
+    if (body?.modelId) modelId = body.modelId;
+
+    // 1. Entitlement & Credit Check
+    const creditCheck = await validateAndReserveCredit(userId, modelId);
+    if (!creditCheck.allowed) {
+      await recordUsage({
+        userId,
+        modelId: creditCheck.modelDef.id,
+        feature: "PLAN",
+        creditsUsed: 0,
+        status: "INSUFFICIENT_CREDITS",
+        errorMessage: creditCheck.errorMessage,
+      });
+      return NextResponse.json(
+        { error: creditCheck.errorMessage, code: creditCheck.errorCode },
+        { status: 403 }
+      );
+    }
+
+    // 2. Fetch authenticated student profile
     const profile = await prisma.profile.findUnique({
       where: { userId: user.id },
     });
     const studentName = profile?.name || user.email?.split("@")[0] || "Student";
 
-    // 2. Fetch active subjects
+    // 3. Fetch active subjects
     const dbSubjects = await prisma.subject.findMany({
       where: { userId: user.id },
       include: {
@@ -43,15 +73,14 @@ export async function POST() {
     if (dbSubjects.length === 0) {
       return NextResponse.json(
         {
-          error:
-            "No active subjects found. Please add subjects to generate a study plan.",
+          error: "No active subjects found. Please add subjects to generate a study plan.",
           code: "NO_SUBJECTS",
         },
         { status: 400 }
       );
     }
 
-    // 3. Format subjects and topics for context
+    // 4. Format subjects and topics for context
     const now = new Date();
     const formattedSubjects: StudentSubjectInput[] = dbSubjects.map((s) => {
       const diffTime = new Date(s.examDate).getTime() - now.getTime();
@@ -81,15 +110,14 @@ export async function POST() {
     if (formattedTopics.length === 0) {
       return NextResponse.json(
         {
-          error:
-            "No syllabus topics found. Please add topics to your subjects before generating a plan.",
+          error: "No syllabus topics found. Please add topics to your subjects before generating a plan.",
           code: "NO_TOPICS",
         },
         { status: 400 }
       );
     }
 
-    // 4. Fetch schedule preference
+    // 5. Fetch schedule preference
     const pref = await prisma.studyPreference.findUnique({
       where: { userId: user.id },
     });
@@ -108,17 +136,37 @@ export async function POST() {
       schedule,
     };
 
-    // 5. Execute Claude AI generation
+    // 6. Execute AI generation
     const validatedPlan = await generateStudyPlanWithClaude(planningContext);
 
-    // 6. Persist plan inside transaction
+    // 7. Persist plan inside transaction
     const activePlan = await persistValidatedStudyPlan(user.id, validatedPlan);
+
+    // Record successful usage
+    await recordUsage({
+      userId,
+      modelId: creditCheck.modelDef.id,
+      feature: "PLAN",
+      creditsUsed: creditCheck.modelDef.creditCost,
+      status: "SUCCESS",
+    });
 
     return NextResponse.json({
       success: true,
       plan: activePlan,
     });
   } catch (error: unknown) {
+    if (userId) {
+      await recordUsage({
+        userId,
+        modelId,
+        feature: "PLAN",
+        creditsUsed: 0,
+        status: "FAILED",
+        errorMessage: error instanceof Error ? error.message : "Request failed",
+      });
+    }
+
     if (error instanceof AIPlanGenerationError) {
       const statusCode =
         error.code === "ANTHROPIC_API_KEY_MISSING"
@@ -139,8 +187,7 @@ export async function POST() {
     console.error("Unexpected error in /api/ai/generate-plan:", error);
     return NextResponse.json(
       {
-        error:
-          "An unexpected system error occurred while generating your study plan.",
+        error: "An unexpected system error occurred while generating your study plan.",
         code: "INTERNAL_ERROR",
       },
       { status: 500 }

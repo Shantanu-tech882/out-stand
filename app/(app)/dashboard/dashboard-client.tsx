@@ -14,6 +14,8 @@ import type { DailyMetricsResult } from "@/lib/daily-metrics";
 import type { AdvancedAnalyticsResult } from "@/lib/analytics-engine";
 import type { SmartRecommendation } from "@/lib/smart-recommendations";
 
+import type { UserEntitlementStatus } from "@/lib/ai/subscription-engine";
+
 interface DashboardClientProps {
   metrics: DailyMetricsResult;
   analytics?: AdvancedAnalyticsResult;
@@ -23,6 +25,7 @@ interface DashboardClientProps {
     level: number;
     streakDays: number;
   };
+  subscription?: UserEntitlementStatus;
 }
 
 export function DashboardClient({
@@ -30,6 +33,7 @@ export function DashboardClient({
   analytics,
   recommendations = [],
   gamification = { xp: 0, level: 1, streakDays: 1 },
+  subscription,
 }: DashboardClientProps) {
   const router = useRouter();
   const [isScheduleModalOpen, setIsScheduleModalOpen] = useState(false);
@@ -214,6 +218,51 @@ export function DashboardClient({
           </div>
         </Link>
       </section>
+
+      {/* AI Usage Overview Widget */}
+      {subscription && (
+        <section className="mb-6">
+          <Card className="p-4 bg-card border-border flex flex-wrap justify-between items-center gap-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center font-bold">
+                <span className="material-symbols-outlined text-xl">auto_awesome</span>
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h4 className="text-label-md font-bold text-foreground">AI Credits Allowance</h4>
+                  <span className="text-[10px] bg-primary/10 text-primary px-2 py-0.5 rounded font-bold uppercase">
+                    {subscription.tier} Plan
+                  </span>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {subscription.creditsRemaining} of {subscription.monthlyCredits + subscription.extraCredits} monthly credits available
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3">
+              <div className="w-32 bg-surface-1 h-2 rounded-full border border-border overflow-hidden">
+                <div
+                  className="bg-primary h-full transition-all"
+                  style={{
+                    width: `${Math.min(
+                      100,
+                      ((subscription.monthlyCredits + subscription.extraCredits - subscription.creditsRemaining) /
+                        (subscription.monthlyCredits + subscription.extraCredits)) *
+                        100
+                    )}%`,
+                  }}
+                />
+              </div>
+              <Link href="/settings">
+                <Button size="sm" variant="secondary" className="text-xs">
+                  Manage Plan
+                </Button>
+              </Link>
+            </div>
+          </Card>
+        </section>
+      )}
 
       {/* Smart Recommendations Section */}
       {recommendations.length > 0 && (

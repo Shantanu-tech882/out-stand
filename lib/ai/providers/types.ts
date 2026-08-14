@@ -28,6 +28,8 @@ export class AIProviderError extends Error {
     message: string,
     public code:
       | "ANTHROPIC_API_KEY_MISSING"
+      | "NVIDIA_API_KEY_MISSING"
+      | "GEMINI_API_KEY_MISSING"
       | "API_REQUEST_FAILED"
       | "JSON_PARSE_ERROR"
       | "SCHEMA_VALIDATION_FAILED"

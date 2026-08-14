@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -22,10 +22,39 @@ interface Message {
   time: string;
 }
 
-export function TutorClient({ initialSubjects }: { initialSubjects: Subject[] }) {
+interface AIModel {
+  id: string;
+  provider: string;
+  displayName: string;
+  description: string;
+  capability: string;
+  creditCost: number;
+  requiredTier: "FREE" | "PRO" | "ULTRA";
+  isAuthorized: boolean;
+}
+
+interface UserSubscription {
+  tier: "FREE" | "PRO" | "ULTRA";
+  monthlyCredits: number;
+  extraCredits: number;
+  creditsUsed: number;
+  creditsRemaining: number;
+  renewsAt: string | Date;
+}
+
+export function TutorClient({
+  initialSubjects,
+  initialSubscription,
+}: {
+  initialSubjects: Subject[];
+  initialSubscription: UserSubscription | null;
+}) {
   const [selectedSubjectId, setSelectedSubjectId] = useState<string>("");
   const [selectedTopicId, setSelectedTopicId] = useState<string>("");
   const [mode, setMode] = useState<"beginner" | "intermediate" | "advanced">("intermediate");
+  const [selectedModelId, setSelectedModelId] = useState<string>("smartstudy-fast");
+  const [availableModels, setAvailableModels] = useState<AIModel[]>([]);
+  const [subscription, setSubscription] = useState<UserSubscription | null>(initialSubscription);
 
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
@@ -34,18 +63,83 @@ export function TutorClient({ initialSubjects }: { initialSubjects: Subject[] })
   const [messages, setMessages] = useState<Message[]>([
     {
       sender: "tutor",
-      text: "Hello! I'm your AI Study Tutor. Select a subject and topic, choose your preferred explanation depth, and ask me anything about your coursework!",
-      time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      text: "Hello! I'm your AI Study Tutor. Select an AI model, subject, and topic, choose your preferred explanation depth, and ask me anything about your coursework!",
+      time: "",
     },
   ]);
+
+  const fetchModelsAndSubscription = () => {
+    fetch("/api/ai/models")
+      .then((res) => res.json())
+      .then((data) => {
+        if (Array.isArray(data)) {
+          setAvailableModels(data);
+        }
+      })
+      .catch(() => {});
+
+    fetch("/api/user/subscription")
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.subscription) {
+          setSubscription(data.subscription);
+        }
+      })
+      .catch(() => {});
+  };
+
+  useEffect(() => {
+    fetchModelsAndSubscription();
+    // Set initial greeting timestamp client-side to prevent SSR timezone/locale hydration mismatches
+    setMessages((prev) =>
+      prev.map((msg, idx) =>
+        idx === 0 && !msg.time
+          ? {
+              ...msg,
+              time: new Date().toLocaleTimeString([], {
+                hour: "2-digit",
+                minute: "2-digit",
+              }),
+            }
+          : msg
+      )
+    );
+  }, []);
 
   const activeSubject = initialSubjects.find((s) => s.id === selectedSubjectId);
   const activeTopics = activeSubject?.topics || [];
   const activeTopic = activeTopics.find((t) => t.id === selectedTopicId);
 
+  const currentModel = availableModels.find((m) => m.id === selectedModelId) || {
+    id: "smartstudy-fast",
+    provider: "NVIDIA_NIM",
+    displayName: "SmartStudy Fast",
+    description: "Fast everyday study help",
+    capability: "FAST",
+    creditCost: 1,
+    requiredTier: "FREE" as const,
+    isAuthorized: true,
+  };
+
+  const isModelAuthorized = currentModel.isAuthorized;
+  const totalAllowedCredits = (subscription?.monthlyCredits || 100) + (subscription?.extraCredits || 0);
+  const remainingCredits = subscription ? subscription.creditsRemaining : 100;
+  const isCreditExhausted = remainingCredits < currentModel.creditCost;
+
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!input.trim() || loading) return;
+
+    // Client-side entitlement check before request
+    if (!isModelAuthorized) {
+      setErrorMsg(`Model '${currentModel.displayName}' requires a ${currentModel.requiredTier} plan. Upgrade to Pro/Ultra to access.`);
+      return;
+    }
+
+    if (isCreditExhausted) {
+      setErrorMsg(`You've reached your ${subscription?.tier || "Free"} AI limit (${remainingCredits} credits remaining, ${currentModel.creditCost} required). Upgrade to Pro for more credits.`);
+      return;
+    }
 
     const userText = input.trim();
     setInput("");
@@ -73,13 +167,16 @@ export function TutorClient({ initialSubjects }: { initialSubjects: Subject[] })
           subjectName: activeSubject?.name,
           topicName: activeTopic?.name,
           mode,
+          modelId: selectedModelId,
         }),
       });
 
       const data = await res.json();
       if (!res.ok) {
-        if (res.status === 503) {
-          setErrorMsg(data.error || "AI Tutor is currently offline (Missing ANTHROPIC_API_KEY).");
+        if (res.status === 403) {
+          setErrorMsg(data.error || "You've reached your AI limit or selected an unauthorized model. Upgrade to Pro for full access.");
+        } else if (res.status === 503) {
+          setErrorMsg(data.error || "AI provider temporarily unavailable. Please check API key setup.");
         } else {
           setErrorMsg(data.error || "Failed to communicate with AI Tutor.");
         }
@@ -94,6 +191,9 @@ export function TutorClient({ initialSubjects }: { initialSubjects: Subject[] })
           time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
         },
       ]);
+
+      // Refresh credit count after success
+      fetchModelsAndSubscription();
     } catch {
       setErrorMsg("An unexpected network error occurred while reaching the AI Tutor.");
     } finally {
@@ -105,15 +205,44 @@ export function TutorClient({ initialSubjects }: { initialSubjects: Subject[] })
     <div className="flex flex-col h-[calc(100vh-6rem)]">
       <PageHeader
         title="AI Study Tutor"
-        description="Interactive context-aware academic assistant tailored to your syllabus."
+        description="Interactive context-aware academic assistant powered by multi-provider SaaS AI models."
       />
 
-      {/* Controls Bar */}
+      {/* Controls & Credit Bar */}
       <Card className="p-4 mb-4 flex flex-wrap gap-4 items-center justify-between bg-card border-border">
-        <div className="flex flex-wrap gap-3 items-center">
-          {/* Subject Dropdown */}
+        <div className="flex flex-wrap gap-4 items-center flex-1">
+          {/* AI Model Selector */}
+          <div className="min-w-[220px]">
+            <label className="text-label-sm text-muted-foreground block mb-1 font-semibold flex justify-between items-center">
+              <span>AI MODEL</span>
+              <span className="text-[10px] text-primary font-bold uppercase">
+                {currentModel.creditCost} {currentModel.creditCost === 1 ? "CREDIT" : "CREDITS"}
+              </span>
+            </label>
+            <select
+              value={selectedModelId}
+              onChange={(e) => {
+                setSelectedModelId(e.target.value);
+                setErrorMsg(null);
+              }}
+              className="w-full bg-background border border-border rounded-lg px-3 py-1.5 text-label-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary font-semibold"
+            >
+              {availableModels.length === 0 ? (
+                <option value="smartstudy-fast">SmartStudy Fast (1 Credit) • FREE</option>
+              ) : (
+                availableModels.map((m) => (
+                  <option key={m.id} value={m.id} disabled={!m.isAuthorized}>
+                    {!m.isAuthorized ? "🔒 " : "• "}
+                    {m.displayName} ({m.creditCost} {m.creditCost === 1 ? "credit" : "credits"}) — {m.requiredTier}
+                  </option>
+                ))
+              )}
+            </select>
+          </div>
+
+          {/* Subject Selector */}
           <div>
-            <label className="text-label-sm text-muted-foreground block mb-1">Subject</label>
+            <label className="text-label-sm text-muted-foreground block mb-1">SUBJECT</label>
             <select
               value={selectedSubjectId}
               onChange={(e) => {
@@ -131,9 +260,9 @@ export function TutorClient({ initialSubjects }: { initialSubjects: Subject[] })
             </select>
           </div>
 
-          {/* Topic Dropdown */}
+          {/* Topic Selector */}
           <div>
-            <label className="text-label-sm text-muted-foreground block mb-1">Topic</label>
+            <label className="text-label-sm text-muted-foreground block mb-1">TOPIC</label>
             <select
               value={selectedTopicId}
               onChange={(e) => setSelectedTopicId(e.target.value)}
@@ -150,38 +279,73 @@ export function TutorClient({ initialSubjects }: { initialSubjects: Subject[] })
           </div>
         </div>
 
-        {/* Explanation Mode Selector */}
-        <div>
-          <label className="text-label-sm text-muted-foreground block mb-1">Explanation Depth</label>
-          <div className="flex bg-surface-1 p-1 rounded-lg border border-border">
-            {(["beginner", "intermediate", "advanced"] as const).map((m) => (
-              <button
-                key={m}
-                type="button"
-                onClick={() => setMode(m)}
-                className={`px-3 py-1 text-xs font-semibold rounded-md transition-colors capitalize ${
-                  mode === m
-                    ? "bg-primary text-primary-foreground shadow-sm"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {m}
-              </button>
-            ))}
+        {/* Right Side: Credit Status & Explanation Depth */}
+        <div className="flex flex-wrap gap-4 items-center">
+          {/* Credit Indicator Pill */}
+          <div className="flex flex-col items-end">
+            <span className="text-label-sm text-muted-foreground block mb-1 font-semibold">AI CREDITS</span>
+            <div className="flex items-center gap-2 bg-surface-1 border border-border px-3 py-1 rounded-lg">
+              <span className="material-symbols-outlined text-primary text-base">bolt</span>
+              <span className="text-xs font-bold text-foreground">
+                {remainingCredits} / {totalAllowedCredits}
+              </span>
+              <span className="text-[10px] bg-primary/10 text-primary font-bold px-1.5 py-0.5 rounded uppercase">
+                {subscription?.tier || "FREE"}
+              </span>
+            </div>
+          </div>
+
+          {/* Explanation Mode Selector */}
+          <div>
+            <label className="text-label-sm text-muted-foreground block mb-1 font-semibold">EXPLANATION DEPTH</label>
+            <div className="flex bg-surface-1 p-1 rounded-lg border border-border">
+              {(["beginner", "intermediate", "advanced"] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => setMode(m)}
+                  className={`px-3 py-1 text-xs font-semibold rounded-md transition-colors capitalize ${
+                    mode === m
+                      ? "bg-primary text-primary-foreground shadow-sm"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {m}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
       </Card>
 
-      {/* Error / Notice Banner */}
-      {errorMsg && (
+      {/* Model Authorization / Limit / Error Banner */}
+      {(!isModelAuthorized || isCreditExhausted || errorMsg) && (
         <Card className="p-3 mb-4 border-destructive/30 bg-destructive/10 text-destructive text-body-sm flex justify-between items-center shrink-0">
           <div className="flex items-center gap-2">
             <span className="material-symbols-outlined text-lg">warning</span>
-            <span>{errorMsg}</span>
+            <span>
+              {!isModelAuthorized
+                ? `Model '${currentModel.displayName}' requires a ${currentModel.requiredTier} subscription plan.`
+                : isCreditExhausted
+                ? "You've reached your Free AI limit."
+                : errorMsg}
+            </span>
           </div>
-          <button onClick={() => setErrorMsg(null)} className="text-xs underline hover:no-underline">
-            Dismiss
-          </button>
+          <div className="flex items-center gap-2">
+            {(!isModelAuthorized || isCreditExhausted) && (
+              <a
+                href="/settings"
+                className="px-3 py-1 bg-primary text-primary-foreground text-xs font-bold rounded-lg hover:opacity-90 transition-opacity"
+              >
+                Upgrade to {currentModel.requiredTier === "FREE" ? "Pro" : currentModel.requiredTier}
+              </a>
+            )}
+            {errorMsg && (
+              <button onClick={() => setErrorMsg(null)} className="text-xs underline hover:no-underline">
+                Dismiss
+              </button>
+            )}
+          </div>
         </Card>
       )}
 
@@ -216,9 +380,11 @@ export function TutorClient({ initialSubjects }: { initialSubjects: Subject[] })
               >
                 {m.text}
               </div>
-              <span className="text-[10px] text-muted-foreground mt-1 block px-1">
-                {m.time}
-              </span>
+              {m.time ? (
+                <span className="text-[10px] text-muted-foreground mt-1 block px-1">
+                  {m.time}
+                </span>
+              ) : null}
             </div>
           </div>
         ))}
@@ -230,7 +396,7 @@ export function TutorClient({ initialSubjects }: { initialSubjects: Subject[] })
             </div>
             <div className="p-3.5 rounded-2xl bg-card border border-border text-muted-foreground text-body-sm flex items-center gap-2">
               <div className="w-2 h-2 rounded-full bg-primary animate-ping" />
-              Tutor is formulating response...
+              Tutor is formulating response using {currentModel.displayName}...
             </div>
           </div>
         )}
@@ -242,10 +408,21 @@ export function TutorClient({ initialSubjects }: { initialSubjects: Subject[] })
           type="text"
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder="Ask your study question or request an explanation..."
-          className="flex-1 bg-card border border-border rounded-xl px-4 py-3 text-body-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+          placeholder={
+            !isModelAuthorized
+              ? `Select an authorized model or upgrade to ${currentModel.requiredTier}...`
+              : isCreditExhausted
+              ? "Free AI limit reached. Upgrade to Pro to ask more questions..."
+              : "Ask your study question or request an explanation..."
+          }
+          disabled={!isModelAuthorized || isCreditExhausted}
+          className="flex-1 bg-card border border-border rounded-xl px-4 py-3 text-body-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary disabled:opacity-50"
         />
-        <Button type="submit" disabled={!input.trim() || loading} className="px-6 gap-2">
+        <Button
+          type="submit"
+          disabled={!input.trim() || loading || !isModelAuthorized || isCreditExhausted}
+          className="px-6 gap-2"
+        >
           <span>Send</span>
           <span className="material-symbols-outlined text-sm">send</span>
         </Button>
