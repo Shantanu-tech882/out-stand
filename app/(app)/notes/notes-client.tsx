@@ -4,6 +4,8 @@ import { useState } from "react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { AIModelSelector } from "@/components/study/ai-model-selector";
+import { useUserData } from "@/components/providers/user-data-provider";
 
 interface Note {
   id: string;
@@ -29,6 +31,7 @@ export function NotesClient({
   initialNotes: Note[];
   subjects: Subject[];
 }) {
+  const { refreshSubscription } = useUserData();
   const [notes, setNotes] = useState<Note[]>(initialNotes);
   const [search, setSearch] = useState("");
   const [selectedSubjectId, setSelectedSubjectId] = useState("");
@@ -119,7 +122,10 @@ export function NotesClient({
     }
   };
 
-  const handleSummarize = async (note: Note) => {
+  const [modelId, setModelId] = useState("smartstudy-fast");
+
+  const handleSummarize = async (note: Note, customModelId?: string) => {
+    const activeModelId = customModelId || modelId;
     setSummaryNote(note);
     setSummaryResult(null);
     setAiError(null);
@@ -129,7 +135,11 @@ export function NotesClient({
       const res = await fetch("/api/ai/summarize-note", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ noteId: note.id, content: note.content }),
+        body: JSON.stringify({
+          noteId: note.id,
+          content: note.content,
+          modelId: activeModelId,
+        }),
       });
 
       const data = await res.json();
@@ -360,6 +370,16 @@ export function NotesClient({
               Note: &quot;{summaryNote.title}&quot;
             </p>
 
+            <AIModelSelector
+              selectedModelId={modelId}
+              onModelChange={(newModelId) => {
+                setModelId(newModelId);
+                if (summaryNote) {
+                  handleSummarize(summaryNote, newModelId);
+                }
+              }}
+            />
+
             {summarizing && (
               <div className="py-8 text-center text-body-sm text-muted-foreground flex flex-col items-center gap-2">
                 <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin" />
@@ -394,7 +414,17 @@ export function NotesClient({
               </div>
             )}
 
-            <div className="pt-2 flex justify-end">
+            <div className="pt-2 flex justify-between items-center">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => summaryNote && handleSummarize(summaryNote)}
+                disabled={summarizing}
+                className="gap-1.5 text-xs"
+              >
+                <span className="material-symbols-outlined text-sm">refresh</span>
+                Regenerate
+              </Button>
               <Button variant="secondary" onClick={() => setSummaryNote(null)}>
                 Close
               </Button>

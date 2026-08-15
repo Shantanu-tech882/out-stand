@@ -4,6 +4,8 @@ import { useState } from "react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { AIModelSelector } from "@/components/study/ai-model-selector";
+import { useUserData } from "@/components/providers/user-data-provider";
 
 interface Flashcard {
   id: string;
@@ -39,6 +41,7 @@ export function FlashcardsClient({
   subjects: Subject[];
   notes: Note[];
 }) {
+  const { refreshSubscription } = useUserData();
   const [decks, setDecks] = useState<Deck[]>(initialDecks);
   const [isGeneratorOpen, setIsGeneratorOpen] = useState(false);
 
@@ -48,6 +51,7 @@ export function FlashcardsClient({
   const [topicId, setTopicId] = useState("");
   const [noteId, setNoteId] = useState("");
   const [count, setCount] = useState(5);
+  const [modelId, setModelId] = useState("smartstudy-fast");
   const [generating, setGenerating] = useState(false);
   const [genError, setGenError] = useState<string | null>(null);
 
@@ -74,6 +78,7 @@ export function FlashcardsClient({
           topicId,
           noteId,
           count,
+          modelId,
         }),
       });
 
@@ -84,6 +89,7 @@ export function FlashcardsClient({
       }
 
       setDecks((prev) => [data, ...prev]);
+      refreshSubscription();
       setIsGeneratorOpen(false);
       startDeckStudy(data);
     } catch {
@@ -276,6 +282,11 @@ export function FlashcardsClient({
             )}
 
             <form onSubmit={handleGenerateDeck} className="space-y-4 text-body-sm">
+              <AIModelSelector
+                selectedModelId={modelId}
+                onModelChange={setModelId}
+              />
+
               <div>
                 <label className="text-label-sm text-muted-foreground block mb-1">Deck Title (Optional)</label>
                 <input

@@ -239,8 +239,6 @@ model UserSubscription {
   renewsAt       DateTime
   createdAt      DateTime         @default(now())
   updatedAt      DateTime         @updatedAt
-
-  @@index([userId])
 }
 
 model AIModelRegistry {
@@ -268,5 +266,39 @@ model AIUsageLog {
 
   @@index([userId])
   @@index([createdAt])
+  @@index([userId, createdAt])
+  @@index([userId, feature])
 }
 
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+}
+
+enum PaymentType {
+  SUBSCRIPTION
+  CREDIT_PACK
+}
+
+model Payment {
+  id                String            @id @default(uuid())
+  userId            String
+  provider          String            @default("RAZORPAY")
+  providerPaymentId String?
+  providerOrderId   String?           @unique
+  amount            Int
+  currency          String            @default("INR")
+  type              PaymentType
+  tier              SubscriptionTier?
+  creditsPurchased  Int?              @default(0)
+  status            PaymentStatus     @default(PENDING)
+  metadata          String?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  @@index([userId])
+  @@index([createdAt])
+  @@index([status])
+}

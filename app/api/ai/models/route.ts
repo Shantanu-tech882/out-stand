@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { getActiveModels } from "@/lib/ai/model-registry";
+import { getActiveModels, isTierAuthorized } from "@/lib/ai/model-registry";
 import { getUserSubscription } from "@/lib/ai/subscription-engine";
 
 export const dynamic = "force-dynamic";
@@ -16,18 +16,13 @@ export async function GET() {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const sub = await getUserSubscription(user.id);
+    const sub = await getUserSubscription(user.id, user.email);
     const allModels = await getActiveModels();
 
-    const models = allModels.map((m) => {
-      const tierLevels = { FREE: 1, PRO: 2, ULTRA: 3 };
-      const userLevel = tierLevels[sub.tier] || 1;
-      const modelLevel = tierLevels[m.requiredTier] || 1;
-      return {
-        ...m,
-        isAuthorized: userLevel >= modelLevel,
-      };
-    });
+    const models = allModels.map((m) => ({
+      ...m,
+      isAuthorized: isTierAuthorized(sub.tier, m.requiredTier, sub.isAdmin),
+    }));
 
     return NextResponse.json(models);
   } catch (error) {

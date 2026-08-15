@@ -62,7 +62,7 @@ export async function POST(request: Request) {
       (topicName ? `${topicName} Quiz` : subjectName ? `${subjectName} Quiz` : "Practice Quiz");
 
     // Entitlement & Credit Check
-    const creditCheck = await validateAndReserveCredit(userId, modelId);
+    const creditCheck = await validateAndReserveCredit(userId, modelId, user.email);
     if (!creditCheck.allowed) {
       await recordUsage({
         userId,

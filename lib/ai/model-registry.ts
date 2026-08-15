@@ -1,69 +1,34 @@
+/**
+ * model-registry.ts
+ *
+ * Server-only model registry module.
+ * Re-exports all client-safe definitions from model-registry.shared.ts
+ * and adds server-only functions that depend on Prisma.
+ *
+ * CLIENT COMPONENTS MUST NOT IMPORT THIS FILE.
+ * Use "@/lib/ai/model-registry.shared" instead.
+ */
+
 import { prisma } from "@/lib/prisma";
 
-export type SubscriptionTier = "FREE" | "PRO" | "ULTRA";
+// Re-export everything from the shared module so existing server-side
+// imports (API routes, server components) continue to work unchanged.
+export {
+  type SubscriptionTier,
+  type AIModelDefinition,
+  type CreditPack,
+  TIER_LEVELS,
+  SUBSCRIPTION_ENTITLEMENTS,
+  CREDIT_PACKS,
+  DEFAULT_AI_MODELS,
+  isTierAuthorized,
+  getModelDefinition,
+} from "./model-registry.shared";
 
-export interface AIModelDefinition {
-  id: string;
-  provider: "NVIDIA_NIM" | "ANTHROPIC" | "GEMINI";
-  displayName: string;
-  description: string;
-  capability: "FAST" | "ADVANCED" | "REASONING" | "PREMIUM";
-  creditCost: number;
-  available: boolean;
-  requiredTier: SubscriptionTier;
-}
+import type { AIModelDefinition, SubscriptionTier } from "./model-registry.shared";
+import { DEFAULT_AI_MODELS } from "./model-registry.shared";
 
-export const SUBSCRIPTION_ENTITLEMENTS: Record<
-  SubscriptionTier,
-  { monthlyCredits: number; name: string }
-> = {
-  FREE: { monthlyCredits: 100, name: "Free" },
-  PRO: { monthlyCredits: 1000, name: "Pro" },
-  ULTRA: { monthlyCredits: 5000, name: "Ultra" },
-};
-
-export const DEFAULT_AI_MODELS: AIModelDefinition[] = [
-  {
-    id: "smartstudy-fast",
-    provider: "NVIDIA_NIM",
-    displayName: "SmartStudy Fast",
-    description: "Fast everyday study help & quick Q&A",
-    capability: "FAST",
-    creditCost: 1,
-    available: true,
-    requiredTier: "FREE",
-  },
-  {
-    id: "smartstudy-gemini",
-    provider: "GEMINI",
-    displayName: "SmartStudy Flash (Gemini)",
-    description: "High speed reasoning and document processing",
-    capability: "FAST",
-    creditCost: 2,
-    available: true,
-    requiredTier: "FREE",
-  },
-  {
-    id: "smartstudy-advanced",
-    provider: "NVIDIA_NIM",
-    displayName: "SmartStudy Advanced",
-    description: "Deeper academic breakdowns & concept synthesis",
-    capability: "ADVANCED",
-    creditCost: 3,
-    available: true,
-    requiredTier: "PRO",
-  },
-  {
-    id: "smartstudy-reasoning",
-    provider: "ANTHROPIC",
-    displayName: "SmartStudy Reasoning (Claude 3.5)",
-    description: "Complex problem solving & exam preparation",
-    capability: "REASONING",
-    creditCost: 8,
-    available: true,
-    requiredTier: "ULTRA",
-  },
-];
+// ────────────────────────── Server-Only Functions ──────────────────────────
 
 export async function getActiveModels(): Promise<AIModelDefinition[]> {
   try {
@@ -89,9 +54,4 @@ export async function getActiveModels(): Promise<AIModelDefinition[]> {
   } catch {
     return DEFAULT_AI_MODELS;
   }
-}
-
-export function getModelDefinition(modelId?: string): AIModelDefinition {
-  const model = DEFAULT_AI_MODELS.find((m) => m.id === modelId);
-  return model || DEFAULT_AI_MODELS[0];
 }

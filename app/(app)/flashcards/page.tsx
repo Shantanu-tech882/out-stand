@@ -14,36 +14,31 @@ export default async function FlashcardsPage() {
 
   if (user) {
     try {
-      decks = await prisma.flashcardDeck.findMany({
-        where: { userId: user.id },
-        include: {
-          cards: {
-            orderBy: { createdAt: "asc" },
+      const [dbDecks, dbSubjects, dbNotes] = await Promise.all([
+        prisma.flashcardDeck.findMany({
+          where: { userId: user.id },
+          include: {
+            cards: {
+              orderBy: { createdAt: "asc" },
+            },
           },
-        },
-        orderBy: { createdAt: "desc" },
-      });
+          orderBy: { createdAt: "desc" },
+        }),
+        prisma.subject.findMany({
+          where: { userId: user.id },
+          include: { topics: true },
+          orderBy: { name: "asc" },
+        }),
+        prisma.note.findMany({
+          where: { userId: user.id },
+          orderBy: { title: "asc" },
+        }),
+      ]);
+      decks = dbDecks;
+      subjects = dbSubjects;
+      notes = dbNotes;
     } catch (err) {
-      console.warn("FlashcardsPage: FlashcardDeck table query failed:", err);
-    }
-
-    try {
-      subjects = await prisma.subject.findMany({
-        where: { userId: user.id },
-        include: { topics: true },
-        orderBy: { name: "asc" },
-      });
-    } catch (err) {
-      console.warn("FlashcardsPage: Subject table query failed:", err);
-    }
-
-    try {
-      notes = await prisma.note.findMany({
-        where: { userId: user.id },
-        orderBy: { title: "asc" },
-      });
-    } catch (err) {
-      console.warn("FlashcardsPage: Note table query failed:", err);
+      console.warn("FlashcardsPage: Parallel query failed:", err);
     }
   }
 

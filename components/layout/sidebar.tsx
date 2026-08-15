@@ -6,34 +6,24 @@ import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { NAV_ITEMS, APP_NAME, APP_TAGLINE } from "@/lib/constants";
 
+import { useUserData } from "@/components/providers/user-data-provider";
+
 export function Sidebar() {
   const pathname = usePathname();
-  const [completedTopics, setCompletedTopics] = useState(0);
-  const [totalTopics, setTotalTopics] = useState(0);
-  const [activeSubjectsCount, setActiveSubjectsCount] = useState(0);
+  const { subjects } = useUserData();
 
-  useEffect(() => {
-    fetch("/api/subjects")
-      .then((res) => (res.ok ? res.json() : []))
-      .then((subjects) => {
-        if (Array.isArray(subjects)) {
-          setActiveSubjectsCount(subjects.length);
-          let completed = 0;
-          let total = 0;
-          subjects.forEach((s) => {
-            if (Array.isArray(s.topics)) {
-              total += s.topics.length;
-              completed += s.topics.filter(
-                (t: { status: string }) => t.status === "COMPLETED"
-              ).length;
-            }
-          });
-          setCompletedTopics(completed);
-          setTotalTopics(total);
-        }
-      })
-      .catch(() => {});
-  }, []);
+  let completedTopics = 0;
+  let totalTopics = 0;
+  const activeSubjectsCount = subjects.length;
+
+  subjects.forEach((s) => {
+    if (Array.isArray(s.topics)) {
+      totalTopics += s.topics.length;
+      completedTopics += s.topics.filter(
+        (t: { status: string }) => t.status === "COMPLETED"
+      ).length;
+    }
+  });
 
   const progressPercentage =
     totalTopics > 0 ? Math.round((completedTopics / totalTopics) * 100) : 0;

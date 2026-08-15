@@ -4,6 +4,8 @@ import { useState } from "react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { AIModelSelector } from "@/components/study/ai-model-selector";
+import { useUserData } from "@/components/providers/user-data-provider";
 
 interface Question {
   id: string;
@@ -38,6 +40,7 @@ interface Subject {
 interface Note {
   id: string;
   title: string;
+  subject: { name: string };
 }
 
 export function QuizzesClient({
@@ -49,6 +52,7 @@ export function QuizzesClient({
   subjects: Subject[];
   notes: Note[];
 }) {
+  const { refreshSubscription } = useUserData();
   const [quizzes, setQuizzes] = useState<Quiz[]>(initialQuizzes);
   const [isGeneratorOpen, setIsGeneratorOpen] = useState(false);
 
@@ -59,6 +63,7 @@ export function QuizzesClient({
   const [noteId, setNoteId] = useState("");
   const [difficulty, setDifficulty] = useState("MEDIUM");
   const [count, setCount] = useState(5);
+  const [modelId, setModelId] = useState("smartstudy-fast");
   const [generating, setGenerating] = useState(false);
   const [genError, setGenError] = useState<string | null>(null);
 
@@ -88,6 +93,7 @@ export function QuizzesClient({
           noteId,
           difficulty,
           count,
+          modelId,
         }),
       });
 
@@ -98,6 +104,7 @@ export function QuizzesClient({
       }
 
       setQuizzes((prev) => [data, ...prev]);
+      refreshSubscription();
       setIsGeneratorOpen(false);
       startQuiz(data);
     } catch {
@@ -372,6 +379,11 @@ export function QuizzesClient({
             )}
 
             <form onSubmit={handleGenerate} className="space-y-4 text-body-sm">
+              <AIModelSelector
+                selectedModelId={modelId}
+                onModelChange={setModelId}
+              />
+
               <div>
                 <label className="text-label-sm text-muted-foreground block mb-1">Quiz Title (Optional)</label>
                 <input

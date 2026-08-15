@@ -10,6 +10,8 @@ import { Badge } from "@/components/ui/badge";
 import { AdjustScheduleModal } from "@/components/study/adjust-schedule-modal";
 import { RescheduleTaskModal } from "@/components/study/reschedule-task-modal";
 import { StartSessionModal } from "@/components/study/start-session-modal";
+import { AIModelSelector } from "@/components/study/ai-model-selector";
+import { useUserData } from "@/components/providers/user-data-provider";
 
 interface TaskItem {
   id: string;
@@ -61,6 +63,7 @@ export function PlanClient({
   weekendMinutes,
 }: PlanClientProps) {
   const router = useRouter();
+  const { refreshSubscription } = useUserData();
   const [activePlan, setActivePlan] = useState<ActivePlan | null>(initialPlan);
   const [generating, setGenerating] = useState(false);
   const [genError, setGenError] = useState<string | null>(null);
@@ -76,8 +79,9 @@ export function PlanClient({
     subject: string;
     durationMinutes: number;
   } | null>(null);
+  const [isAdjustScheduleOpen, setIsAdjustScheduleOpen] = useState(false);
 
-  // Group tasks by day of week
+  // Group tasks by day of week for current 7-day window
   const groupedTasks: Record<string, TaskItem[]> = {
     MON: [],
     TUE: [],
@@ -123,6 +127,8 @@ export function PlanClient({
   const plannedHours = Math.floor(totalPlannedMinutes / 60);
   const plannedMins = totalPlannedMinutes % 60;
 
+  const [modelId, setModelId] = useState("smartstudy-fast");
+
   // Trigger AI Plan Generation / Regeneration
   const handleGeneratePlan = async () => {
     setGenerating(true);
@@ -131,6 +137,8 @@ export function PlanClient({
     try {
       const res = await fetch("/api/ai/generate-plan", {
         method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ modelId }),
       });
 
       const data = await res.json();
@@ -142,6 +150,7 @@ export function PlanClient({
 
       if (data.plan) {
         setActivePlan(data.plan);
+        refreshSubscription();
         router.refresh();
       }
     } catch (err: unknown) {
@@ -222,6 +231,34 @@ export function PlanClient({
           Reschedule Commitment
         </Button>
       </PageHeader>
+
+      {/* AI Model Configuration Bar */}
+      <Card className="p-3.5 mb-6 bg-card border-border/80 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex-1 min-w-[260px]">
+          <AIModelSelector
+            selectedModelId={modelId}
+            onModelChange={setModelId}
+          />
+        </div>
+        <div className="flex items-center gap-2">
+          <Button
+            size="sm"
+            variant="primary"
+            onClick={handleGeneratePlan}
+            disabled={generating}
+            className="gap-1.5"
+          >
+            <span
+              className={`material-symbols-outlined text-[16px] ${
+                generating ? "animate-spin" : ""
+              }`}
+            >
+              {generating ? "sync" : "auto_awesome"}
+            </span>
+            <span>{generating ? "Generating..." : "Generate with Model"}</span>
+          </Button>
+        </div>
+      </Card>
 
       {/* Plan Strategy Summary or Error Notification */}
       {genError && (

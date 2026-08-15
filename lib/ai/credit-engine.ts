@@ -1,6 +1,11 @@
 import { prisma } from "@/lib/prisma";
 import { getUserSubscription, UserEntitlementStatus } from "./subscription-engine";
-import { getModelDefinition, AIModelDefinition, SubscriptionTier } from "./model-registry";
+import {
+  getModelDefinition,
+  AIModelDefinition,
+  SubscriptionTier,
+  isTierAuthorized,
+} from "./model-registry";
 
 export interface CreditValidationResult {
   allowed: boolean;
@@ -10,24 +15,27 @@ export interface CreditValidationResult {
   userSub: UserEntitlementStatus;
 }
 
-const TIER_LEVELS: Record<SubscriptionTier, number> = {
-  FREE: 1,
-  PRO: 2,
-  ULTRA: 3,
-};
-
 export async function validateAndReserveCredit(
   userId: string,
-  modelId?: string
+  modelId?: string,
+  userEmail?: string | null
 ): Promise<CreditValidationResult> {
-  const userSub = await getUserSubscription(userId);
+  const userSub = await getUserSubscription(userId, userEmail);
   const modelDef = getModelDefinition(modelId);
 
-  // Tier requirement authorization check
-  const userTierLevel = TIER_LEVELS[userSub.tier] || 1;
-  const requiredTierLevel = TIER_LEVELS[modelDef.requiredTier] || 1;
+  // Admin bypass
+  if (userSub.isAdmin) {
+    return {
+      allowed: true,
+      modelDef,
+      userSub,
+    };
+  }
 
-  if (userTierLevel < requiredTierLevel) {
+  // Canonical Tier requirement authorization check
+  const isAuthorized = isTierAuthorized(userSub.tier, modelDef.requiredTier, userSub.isAdmin);
+
+  if (!isAuthorized) {
     return {
       allowed: false,
       errorCode: "UNAUTHORIZED_MODEL_TIER",

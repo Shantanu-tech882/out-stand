@@ -13,22 +13,21 @@ export default async function NotesPage() {
 
   if (user) {
     try {
-      notes = await prisma.note.findMany({
-        where: { userId: user.id },
-        orderBy: { updatedAt: "desc" },
-      });
+      const [dbNotes, dbSubjects] = await Promise.all([
+        prisma.note.findMany({
+          where: { userId: user.id },
+          orderBy: { updatedAt: "desc" },
+        }),
+        prisma.subject.findMany({
+          where: { userId: user.id },
+          include: { topics: true },
+          orderBy: { name: "asc" },
+        }),
+      ]);
+      notes = dbNotes;
+      subjects = dbSubjects;
     } catch (err) {
-      console.warn("NotesPage: Note table query failed:", err);
-    }
-
-    try {
-      subjects = await prisma.subject.findMany({
-        where: { userId: user.id },
-        include: { topics: true },
-        orderBy: { name: "asc" },
-      });
-    } catch (err) {
-      console.warn("NotesPage: Subject table query failed:", err);
+      console.warn("NotesPage: Parallel query failed:", err);
     }
   }
 

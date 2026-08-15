@@ -54,7 +54,7 @@ export async function POST(request: Request) {
       (topicName ? `${topicName} Deck` : subjectName ? `${subjectName} Deck` : "Revision Deck");
 
     // Entitlement & Credit Check
-    const creditCheck = await validateAndReserveCredit(userId, modelId);
+    const creditCheck = await validateAndReserveCredit(userId, modelId, user.email);
     if (!creditCheck.allowed) {
       await recordUsage({
         userId,

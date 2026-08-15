@@ -63,6 +63,11 @@ export const NAV_ITEMS: NavItem[] = [
     mobileLabel: "Stats",
   },
   {
+    label: "Billing",
+    href: "/billing",
+    icon: "credit_card",
+  },
+  {
     label: "Settings",
     href: "/settings",
     icon: "settings",

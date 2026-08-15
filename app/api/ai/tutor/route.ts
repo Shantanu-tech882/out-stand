@@ -31,7 +31,7 @@ export async function POST(request: Request) {
     }
 
     // Entitlement & Credit Check
-    const creditCheck = await validateAndReserveCredit(userId, modelId);
+    const creditCheck = await validateAndReserveCredit(userId, modelId, user.email);
     if (!creditCheck.allowed) {
       await recordUsage({
         userId,

@@ -49,15 +49,28 @@ export default async function PlanPage() {
   let weekendMinutes = 120;
 
   try {
-    // 1. Fetch active StudyPlan
-    const dbPlan = await prisma.studyPlan.findFirst({
-      where: { userId: user.id, isActive: true },
-      include: {
-        tasks: {
-          orderBy: { date: "asc" },
+    const [dbPlan, dbSubjects, pref] = await Promise.all([
+      prisma.studyPlan.findFirst({
+        where: { userId: user.id, isActive: true },
+        include: {
+          tasks: {
+            orderBy: { date: "asc" },
+          },
         },
-      },
-    });
+      }),
+      prisma.subject.findMany({
+        where: { userId: user.id },
+        include: {
+          topics: {
+            orderBy: { createdAt: "asc" },
+          },
+        },
+        orderBy: { examDate: "asc" },
+      }),
+      prisma.studyPreference.findUnique({
+        where: { userId: user.id },
+      }),
+    ]);
 
     if (dbPlan) {
       activePlan = {
@@ -81,33 +94,19 @@ export default async function PlanPage() {
       };
     }
 
-    // 2. Fetch Subjects & Topics
-    const dbSubjects = await prisma.subject.findMany({
-      where: { userId: user.id },
-      include: {
-        topics: {
-          orderBy: { createdAt: "asc" },
-        },
-      },
-      orderBy: { examDate: "asc" },
-    });
-
-    subjects = dbSubjects.map((s) => ({
-      id: s.id,
-      name: s.name,
-      examDate: s.examDate.toISOString(),
-      topics: s.topics.map((t) => ({
-        id: t.id,
-        name: t.name,
-        confidence: t.confidence,
-        status: t.status,
-      })),
-    }));
-
-    // 3. Fetch Study Preferences
-    const pref = await prisma.studyPreference.findUnique({
-      where: { userId: user.id },
-    });
+    if (dbSubjects) {
+      subjects = dbSubjects.map((s) => ({
+        id: s.id,
+        name: s.name,
+        examDate: s.examDate.toISOString(),
+        topics: s.topics.map((t) => ({
+          id: t.id,
+          name: t.name,
+          confidence: t.confidence,
+          status: t.status,
+        })),
+      }));
+    }
 
     if (pref) {
       weekdayMinutes = pref.weekdayMinutes;

@@ -1,0 +1,332 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { PageHeader } from "@/components/layout/page-header";
+import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import type {
+  SubscriptionTier,
+  SUBSCRIPTION_ENTITLEMENTS,
+  CreditPack,
+} from "@/lib/ai/model-registry.shared";
+import type { UserEntitlementStatus } from "@/components/providers/user-data-provider";
+
+import { openRazorpayCheckout } from "@/lib/billing/razorpay-checkout";
+import { useUserData } from "@/components/providers/user-data-provider";
+
+interface PricingClientProps {
+  subscription: UserEntitlementStatus | null;
+  entitlements: typeof SUBSCRIPTION_ENTITLEMENTS;
+  creditPacks: CreditPack[];
+}
+
+export function PricingClient({
+  subscription,
+  entitlements,
+  creditPacks,
+}: PricingClientProps) {
+  const router = useRouter();
+  const { refreshSubscription, profile } = useUserData();
+  const [currentSub, setCurrentSub] = useState<UserEntitlementStatus | null>(subscription);
+  const [processingKey, setProcessingKey] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const activeTier = currentSub?.tier || "FREE";
+
+  const handleSubscribe = async (tier: SubscriptionTier) => {
+    if (tier === activeTier) return;
+    setProcessingKey(`tier-${tier}`);
+    setErrorMsg(null);
+    setSuccessMsg(null);
+
+    try {
+      // 1. Create server-authoritative order
+      const orderRes = await fetch("/api/billing/create-order", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ type: "SUBSCRIPTION", tier }),
+      });
+
+      const orderData = await orderRes.json();
+      if (!orderRes.ok) {
+        throw new Error(orderData.error || "Failed to initiate subscription upgrade.");
+      }
+
+      // 2. Open Razorpay Checkout modal (or sandbox simulation if test mode)
+      const checkoutResult = await openRazorpayCheckout({
+        orderId: orderData.orderId,
+        amount: orderData.amount,
+        currency: orderData.currency,
+        keyId: orderData.keyId,
+        name: "SmartStudy AI",
+        description: `Upgrade to ${tier} Plan`,
+        userName: profile?.name || undefined,
+      });
+
+      // 3. Server-side payment verification & fulfillment
+      const verifyRes = await fetch("/api/billing/verify-payment", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          orderId: checkoutResult.orderId,
+          paymentId: checkoutResult.paymentId,
+          signature: checkoutResult.signature,
+        }),
+      });
+
+      const verifyData = await verifyRes.json();
+      if (!verifyRes.ok) {
+        throw new Error(verifyData.error || "Payment verification failed.");
+      }
+
+      setCurrentSub(verifyData.subscription);
+      await refreshSubscription();
+      setSuccessMsg(`Successfully upgraded to ${tier} Plan! Your account has received ${entitlements[tier].monthlyCredits} credits.`);
+      router.refresh();
+    } catch (err: any) {
+      setErrorMsg(err.message || "Failed to process plan upgrade.");
+    } finally {
+      setProcessingKey(null);
+    }
+  };
+
+  const handleBuyCredits = async (pack: CreditPack) => {
+    setProcessingKey(`pack-${pack.id}`);
+    setErrorMsg(null);
+    setSuccessMsg(null);
+
+    try {
+      // 1. Create server-authoritative order
+      const orderRes = await fetch("/api/billing/create-order", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ type: "CREDIT_PACK", creditPackId: pack.id }),
+      });
+
+      const orderData = await orderRes.json();
+      if (!orderRes.ok) {
+        throw new Error(orderData.error || "Failed to create credit pack order.");
+      }
+
+      // 2. Open Razorpay Checkout modal
+      const checkoutResult = await openRazorpayCheckout({
+        orderId: orderData.orderId,
+        amount: orderData.amount,
+        currency: orderData.currency,
+        keyId: orderData.keyId,
+        name: "SmartStudy AI",
+        description: `${pack.credits} Extra AI Credits Pack`,
+        userName: profile?.name || undefined,
+      });
+
+      // 3. Server-side payment verification & fulfillment
+      const verifyRes = await fetch("/api/billing/verify-payment", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          orderId: checkoutResult.orderId,
+          paymentId: checkoutResult.paymentId,
+          signature: checkoutResult.signature,
+        }),
+      });
+
+      const verifyData = await verifyRes.json();
+      if (!verifyRes.ok) {
+        throw new Error(verifyData.error || "Payment verification failed.");
+      }
+
+      setCurrentSub(verifyData.subscription);
+      await refreshSubscription();
+      setSuccessMsg(`Successfully purchased ${pack.credits} extra AI credits! Extra credits will remain available across monthly resets.`);
+      router.refresh();
+    } catch (err: any) {
+      setErrorMsg(err.message || "Failed to purchase credit pack.");
+    } finally {
+      setProcessingKey(null);
+    }
+  };
+
+  return (
+    <div className="space-y-10 max-w-6xl mx-auto">
+      <PageHeader
+        title="SaaS Plans & AI Credits"
+        description="Choose the ideal plan for your academic goals or top up AI credits anytime."
+      />
+
+      {/* Notification Banners */}
+      {successMsg && (
+        <Card className="p-4 bg-success/10 border-success/30 text-success flex justify-between items-center">
+          <div className="flex items-center gap-2">
+            <span className="material-symbols-outlined">check_circle</span>
+            <span className="font-semibold text-body-sm">{successMsg}</span>
+          </div>
+          <button
+            onClick={() => setSuccessMsg(null)}
+            className="text-xs underline hover:no-underline"
+          >
+            Dismiss
+          </button>
+        </Card>
+      )}
+
+      {errorMsg && (
+        <Card className="p-4 bg-destructive/10 border-destructive/30 text-destructive flex justify-between items-center">
+          <div className="flex items-center gap-2">
+            <span className="material-symbols-outlined">error</span>
+            <span className="font-semibold text-body-sm">{errorMsg}</span>
+          </div>
+          <button
+            onClick={() => setErrorMsg(null)}
+            className="text-xs underline hover:no-underline"
+          >
+            Dismiss
+          </button>
+        </Card>
+      )}
+
+      {/* Subscription Tiers Grid */}
+      <div>
+        <div className="text-center max-w-xl mx-auto mb-8">
+          <h2 className="text-display font-bold text-foreground">Monthly Subscriptions</h2>
+          <p className="text-body-sm text-muted-foreground mt-1">
+            Predictable monthly credits with model tier access tailored to your coursework intensity.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          {(["FREE", "PRO", "ULTRA"] as SubscriptionTier[]).map((tier) => {
+            const plan = entitlements[tier];
+            const isCurrent = activeTier === tier;
+            const isFeatured = tier === "PRO";
+
+            return (
+              <Card
+                key={tier}
+                className={`p-6 flex flex-col justify-between relative transition-all duration-300 ${
+                  isFeatured
+                    ? "border-primary shadow-xl shadow-primary/10 bg-card"
+                    : "border-border bg-card/70 hover:border-border/80"
+                }`}
+              >
+                {isFeatured && (
+                  <div className="absolute -top-3 left-1/2 -translate-x-1/2 bg-primary text-primary-foreground text-[10px] font-black uppercase px-3 py-1 rounded-full tracking-wider shadow">
+                    Most Popular
+                  </div>
+                )}
+
+                <div>
+                  <div className="flex justify-between items-center mb-3">
+                    <h3 className="text-headline-sm font-bold text-foreground">{plan.name}</h3>
+                    {isCurrent && (
+                      <span className="text-[10px] bg-primary/10 text-primary font-bold px-2 py-0.5 rounded uppercase">
+                        Current Plan
+                      </span>
+                    )}
+                  </div>
+
+                  <p className="text-body-sm text-muted-foreground mb-4 min-h-[40px]">
+                    {plan.description}
+                  </p>
+
+                  <div className="flex items-baseline gap-1 mb-6 pb-6 border-b border-border">
+                    <span className="text-[36px] font-bold text-foreground">
+                      {plan.priceInr === 0 ? "₹0" : `₹${plan.priceInr}`}
+                    </span>
+                    <span className="text-label-sm text-muted-foreground">/ month</span>
+                  </div>
+
+                  {/* Feature Checklist */}
+                  <ul className="space-y-3 mb-6">
+                    {plan.features.map((feat, idx) => (
+                      <li key={idx} className="flex items-start gap-2 text-body-sm text-foreground">
+                        <span className="material-symbols-outlined text-primary text-sm mt-0.5">
+                          check
+                        </span>
+                        <span>{feat}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                <div className="pt-4 border-t border-border/50">
+                  <Button
+                    onClick={() => handleSubscribe(tier)}
+                    disabled={isCurrent || processingKey === `tier-${tier}`}
+                    variant={isCurrent ? "secondary" : isFeatured ? "primary" : "secondary"}
+                    className="w-full"
+                  >
+                    {isCurrent
+                      ? "Active Plan"
+                      : processingKey === `tier-${tier}`
+                      ? "Processing..."
+                      : tier === "FREE"
+                      ? "Downgrade to Free"
+                      : `Upgrade to ${tier}`}
+                  </Button>
+                </div>
+              </Card>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Credit Store Section */}
+      <div className="pt-6 border-t border-border">
+        <div className="text-center max-w-xl mx-auto mb-8">
+          <div className="inline-flex items-center gap-1.5 bg-primary/10 text-primary px-3 py-1 rounded-full text-label-sm font-bold uppercase mb-2">
+            <span className="material-symbols-outlined text-base">bolt</span>
+            Instant Top-Up
+          </div>
+          <h2 className="text-display font-bold text-foreground">Extra AI Credit Packs</h2>
+          <p className="text-body-sm text-muted-foreground mt-1">
+            Need more capacity for exams? Top-up extra credits that never expire and roll over indefinitely.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {creditPacks.map((pack) => (
+            <Card
+              key={pack.id}
+              className={`p-5 bg-card border flex flex-col justify-between ${
+                pack.popular ? "border-primary/50 shadow-md shadow-primary/5" : "border-border"
+              }`}
+            >
+              <div>
+                <div className="flex justify-between items-center mb-2">
+                  <div className="flex items-center gap-1.5 text-primary font-bold text-label-md">
+                    <span className="material-symbols-outlined text-lg">bolt</span>
+                    <span>{pack.credits} Credits</span>
+                  </div>
+                  {pack.popular && (
+                    <span className="text-[9px] bg-primary text-primary-foreground font-black uppercase px-1.5 py-0.5 rounded">
+                      Best Value
+                    </span>
+                  )}
+                </div>
+
+                <div className="text-[28px] font-bold text-foreground mb-1">
+                  ₹{pack.priceInr}
+                </div>
+                <p className="text-[11px] text-muted-foreground mb-4">
+                  {(pack.priceInr / pack.credits).toFixed(2)} ₹ / credit • Never expires
+                </p>
+              </div>
+
+              <Button
+                size="sm"
+                variant={pack.popular ? "primary" : "secondary"}
+                onClick={() => handleBuyCredits(pack)}
+                disabled={processingKey === `pack-${pack.id}`}
+                className="w-full"
+              >
+                {processingKey === `pack-${pack.id}` ? "Processing..." : `Buy for ₹${pack.priceInr}`}
+              </Button>
+            </Card>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}

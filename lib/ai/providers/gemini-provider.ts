@@ -6,6 +6,8 @@ import {
   GeneratedQuizQuestion,
   GeneratedFlashcard,
 } from "./types";
+import type { PlanningContextInput } from "../prompts";
+import type { AIPlanResponse } from "../../validations/ai-plan";
 
 export class GeminiProvider implements AIProvider {
   private getApiKey(): string {
@@ -187,5 +189,47 @@ Be encouraging, structured, concise, and pedagogical. Use markdown formatting.`;
         "JSON_PARSE_ERROR"
       );
     }
+  }
+
+  async generateStudyPlan(context: PlanningContextInput): Promise<AIPlanResponse> {
+    const { SYSTEM_PROMPT, buildPlanningUserPrompt } = await import("../prompts");
+    const { aiPlanSchema } = await import("../../validations/ai-plan");
+
+    if (!context.subjects.length || !context.topics.length) {
+      throw new AIProviderError(
+        "Cannot generate a study plan without active subjects and syllabus topics.",
+        "API_REQUEST_FAILED"
+      );
+    }
+
+    const userPrompt = buildPlanningUserPrompt(context);
+    const raw = await this.callGeminiApi(SYSTEM_PROMPT, userPrompt);
+
+    let cleaned = raw.trim();
+    if (cleaned.startsWith("```json")) {
+      cleaned = cleaned.replace(/^```json\s*/, "").replace(/\s*```$/, "");
+    } else if (cleaned.startsWith("```")) {
+      cleaned = cleaned.replace(/^```\s*/, "").replace(/\s*```$/, "");
+    }
+
+    let parsedJson: unknown;
+    try {
+      parsedJson = JSON.parse(cleaned);
+    } catch {
+      throw new AIProviderError(
+        "Gemini model returned a study plan that could not be parsed as valid JSON.",
+        "JSON_PARSE_ERROR"
+      );
+    }
+
+    const validationResult = aiPlanSchema.safeParse(parsedJson);
+    if (!validationResult.success) {
+      throw new AIProviderError(
+        "Generated study plan did not satisfy required safety and structure validation rules.",
+        "SCHEMA_VALIDATION_FAILED"
+      );
+    }
+
+    return validationResult.data;
   }
 }

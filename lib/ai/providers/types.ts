@@ -39,6 +39,9 @@ export class AIProviderError extends Error {
   }
 }
 
+import type { PlanningContextInput } from "../prompts";
+import type { AIPlanResponse } from "../../validations/ai-plan";
+
 export interface AIProvider {
   generateTutorResponse(params: {
     messages: TutorChatMessage[];
@@ -63,4 +66,6 @@ export interface AIProvider {
     noteContent?: string;
     count?: number;
   }): Promise<GeneratedFlashcard[]>;
+
+  generateStudyPlan(context: PlanningContextInput): Promise<AIPlanResponse>;
 }

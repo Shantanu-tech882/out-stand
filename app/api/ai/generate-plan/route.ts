@@ -1,10 +1,8 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { prisma } from "@/lib/prisma";
-import {
-  generateStudyPlanWithClaude,
-  AIPlanGenerationError,
-} from "@/lib/ai/claude-service";
+import { getAIProvider } from "@/lib/ai/providers/factory";
+import { AIProviderError } from "@/lib/ai/providers/types";
 import { persistValidatedStudyPlan } from "@/lib/ai/plan-persistence";
 import { validateAndReserveCredit, recordUsage } from "@/lib/ai/credit-engine";
 import type {
@@ -37,7 +35,7 @@ export async function POST(request: Request) {
     if (body?.modelId) modelId = body.modelId;
 
     // 1. Entitlement & Credit Check
-    const creditCheck = await validateAndReserveCredit(userId, modelId);
+    const creditCheck = await validateAndReserveCredit(userId, modelId, user.email);
     if (!creditCheck.allowed) {
       await recordUsage({
         userId,
@@ -136,8 +134,9 @@ export async function POST(request: Request) {
       schedule,
     };
 
-    // 6. Execute AI generation
-    const validatedPlan = await generateStudyPlanWithClaude(planningContext);
+    // 6. Execute AI generation using dynamic provider
+    const provider = getAIProvider(modelId);
+    const validatedPlan = await provider.generateStudyPlan(planningContext);
 
     // 7. Persist plan inside transaction
     const activePlan = await persistValidatedStudyPlan(user.id, validatedPlan);
@@ -167,20 +166,19 @@ export async function POST(request: Request) {
       });
     }
 
-    if (error instanceof AIPlanGenerationError) {
-      const statusCode =
-        error.code === "ANTHROPIC_API_KEY_MISSING"
-          ? 503
-          : error.code === "NO_SUBJECTS_OR_TOPICS"
-          ? 400
-          : 500;
+    if (error instanceof AIProviderError) {
+      const isMissingKey =
+        error.code === "ANTHROPIC_API_KEY_MISSING" ||
+        error.code === "NVIDIA_API_KEY_MISSING" ||
+        error.code === "GEMINI_API_KEY_MISSING";
+      const status = isMissingKey ? 503 : 500;
 
       return NextResponse.json(
         {
           error: error.message,
           code: error.code,
         },
-        { status: statusCode }
+        { status }
       );
     }
 

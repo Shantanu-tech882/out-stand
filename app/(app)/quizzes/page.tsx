@@ -14,38 +14,33 @@ export default async function QuizzesPage() {
 
   if (user) {
     try {
-      quizzes = await prisma.quiz.findMany({
-        where: { userId: user.id },
-        include: {
-          questions: true,
-          attempts: {
-            orderBy: { createdAt: "desc" },
-            take: 1,
+      const [dbQuizzes, dbSubjects, dbNotes] = await Promise.all([
+        prisma.quiz.findMany({
+          where: { userId: user.id },
+          include: {
+            questions: true,
+            attempts: {
+              orderBy: { createdAt: "desc" },
+              take: 1,
+            },
           },
-        },
-        orderBy: { createdAt: "desc" },
-      });
+          orderBy: { createdAt: "desc" },
+        }),
+        prisma.subject.findMany({
+          where: { userId: user.id },
+          include: { topics: true },
+          orderBy: { name: "asc" },
+        }),
+        prisma.note.findMany({
+          where: { userId: user.id },
+          orderBy: { title: "asc" },
+        }),
+      ]);
+      quizzes = dbQuizzes;
+      subjects = dbSubjects;
+      notes = dbNotes;
     } catch (err) {
-      console.warn("QuizzesPage: Quiz table query failed:", err);
-    }
-
-    try {
-      subjects = await prisma.subject.findMany({
-        where: { userId: user.id },
-        include: { topics: true },
-        orderBy: { name: "asc" },
-      });
-    } catch (err) {
-      console.warn("QuizzesPage: Subject table query failed:", err);
-    }
-
-    try {
-      notes = await prisma.note.findMany({
-        where: { userId: user.id },
-        orderBy: { title: "asc" },
-      });
-    } catch (err) {
-      console.warn("QuizzesPage: Note table query failed:", err);
+      console.warn("QuizzesPage: Parallel query failed:", err);
     }
   }
 

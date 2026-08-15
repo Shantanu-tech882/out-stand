@@ -17,16 +17,18 @@ export default async function DashboardPage() {
     redirect("/login");
   }
 
-  const metrics = await calculateDailyMetrics(user.id);
+  const [metrics, analytics, recommendations, gamification, subscription] =
+    await Promise.all([
+      calculateDailyMetrics(user.id),
+      calculateAdvancedAnalytics(user.id),
+      generateSmartRecommendations(user.id),
+      getOrCreateGamificationProfile(user.id),
+      getUserSubscription(user.id, user.email),
+    ]);
 
   if (!metrics.onboardingCompleted) {
     redirect("/onboarding");
   }
-
-  const analytics = await calculateAdvancedAnalytics(user.id);
-  const recommendations = await generateSmartRecommendations(user.id);
-  const gamification = await getOrCreateGamificationProfile(user.id);
-  const subscription = await getUserSubscription(user.id);
 
   return (
     <DashboardClient

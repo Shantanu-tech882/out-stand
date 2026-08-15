@@ -108,6 +108,42 @@ export default function SettingsPage() {
           </Button>
         </Card>
 
+        {/* Subscription & AI Credits */}
+        <Card className="p-6 border-border bg-card">
+          <h3 className="text-label-md font-bold text-foreground mb-1">
+            Subscription & AI Credits
+          </h3>
+          <p className="text-body-sm text-muted-foreground mb-4">
+            Manage your active subscription plan, buy extra AI credits, or view token consumption history.
+          </p>
+          <div className="flex flex-wrap gap-3">
+            <Link href="/billing">
+              <Button variant="secondary" className="gap-2">
+                <span className="material-symbols-outlined text-lg">
+                  account_balance_wallet
+                </span>
+                Billing & Credits
+              </Button>
+            </Link>
+            <Link href="/pricing">
+              <Button variant="primary" className="gap-2">
+                <span className="material-symbols-outlined text-lg">
+                  upgrade
+                </span>
+                Upgrade Plan
+              </Button>
+            </Link>
+            <Link href="/settings/ai-usage">
+              <Button variant="secondary" className="gap-2">
+                <span className="material-symbols-outlined text-lg">
+                  analytics
+                </span>
+                AI Usage Analytics
+              </Button>
+            </Link>
+          </div>
+        </Card>
+
         {/* Account Info & Profile */}
         <Card className="p-6 border-border bg-card space-y-4">
           <h3 className="text-label-md font-bold text-foreground mb-1">

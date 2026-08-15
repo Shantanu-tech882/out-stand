@@ -8,11 +8,34 @@ export interface UserEntitlementStatus {
   creditsUsed: number;
   creditsRemaining: number;
   renewsAt: Date;
+  isAdmin?: boolean;
 }
 
-export async function getUserSubscription(userId: string): Promise<UserEntitlementStatus> {
+/**
+ * Server-only check to see if an email or userId has administrative/developer privileges.
+ */
+export function isUserAdmin(userEmail?: string | null, userId?: string | null): boolean {
+  const adminList = (process.env.SMARTSTUDY_ADMIN_EMAILS || "")
+    .split(",")
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+
+  if (userEmail && adminList.includes(userEmail.toLowerCase())) {
+    return true;
+  }
+  if (userId && adminList.includes(userId.toLowerCase())) {
+    return true;
+  }
+  return false;
+}
+
+export async function getUserSubscription(
+  userId: string,
+  userEmail?: string | null
+): Promise<UserEntitlementStatus> {
   const now = new Date();
   const defaultRenewsAt = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+  const isAdmin = isUserAdmin(userEmail, userId);
 
   try {
     let sub = await prisma.userSubscription.findUnique({
@@ -30,8 +53,10 @@ export async function getUserSubscription(userId: string): Promise<UserEntitleme
         },
       });
     } else if (sub.renewsAt <= now) {
-      // Monthly reset
-      const entitlement = SUBSCRIPTION_ENTITLEMENTS[sub.tier as SubscriptionTier] || SUBSCRIPTION_ENTITLEMENTS.FREE;
+      // Monthly reset - retain extraCredits across resets
+      const entitlement =
+        SUBSCRIPTION_ENTITLEMENTS[sub.tier as SubscriptionTier] ||
+        SUBSCRIPTION_ENTITLEMENTS.FREE;
       sub = await prisma.userSubscription.update({
         where: { userId },
         data: {
@@ -56,6 +81,18 @@ export async function getUserSubscription(userId: string): Promise<UserEntitleme
     const totalAllowed = sub.monthlyCredits + sub.extraCredits;
     const creditsRemaining = Math.max(0, totalAllowed - creditsUsed);
 
+    if (isAdmin) {
+      return {
+        tier: "ULTRA",
+        monthlyCredits: 999999,
+        extraCredits: sub.extraCredits,
+        creditsUsed,
+        creditsRemaining: 999999,
+        renewsAt: sub.renewsAt,
+        isAdmin: true,
+      };
+    }
+
     return {
       tier: sub.tier as SubscriptionTier,
       monthlyCredits: sub.monthlyCredits,
@@ -63,9 +100,22 @@ export async function getUserSubscription(userId: string): Promise<UserEntitleme
       creditsUsed,
       creditsRemaining,
       renewsAt: sub.renewsAt,
+      isAdmin: false,
     };
   } catch (error) {
-    // In-memory fallback if DB tables are unavailable
+    // In-memory fallback if DB tables are temporarily unavailable
+    if (isAdmin) {
+      return {
+        tier: "ULTRA",
+        monthlyCredits: 999999,
+        extraCredits: 0,
+        creditsUsed: 0,
+        creditsRemaining: 999999,
+        renewsAt: defaultRenewsAt,
+        isAdmin: true,
+      };
+    }
+
     return {
       tier: "FREE",
       monthlyCredits: 100,
@@ -73,8 +123,40 @@ export async function getUserSubscription(userId: string): Promise<UserEntitleme
       creditsUsed: 0,
       creditsRemaining: 100,
       renewsAt: defaultRenewsAt,
+      isAdmin: false,
     };
   }
+}
+
+/**
+ * Safely add purchased extra credits (retained across monthly subscription resets).
+ */
+export async function addPurchasedCredits(
+  userId: string,
+  extraCredits: number
+): Promise<UserEntitlementStatus> {
+  const current = await getUserSubscription(userId);
+  const updatedExtra = current.extraCredits + extraCredits;
+
+  try {
+    await prisma.userSubscription.upsert({
+      where: { userId },
+      update: {
+        extraCredits: updatedExtra,
+      },
+      create: {
+        userId,
+        tier: "FREE",
+        monthlyCredits: SUBSCRIPTION_ENTITLEMENTS.FREE.monthlyCredits,
+        extraCredits: updatedExtra,
+        renewsAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+      },
+    });
+  } catch (err) {
+    console.warn("Could not persist extra credits in DB:", err);
+  }
+
+  return getUserSubscription(userId);
 }
 
 /**

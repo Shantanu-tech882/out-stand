@@ -8,22 +8,20 @@ import { APP_NAME } from "@/lib/constants";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { usePwa } from "@/components/providers/pwa-provider";
+import { useUserData } from "@/components/providers/user-data-provider";
 
 export function TopBar() {
   const router = useRouter();
   const { isInstallable, installApp } = usePwa();
+  const { subscription, profile } = useUserData();
   const [showNotifications, setShowNotifications] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [userEmail, setUserEmail] = useState<string | null>(null);
-  const [userName, setUserName] = useState<string | null>(null);
-  const [subscription, setSubscription] = useState<{
-    tier: string;
-    creditsRemaining: number;
-    monthlyCredits: number;
-  } | null>(null);
 
   const notifRef = useRef<HTMLDivElement>(null);
   const profileRef = useRef<HTMLDivElement>(null);
+
+  const userName = profile?.name || null;
 
   useEffect(() => {
     const supabase = createClient();
@@ -32,24 +30,6 @@ export function TopBar() {
         setUserEmail(data.user.email || null);
       }
     });
-
-    fetch("/api/onboarding")
-      .then((res) => res.json())
-      .then((data) => {
-        if (data.profile?.name) {
-          setUserName(data.profile.name);
-        }
-      })
-      .catch(() => {});
-
-    fetch("/api/user/subscription")
-      .then((res) => res.json())
-      .then((data) => {
-        if (data.subscription) {
-          setSubscription(data.subscription);
-        }
-      })
-      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -152,6 +132,26 @@ export function TopBar() {
                   </p>
                 </div>
                 <Link
+                  href="/billing"
+                  onClick={() => setShowProfileMenu(false)}
+                  className="flex items-center gap-2 text-body-sm text-muted-foreground hover:text-foreground transition-colors py-1.5"
+                >
+                  <span className="material-symbols-outlined text-lg">
+                    credit_card
+                  </span>
+                  Billing & Credits
+                </Link>
+                <Link
+                  href="/pricing"
+                  onClick={() => setShowProfileMenu(false)}
+                  className="flex items-center gap-2 text-body-sm text-muted-foreground hover:text-foreground transition-colors py-1.5"
+                >
+                  <span className="material-symbols-outlined text-lg">
+                    upgrade
+                  </span>
+                  Plans & Pricing
+                </Link>
+                <Link
                   href="/settings"
                   onClick={() => setShowProfileMenu(false)}
                   className="flex items-center gap-2 text-body-sm text-muted-foreground hover:text-foreground transition-colors py-1.5"
@@ -186,16 +186,41 @@ export function TopBar() {
         <div className="flex gap-4 items-center">
           {subscription && (
             <Link
-              href="/settings"
-              className="px-3 py-1.5 rounded-lg border border-border bg-card text-foreground hover:border-primary/50 text-label-sm font-semibold transition-colors flex items-center gap-1.5 shadow-sm"
-              title="AI Credits Remaining"
+              href="/billing"
+              className={`px-3 py-1.5 rounded-lg border text-label-sm font-semibold transition-colors flex items-center gap-1.5 shadow-sm ${
+                subscription.creditsRemaining === 0
+                  ? "border-destructive/50 bg-destructive/10 text-destructive hover:bg-destructive/20"
+                  : subscription.creditsRemaining < 20
+                  ? "border-warning/50 bg-warning/10 text-warning hover:bg-warning/20"
+                  : "border-border bg-card text-foreground hover:border-primary/50"
+              }`}
+              title="AI Credits Allowance • Click to manage"
             >
-              <span className="text-primary font-bold">⚡</span>
-              <span>
-                {subscription.creditsRemaining} / {subscription.monthlyCredits}
+              <span className={subscription.creditsRemaining === 0 ? "text-destructive font-bold" : "text-primary font-bold"}>
+                {subscription.creditsRemaining === 0 ? "⚠️" : "⚡"}
               </span>
-              <span className="text-[10px] bg-primary/10 text-primary px-1.5 py-0.5 rounded font-bold uppercase">
-                {subscription.tier}
+              <span>
+                {subscription.isAdmin
+                  ? "Unlimited"
+                  : `${subscription.creditsRemaining.toLocaleString()} / ${Math.max(
+                      subscription.creditsRemaining,
+                      (subscription.monthlyCredits || 0) + (subscription.extraCredits || 0)
+                    ).toLocaleString()}`}
+              </span>
+              <span
+                className={`text-[10px] px-1.5 py-0.5 rounded font-bold uppercase ${
+                  subscription.creditsRemaining === 0
+                    ? "bg-destructive text-destructive-foreground font-black"
+                    : subscription.creditsRemaining < 20
+                    ? "bg-warning/20 text-warning font-black"
+                    : "bg-primary/10 text-primary"
+                }`}
+              >
+                {subscription.creditsRemaining === 0
+                  ? "LIMIT REACHED"
+                  : subscription.isAdmin
+                  ? "ADMIN"
+                  : subscription.tier}
               </span>
             </Link>
           )}
@@ -270,6 +295,26 @@ export function TopBar() {
                     {userEmail || "Signed in"}
                   </p>
                 </div>
+                <Link
+                  href="/billing"
+                  onClick={() => setShowProfileMenu(false)}
+                  className="flex items-center gap-2 text-body-sm text-muted-foreground hover:text-foreground transition-colors py-1.5"
+                >
+                  <span className="material-symbols-outlined text-lg">
+                    credit_card
+                  </span>
+                  Billing & Credits
+                </Link>
+                <Link
+                  href="/pricing"
+                  onClick={() => setShowProfileMenu(false)}
+                  className="flex items-center gap-2 text-body-sm text-muted-foreground hover:text-foreground transition-colors py-1.5"
+                >
+                  <span className="material-symbols-outlined text-lg">
+                    upgrade
+                  </span>
+                  Plans & Pricing
+                </Link>
                 <Link
                   href="/settings"
                   onClick={() => setShowProfileMenu(false)}

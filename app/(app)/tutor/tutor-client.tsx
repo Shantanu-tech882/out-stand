@@ -1,9 +1,16 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import Link from "next/link";
 import { PageHeader } from "@/components/layout/page-header";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { useUserData } from "@/components/providers/user-data-provider";
+import {
+  DEFAULT_AI_MODELS,
+  isTierAuthorized,
+} from "@/lib/ai/model-registry.shared";
+import type { AIModelDefinition, SubscriptionTier } from "@/lib/ai/model-registry.shared";
 
 interface Topic {
   id: string;
@@ -22,17 +29,6 @@ interface Message {
   time: string;
 }
 
-interface AIModel {
-  id: string;
-  provider: string;
-  displayName: string;
-  description: string;
-  capability: string;
-  creditCost: number;
-  requiredTier: "FREE" | "PRO" | "ULTRA";
-  isAuthorized: boolean;
-}
-
 interface UserSubscription {
   tier: "FREE" | "PRO" | "ULTRA";
   monthlyCredits: number;
@@ -40,6 +36,7 @@ interface UserSubscription {
   creditsUsed: number;
   creditsRemaining: number;
   renewsAt: string | Date;
+  isAdmin?: boolean;
 }
 
 export function TutorClient({
@@ -49,16 +46,18 @@ export function TutorClient({
   initialSubjects: Subject[];
   initialSubscription: UserSubscription | null;
 }) {
+  const { subscription: sharedSub, models: sharedModels, refreshSubscription } = useUserData();
   const [selectedSubjectId, setSelectedSubjectId] = useState<string>("");
   const [selectedTopicId, setSelectedTopicId] = useState<string>("");
   const [mode, setMode] = useState<"beginner" | "intermediate" | "advanced">("intermediate");
   const [selectedModelId, setSelectedModelId] = useState<string>("smartstudy-fast");
-  const [availableModels, setAvailableModels] = useState<AIModel[]>([]);
-  const [subscription, setSubscription] = useState<UserSubscription | null>(initialSubscription);
-
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const subscription = (sharedSub as unknown as UserSubscription) || initialSubscription;
+  const availableModels: AIModelDefinition[] =
+    sharedModels.length > 0 ? sharedModels : DEFAULT_AI_MODELS;
 
   const [messages, setMessages] = useState<Message[]>([
     {
@@ -68,28 +67,7 @@ export function TutorClient({
     },
   ]);
 
-  const fetchModelsAndSubscription = () => {
-    fetch("/api/ai/models")
-      .then((res) => res.json())
-      .then((data) => {
-        if (Array.isArray(data)) {
-          setAvailableModels(data);
-        }
-      })
-      .catch(() => {});
-
-    fetch("/api/user/subscription")
-      .then((res) => res.json())
-      .then((data) => {
-        if (data.subscription) {
-          setSubscription(data.subscription);
-        }
-      })
-      .catch(() => {});
-  };
-
   useEffect(() => {
-    fetchModelsAndSubscription();
     // Set initial greeting timestamp client-side to prevent SSR timezone/locale hydration mismatches
     setMessages((prev) =>
       prev.map((msg, idx) =>
@@ -110,18 +88,19 @@ export function TutorClient({
   const activeTopics = activeSubject?.topics || [];
   const activeTopic = activeTopics.find((t) => t.id === selectedTopicId);
 
-  const currentModel = availableModels.find((m) => m.id === selectedModelId) || {
-    id: "smartstudy-fast",
-    provider: "NVIDIA_NIM",
-    displayName: "SmartStudy Fast",
-    description: "Fast everyday study help",
-    capability: "FAST",
-    creditCost: 1,
-    requiredTier: "FREE" as const,
-    isAuthorized: true,
-  };
+  const currentModel =
+    availableModels.find((m) => m.id === selectedModelId) ||
+    availableModels[0] ||
+    DEFAULT_AI_MODELS[0];
 
-  const isModelAuthorized = currentModel.isAuthorized;
+  const isModelAuthorized =
+    typeof currentModel.isAuthorized === "boolean"
+      ? currentModel.isAuthorized
+      : isTierAuthorized(
+          (subscription?.tier || "FREE") as SubscriptionTier,
+          currentModel.requiredTier,
+          subscription?.isAdmin
+        );
   const totalAllowedCredits = (subscription?.monthlyCredits || 100) + (subscription?.extraCredits || 0);
   const remainingCredits = subscription ? subscription.creditsRemaining : 100;
   const isCreditExhausted = remainingCredits < currentModel.creditCost;
@@ -193,7 +172,7 @@ export function TutorClient({
       ]);
 
       // Refresh credit count after success
-      fetchModelsAndSubscription();
+      refreshSubscription();
     } catch {
       setErrorMsg("An unexpected network error occurred while reaching the AI Tutor.");
     } finally {
@@ -227,16 +206,22 @@ export function TutorClient({
               }}
               className="w-full bg-background border border-border rounded-lg px-3 py-1.5 text-label-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary font-semibold"
             >
-              {availableModels.length === 0 ? (
-                <option value="smartstudy-fast">SmartStudy Fast (1 Credit) • FREE</option>
-              ) : (
-                availableModels.map((m) => (
-                  <option key={m.id} value={m.id} disabled={!m.isAuthorized}>
-                    {!m.isAuthorized ? "🔒 " : "• "}
+              {availableModels.map((m) => {
+                const isAuth =
+                  typeof m.isAuthorized === "boolean"
+                    ? m.isAuthorized
+                    : isTierAuthorized(
+                        (subscription?.tier || "FREE") as SubscriptionTier,
+                        m.requiredTier,
+                        subscription?.isAdmin
+                      );
+                return (
+                  <option key={m.id} value={m.id} disabled={!m.available || !isAuth}>
+                    {!isAuth ? "🔒 " : "• "}
                     {m.displayName} ({m.creditCost} {m.creditCost === 1 ? "credit" : "credits"}) — {m.requiredTier}
                   </option>
-                ))
-              )}
+                );
+              })}
             </select>
           </div>
 
@@ -320,28 +305,36 @@ export function TutorClient({
 
       {/* Model Authorization / Limit / Error Banner */}
       {(!isModelAuthorized || isCreditExhausted || errorMsg) && (
-        <Card className="p-3 mb-4 border-destructive/30 bg-destructive/10 text-destructive text-body-sm flex justify-between items-center shrink-0">
+        <Card className="p-3 mb-4 border-destructive/30 bg-destructive/10 text-destructive text-body-sm flex flex-wrap justify-between items-center gap-3 shrink-0">
           <div className="flex items-center gap-2">
             <span className="material-symbols-outlined text-lg">warning</span>
             <span>
               {!isModelAuthorized
                 ? `Model '${currentModel.displayName}' requires a ${currentModel.requiredTier} subscription plan.`
                 : isCreditExhausted
-                ? "You've reached your Free AI limit."
+                ? "You've used all your Free AI credits."
                 : errorMsg}
             </span>
           </div>
           <div className="flex items-center gap-2">
             {(!isModelAuthorized || isCreditExhausted) && (
-              <a
-                href="/settings"
-                className="px-3 py-1 bg-primary text-primary-foreground text-xs font-bold rounded-lg hover:opacity-90 transition-opacity"
-              >
-                Upgrade to {currentModel.requiredTier === "FREE" ? "Pro" : currentModel.requiredTier}
-              </a>
+              <>
+                <Link
+                  href="/pricing"
+                  className="px-3 py-1 bg-primary text-primary-foreground text-xs font-bold rounded-lg hover:opacity-90 transition-opacity"
+                >
+                  Upgrade to Pro
+                </Link>
+                <Link
+                  href="/pricing"
+                  className="px-3 py-1 bg-surface-2 border border-border text-foreground text-xs font-bold rounded-lg hover:bg-surface-3 transition-colors"
+                >
+                  Buy Credits
+                </Link>
+              </>
             )}
             {errorMsg && (
-              <button onClick={() => setErrorMsg(null)} className="text-xs underline hover:no-underline">
+              <button onClick={() => setErrorMsg(null)} className="text-xs underline hover:no-underline text-muted-foreground">
                 Dismiss
               </button>
             )}
