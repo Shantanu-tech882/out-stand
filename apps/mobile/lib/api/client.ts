@@ -11,7 +11,8 @@
  * - Zero logging of sensitive authentication tokens
  */
 
-import { getAccessToken } from "../supabase/client";
+import { getFirebaseIdToken } from "../firebase/client";
+import { getAccessToken as getSupabaseAccessToken } from "../supabase/client";
 import {
   ApiError,
   UnauthorizedError,
@@ -25,6 +26,7 @@ export interface RequestOptions extends Omit<RequestInit, "body"> {
   body?: unknown;
   params?: Record<string, string | number | boolean | undefined>;
   requiresAuth?: boolean;
+  _isRetry?: boolean;
 }
 
 /**
@@ -86,7 +88,14 @@ class ApiClient {
 
     // Attach Bearer JWT if required
     if (requiresAuth) {
-      const token = await getAccessToken();
+      // 1. Prioritize Firebase ID token (Phase 4 Mobile Auth)
+      let token = await getFirebaseIdToken();
+
+      // 2. Fall back to Supabase access token for backward compatibility
+      if (!token) {
+        token = await getSupabaseAccessToken();
+      }
+
       if (token) {
         headers["Authorization"] = `Bearer ${token}`;
       }
@@ -133,6 +142,17 @@ class ApiClient {
 
     // Handle HTTP status errors
     if (!response.ok) {
+      // If unauthorized and requiresAuth, attempt one token refresh and retry
+      if (response.status === 401 && requiresAuth && !options._isRetry) {
+        const refreshedToken = await getFirebaseIdToken(true);
+        if (refreshedToken) {
+          return this.request<T>(endpoint, {
+            ...options,
+            _isRetry: true,
+          });
+        }
+      }
+
       const errorMessage =
         responseData && typeof responseData === "object" && "error" in responseData
           ? String((responseData as { error: unknown }).error)

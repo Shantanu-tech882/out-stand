@@ -5,7 +5,12 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { createClient } from "@/lib/supabase/client";
+import { createClient as createSupabaseClient } from "@/lib/supabase/client";
+import {
+  isFirebaseClientConfigured,
+  getFirebaseAuth,
+} from "@/lib/firebase/client";
+import { createUserWithEmailAndPassword } from "firebase/auth";
 import { signupSchema, type SignupInput, APP_NAME, APP_TAGLINE } from "@smartstudy/shared";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -30,7 +35,54 @@ export default function SignupPage() {
     setLoading(true);
 
     try {
-      const supabase = createClient();
+      // 1. Primary path: Firebase Authentication
+      if (isFirebaseClientConfigured()) {
+        try {
+          const auth = getFirebaseAuth();
+          const userCredential = await createUserWithEmailAndPassword(
+            auth,
+            data.email,
+            data.password
+          );
+
+          // Exchange ID token for secure HttpOnly __session cookie
+          const idToken = await userCredential.user.getIdToken();
+          const sessionRes = await fetch("/api/auth/session", {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${idToken}`,
+            },
+          });
+
+          if (!sessionRes.ok) {
+            const errData = await sessionRes.json().catch(() => ({}));
+            throw new Error(errData.error || "Failed to establish secure session");
+          }
+
+          router.push("/onboarding");
+          router.refresh();
+          return;
+        } catch (firebaseErr: unknown) {
+          const errCode = (firebaseErr as { code?: string })?.code;
+          if (errCode === "auth/email-already-in-use") {
+            setAuthError("An account with this email address already exists.");
+            setLoading(false);
+            return;
+          }
+          if (errCode === "auth/weak-password") {
+            setAuthError("Password is too weak. Please use at least 6 characters.");
+            setLoading(false);
+            return;
+          }
+          const message = (firebaseErr as Error)?.message || "Failed to create account";
+          setAuthError(message);
+          setLoading(false);
+          return;
+        }
+      }
+
+      // 2. Compatibility path: Supabase Authentication
+      const supabase = createSupabaseClient();
       const { data: signUpData, error } = await supabase.auth.signUp({
         email: data.email,
         password: data.password,

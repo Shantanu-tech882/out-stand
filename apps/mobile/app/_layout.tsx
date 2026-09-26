@@ -34,13 +34,17 @@ function AuthRouteGuard() {
 
     const inAuthGroup = segments[0] === "(auth)";
 
-    if (!user && !inAuthGroup) {
-      // Redirect unauthenticated users to login
-      router.replace("/(auth)/login");
-    } else if (user && inAuthGroup) {
-      // Redirect authenticated users to home
-      router.replace("/");
-    }
+    const timer = setTimeout(() => {
+      if (!user && !inAuthGroup) {
+        // Redirect unauthenticated users to login
+        router.replace("/(auth)/login");
+      } else if (user && inAuthGroup) {
+        // Redirect authenticated users to home
+        router.replace("/");
+      }
+    }, 0);
+
+    return () => clearTimeout(timer);
   }, [user, isLoading, isPasswordRecovery, segments, router, rootNavigationState?.key]);
 
   return null;

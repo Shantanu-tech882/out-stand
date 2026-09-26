@@ -5,7 +5,12 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { createClient } from "@/lib/supabase/client";
+import { createClient as createSupabaseClient } from "@/lib/supabase/client";
+import {
+  isFirebaseClientConfigured,
+  getFirebaseAuth,
+} from "@/lib/firebase/client";
+import { signInWithEmailAndPassword } from "firebase/auth";
 import { loginSchema, type LoginInput, APP_NAME, APP_TAGLINE } from "@smartstudy/shared";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -28,7 +33,54 @@ export default function LoginPage() {
     setLoading(true);
 
     try {
-      const supabase = createClient();
+      // 1. Primary path: Firebase Authentication
+      if (isFirebaseClientConfigured()) {
+        try {
+          const auth = getFirebaseAuth();
+          const userCredential = await signInWithEmailAndPassword(
+            auth,
+            data.email,
+            data.password
+          );
+
+          // Exchange ID token for secure HttpOnly __session cookie
+          const idToken = await userCredential.user.getIdToken();
+          const sessionRes = await fetch("/api/auth/session", {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${idToken}`,
+            },
+          });
+
+          if (!sessionRes.ok) {
+            const errData = await sessionRes.json().catch(() => ({}));
+            throw new Error(errData.error || "Failed to establish secure session");
+          }
+
+          router.push("/dashboard");
+          router.refresh();
+          return;
+        } catch (firebaseErr: unknown) {
+          const errCode = (firebaseErr as { code?: string })?.code;
+
+          // If credential is unknown to Firebase, attempt Supabase compatibility fallback
+          const isUnknownAccount =
+            errCode === "auth/user-not-found" ||
+            errCode === "auth/invalid-credential" ||
+            errCode === "auth/wrong-password";
+
+          if (!isUnknownAccount) {
+            // Definite Firebase error (e.g. rate-limit, network)
+            const message = (firebaseErr as Error)?.message || "Failed to sign in";
+            setAuthError(message);
+            setLoading(false);
+            return;
+          }
+        }
+      }
+
+      // 2. Compatibility path: Supabase Authentication
+      const supabase = createSupabaseClient();
       const { error } = await supabase.auth.signInWithPassword({
         email: data.email,
         password: data.password,

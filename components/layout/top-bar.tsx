@@ -4,6 +4,11 @@ import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import {
+  isFirebaseClientConfigured,
+  getFirebaseAuth,
+} from "@/lib/firebase/client";
+import { signOut as firebaseSignOut } from "firebase/auth";
 import { APP_NAME } from "@smartstudy/shared";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -24,6 +29,18 @@ export function TopBar() {
   const userName = profile?.name || null;
 
   useEffect(() => {
+    // 1. Check Firebase current user
+    if (isFirebaseClientConfigured()) {
+      try {
+        const auth = getFirebaseAuth();
+        if (auth.currentUser?.email) {
+          setUserEmail(auth.currentUser.email);
+          return;
+        }
+      } catch {}
+    }
+
+    // 2. Compatibility check: Supabase current user
     const supabase = createClient();
     supabase.auth.getUser().then(({ data }) => {
       if (data.user) {
@@ -52,8 +69,25 @@ export function TopBar() {
   }, []);
 
   const handleSignOut = async () => {
-    const supabase = createClient();
-    await supabase.auth.signOut();
+    // 1. Destroy server session cookie (__session)
+    try {
+      await fetch("/api/auth/session", { method: "DELETE" });
+    } catch {}
+
+    // 2. Sign out Firebase client if configured
+    try {
+      if (isFirebaseClientConfigured()) {
+        const auth = getFirebaseAuth();
+        await firebaseSignOut(auth);
+      }
+    } catch {}
+
+    // 3. Sign out Supabase client for full cleanup
+    try {
+      const supabase = createClient();
+      await supabase.auth.signOut();
+    } catch {}
+
     router.push("/login");
     router.refresh();
   };

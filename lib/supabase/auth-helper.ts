@@ -1,33 +1,117 @@
 /**
  * lib/supabase/auth-helper.ts
  *
- * Universal authentication helper supporting both:
- * 1. Web clients: Browser session cookies via @supabase/ssr
- * 2. Mobile clients (iOS/Android): Bearer JWT via Authorization header
+ * Universal Authentication Abstraction Bridge for SmartStudy AI (Server-Side).
  *
- * This enables the backend to remain client-agnostic so that Web,
- * Android, and iOS can consume the identical API routes.
+ * Phase 2 Implementation:
+ * Supports dual-authentication:
+ * 1. Firebase Authentication (Primary Target):
+ *    - Mobile clients: Authorization: Bearer <Firebase ID Token>
+ *    - Web clients: HTTP-only __session cookie
+ * 2. Supabase Authentication (Compatibility Path):
+ *    - Mobile clients: Authorization: Bearer <Supabase JWT>
+ *    - Web clients: Supabase SSR session cookies
+ *
+ * PRESERVED CONTRACT:
+ * All 28 API routes continue using getAuthenticatedUser(request) returning:
+ * {
+ *   user: { id: string, email: string | null },
+ *   error: Error | null,
+ *   authMethod: "firebase" | "supabase" | "none"
+ * }
  */
 
 import { createClient as createCookieClient } from "./server";
 import { createClient as createBareClient, type User } from "@supabase/supabase-js";
-import { headers } from "next/headers";
+import { headers, cookies } from "next/headers";
+import {
+  isFirebaseAdminConfigured,
+  verifyIdToken,
+  verifySessionCookie,
+} from "../firebase/admin";
 
-export interface AuthUserResult {
-  user: User | null;
-  error: Error | null;
-  authMethod: "bearer" | "cookie" | "none";
+export type AuthMethod = "firebase" | "supabase" | "bearer" | "cookie" | "none";
+
+export interface AuthenticatedUser {
+  id: string; // Firebase UID or Supabase UUID
+  email?: string | null;
+  email_verified?: boolean;
+  [key: string]: unknown;
 }
 
-export async function getAuthenticatedUser(
-  request?: Request
-): Promise<AuthUserResult> {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-  const supabaseAnonKey =
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
+export interface AuthUserResult {
+  user: (User | AuthenticatedUser) | null;
+  error: Error | null;
+  authMethod: AuthMethod;
+}
 
-  // 1. Try extracting Bearer token from Request or Next.js headers
+export interface AuthHelperOptions {
+  verifyFirebaseIdToken?: (
+    token: string
+  ) => Promise<{ uid: string; email?: string | null; email_verified?: boolean }>;
+  verifyFirebaseSessionCookie?: (
+    cookie: string
+  ) => Promise<{ uid: string; email?: string | null; email_verified?: boolean }>;
+  verifySupabaseToken?: (
+    token: string
+  ) => Promise<{ data: { user: User | null }; error: { message: string } | null }>;
+  verifySupabaseCookie?: () => Promise<{
+    data: { user: User | null };
+    error: { message: string } | null;
+  }>;
+}
+
+export const FIREBASE_SESSION_COOKIE_NAME = "__session";
+
+/**
+ * Safely inspects the unverified payload claims of a JWT to determine
+ * whether it is an intended Firebase token, Supabase token, or unknown.
+ * NOTE: This is NEVER used for authorization — only to route to the correct
+ * cryptographic verification engine. Unverified claims are never trusted.
+ */
+export function inspectJwtIssuer(token: string): "firebase" | "supabase" | "unknown" {
+  const parts = token.split(".");
+  if (parts.length !== 3) {
+    return "unknown";
+  }
+
+  try {
+    const payloadJson = Buffer.from(parts[1], "base64url").toString("utf-8");
+    const payload = JSON.parse(payloadJson);
+
+    if (
+      (typeof payload.iss === "string" &&
+        (payload.iss.startsWith("https://securetoken.google.com/") ||
+          payload.iss === "https://accounts.google.com")) ||
+      (typeof payload.firebase === "object" && payload.firebase !== null)
+    ) {
+      return "firebase";
+    }
+
+    if (
+      (typeof payload.iss === "string" && payload.iss.includes("supabase.co")) ||
+      payload.aud === "authenticated"
+    ) {
+      return "supabase";
+    }
+  } catch {
+    return "unknown";
+  }
+
+  return "unknown";
+}
+
+/**
+ * Universal authentication helper supporting both Firebase and Supabase.
+ *
+ * @param request - Optional standard Request object
+ * @param options - Optional verifier overrides (for testing/mocking)
+ */
+export async function getAuthenticatedUser(
+  request?: Request,
+  options?: AuthHelperOptions
+): Promise<AuthUserResult> {
+  // 1. Try extracting Authorization header
   let authHeader: string | null = null;
 
   if (request?.headers) {
@@ -39,14 +123,154 @@ export async function getAuthenticatedUser(
       const headerStore = headers();
       authHeader = headerStore.get("authorization");
     } catch {
-      // headers() may fail if called outside of request context
+      // headers() may throw if called outside of request context
     }
   }
 
-  if (authHeader?.startsWith("Bearer ")) {
-    const token = authHeader.substring(7).trim();
-    if (token) {
+  // --------------------------------------------------------------------------
+  // PATH A: Authorization Header Present (Mobile & Token-Based Requests)
+  // --------------------------------------------------------------------------
+  if (authHeader) {
+    // Malformed check: must start with "Bearer"
+    const lowerHeader = authHeader.toLowerCase();
+    if (!lowerHeader.startsWith("bearer")) {
+      return {
+        user: null,
+        error: new Error("Malformed Authorization header: must use Bearer scheme"),
+        authMethod: "none",
+      };
+    }
+
+    const token = authHeader.substring(6).trim();
+    if (!token) {
+      return {
+        user: null,
+        error: new Error("Empty Bearer token"),
+        authMethod: "none",
+      };
+    }
+
+    // Verify token structure
+    const parts = token.split(".");
+    if (parts.length !== 3) {
+      return {
+        user: null,
+        error: new Error("Malformed JWT token structure"),
+        authMethod: "none",
+      };
+    }
+
+    const tokenType = inspectJwtIssuer(token);
+
+    // Case A1: Firebase Token
+    if (tokenType === "firebase") {
       try {
+        const verifyFn = options?.verifyFirebaseIdToken || verifyIdToken;
+        const decoded = await verifyFn(token);
+
+        if (decoded?.uid) {
+          return {
+            user: {
+              id: decoded.uid,
+              email: decoded.email || null,
+              email_verified: decoded.email_verified,
+            },
+            error: null,
+            authMethod: "firebase",
+          };
+        }
+
+        return {
+          user: null,
+          error: new Error("Firebase token verification produced empty user"),
+          authMethod: "none",
+        };
+      } catch (err: unknown) {
+        // STRICT FAILURE: Invalid or expired Firebase token MUST NOT fall through to Supabase
+        return {
+          user: null,
+          error: err instanceof Error ? err : new Error(String(err)),
+          authMethod: "none",
+        };
+      }
+    }
+
+    // Case A2: Supabase Token
+    if (tokenType === "supabase") {
+      try {
+        let result: { data: { user: User | null }; error: { message: string } | null };
+
+        if (options?.verifySupabaseToken) {
+          result = await options.verifySupabaseToken(token);
+        } else {
+          const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
+          const supabaseAnonKey =
+            process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+            process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
+
+          const bareClient = createBareClient(supabaseUrl, supabaseAnonKey, {
+            auth: {
+              persistSession: false,
+              autoRefreshToken: false,
+            },
+          });
+
+          result = await bareClient.auth.getUser(token);
+        }
+
+        if (result.data?.user && !result.error) {
+          return {
+            user: result.data.user,
+            error: null,
+            authMethod: "supabase",
+          };
+        }
+
+        return {
+          user: null,
+          error: result.error ? new Error(result.error.message) : new Error("Invalid Supabase token"),
+          authMethod: "none",
+        };
+      } catch (err: unknown) {
+        return {
+          user: null,
+          error: err instanceof Error ? err : new Error(String(err)),
+          authMethod: "none",
+        };
+      }
+    }
+
+    // Case A3: Unknown Issuer — Attempt Firebase first if available, then Supabase
+    if (options?.verifyFirebaseIdToken || isFirebaseAdminConfigured()) {
+      try {
+        const verifyFn = options?.verifyFirebaseIdToken || verifyIdToken;
+        const decoded = await verifyFn(token);
+        if (decoded?.uid) {
+          return {
+            user: {
+              id: decoded.uid,
+              email: decoded.email || null,
+              email_verified: decoded.email_verified,
+            },
+            error: null,
+            authMethod: "firebase",
+          };
+        }
+      } catch {
+        // Fall through to try Supabase if Firebase rejected unclassified token
+      }
+    }
+
+    try {
+      let result: { data: { user: User | null }; error: { message: string } | null };
+      if (options?.verifySupabaseToken) {
+        result = await options.verifySupabaseToken(token);
+      } else {
+        const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
+        const supabaseAnonKey =
+          process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+          process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
+
         const bareClient = createBareClient(supabaseUrl, supabaseAnonKey, {
           auth: {
             persistSession: false,
@@ -54,42 +278,114 @@ export async function getAuthenticatedUser(
           },
         });
 
-        const { data, error } = await bareClient.auth.getUser(token);
-        if (data?.user && !error) {
-          return {
-            user: data.user,
-            error: null,
-            authMethod: "bearer",
-          };
-        }
-      } catch (err: any) {
-        // Fall through to cookie auth or return error
+        result = await bareClient.auth.getUser(token);
+      }
+
+      if (result.data?.user && !result.error) {
+        return {
+          user: result.data.user,
+          error: null,
+          authMethod: "supabase",
+        };
+      }
+    } catch {
+      // Both failed
+    }
+
+    return {
+      user: null,
+      error: new Error("Invalid or unverified Bearer token"),
+      authMethod: "none",
+    };
+  }
+
+  // --------------------------------------------------------------------------
+  // PATH B: Cookie-Based Authentication (Web Requests)
+  // --------------------------------------------------------------------------
+
+  // Step B1: Check for Firebase __session cookie
+  let sessionCookie: string | null = null;
+
+  if (request?.headers) {
+    const cookieHeader = request.headers.get("cookie");
+    if (cookieHeader) {
+      const match = cookieHeader.match(
+        new RegExp(`(?:^|;\\s*)${FIREBASE_SESSION_COOKIE_NAME}=([^;]*)`)
+      );
+      if (match) {
+        sessionCookie = decodeURIComponent(match[1]);
       }
     }
   }
 
-  // 2. Fall back to cookie-based authentication (Web)
-  try {
-    const cookieClient = createCookieClient();
-    const {
-      data: { user },
-      error,
-    } = await cookieClient.auth.getUser();
+  if (!sessionCookie) {
+    try {
+      const cookieStore = cookies();
+      sessionCookie = cookieStore.get(FIREBASE_SESSION_COOKIE_NAME)?.value || null;
+    } catch {
+      // cookies() may throw outside request context
+    }
+  }
 
-    if (user && !error) {
+  if (sessionCookie) {
+    try {
+      const verifyFn = options?.verifyFirebaseSessionCookie || verifySessionCookie;
+      const decoded = await verifyFn(sessionCookie);
+
+      if (decoded?.uid) {
+        return {
+          user: {
+            id: decoded.uid,
+            email: decoded.email || null,
+            email_verified: decoded.email_verified,
+          },
+          error: null,
+          authMethod: "firebase",
+        };
+      }
+
       return {
-        user,
+        user: null,
+        error: new Error("Firebase session verification produced empty user"),
+        authMethod: "none",
+      };
+    } catch (err: unknown) {
+      // STRICT FAILURE: Invalid session cookie MUST NOT silently fall through
+      return {
+        user: null,
+        error: err instanceof Error ? err : new Error(String(err)),
+        authMethod: "none",
+      };
+    }
+  }
+
+  // Step B2: Fall back to existing Supabase cookie session
+  try {
+    let result: { data: { user: User | null }; error: { message: string } | null };
+
+    if (options?.verifySupabaseCookie) {
+      result = await options.verifySupabaseCookie();
+    } else {
+      const cookieClient = createCookieClient();
+      result = await cookieClient.auth.getUser();
+    }
+
+    if (result.data?.user && !result.error) {
+      return {
+        user: result.data.user,
         error: null,
-        authMethod: "cookie",
+        authMethod: "supabase",
       };
     }
 
     return {
       user: null,
-      error: error ? new Error(error.message) : null,
+      error: result.error
+        ? new Error(result.error.message)
+        : new Error("Missing authentication credentials"),
       authMethod: "none",
     };
-  } catch (err: any) {
+  } catch (err: unknown) {
     return {
       user: null,
       error: err instanceof Error ? err : new Error(String(err)),

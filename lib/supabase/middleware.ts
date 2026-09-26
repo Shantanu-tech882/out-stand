@@ -43,6 +43,10 @@ export async function updateSession(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
+  // Check for presence of Firebase session cookie
+  const hasFirebaseSession = Boolean(request.cookies.get("__session")?.value);
+  const isAuthenticated = Boolean(user) || hasFirebaseSession;
+
   const { pathname } = request.nextUrl;
 
   const isProtectedAppRoute =
@@ -56,14 +60,14 @@ export async function updateSession(request: NextRequest) {
   const isAuthRoute = pathname.startsWith("/login") || pathname.startsWith("/signup");
 
   // Redirect 1: Unauthenticated user trying to access protected or onboarding routes
-  if (!user && (isProtectedAppRoute || isOnboardingRoute)) {
+  if (!isAuthenticated && (isProtectedAppRoute || isOnboardingRoute)) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     return NextResponse.redirect(url);
   }
 
   // Redirect 2: Authenticated user trying to access auth pages (login/signup)
-  if (user && isAuthRoute) {
+  if (isAuthenticated && isAuthRoute) {
     const url = request.nextUrl.clone();
     url.pathname = "/dashboard";
     return NextResponse.redirect(url);

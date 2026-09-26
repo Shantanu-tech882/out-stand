@@ -1,9 +1,20 @@
-import type { User, Session } from "@supabase/supabase-js";
 import type { PriorityLevel } from "@smartstudy/shared";
 
+export interface MobileAuthUser {
+  id: string; // Firebase UID (maps directly to Prisma userId String)
+  uid: string; // Firebase UID
+  email: string | null;
+  displayName?: string | null;
+}
+
+export interface MobileAuthSession {
+  access_token: string; // Firebase ID Token
+  user: MobileAuthUser;
+}
+
 export interface MobileAuthState {
-  user: User | null;
-  session: Session | null;
+  user: MobileAuthUser | null;
+  session: MobileAuthSession | null;
   isLoading: boolean;
   error: string | null;
 }

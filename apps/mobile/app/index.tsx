@@ -111,7 +111,7 @@ export default function HomeScreen() {
         <View style={styles.devCard}>
           <View style={styles.devHeaderRow}>
             <Text style={styles.devBadge}>DEV DIAGNOSTICS</Text>
-            <Text style={styles.devSub}>Phase 3 Verification</Text>
+            <Text style={styles.devSub}>Phase 4 Mobile Verification</Text>
           </View>
 
           {/* Config & Shared Verification */}
@@ -121,7 +121,7 @@ export default function HomeScreen() {
           </View>
 
           <View style={styles.diagGroup}>
-            <Text style={styles.diagLabel}>Supabase Bearer Token:</Text>
+            <Text style={styles.diagLabel}>Bearer Auth Token (Firebase):</Text>
             <Text style={styles.diagValue}>
               {session?.access_token ? "Bearer Token Present (Ready)" : "No Token"}
             </Text>
