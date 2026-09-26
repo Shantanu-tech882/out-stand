@@ -43,6 +43,11 @@ self.addEventListener("fetch", (event) => {
   }
 
   // Cache-First for static assets (scripts, styles, images, fonts)
+  // Never cache webpack runtime chunks — they change on every recompilation
+  // and a stale webpack.js causes "Cannot read properties of undefined (reading 'call')"
+  if (url.pathname.startsWith("/_next/static/") && url.pathname.includes("webpack")) {
+    return; // let the network handle webpack runtime chunks directly
+  }
   if (
     url.pathname.startsWith("/_next/static/") ||
     url.pathname.endsWith(".png") ||

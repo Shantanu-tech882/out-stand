@@ -9,8 +9,9 @@ import { useUserData } from "@/components/providers/user-data-provider";
 import {
   DEFAULT_AI_MODELS,
   isTierAuthorized,
-} from "@/lib/ai/model-registry.shared";
-import type { AIModelDefinition, SubscriptionTier } from "@/lib/ai/model-registry.shared";
+  type AIModelDefinition,
+  type SubscriptionTier,
+} from "@smartstudy/shared";
 
 interface Topic {
   id: string;

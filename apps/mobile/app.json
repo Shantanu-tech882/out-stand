@@ -1,0 +1,36 @@
+{
+  "expo": {
+    "name": "SmartStudy AI",
+    "slug": "shantanu",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "scheme": "smartstudy",
+    "userInterfaceStyle": "dark",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.smartstudy.app"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundColor": "#09090b"
+      },
+      "package": "com.smartstudy.app"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "701b967a-920b-48b2-96f1-dc5091bc25df"
+      }
+    },
+    "owner": "shaw6969s-team"
+  }
+}

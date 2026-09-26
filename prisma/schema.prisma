@@ -224,6 +224,36 @@ model UserAchievement {
   @@index([userId])
 }
 
+enum ReservationStatus {
+  PENDING
+  STALE_UNKNOWN
+  SETTLED
+  RELEASED
+  EXPIRED
+}
+
+model AICreditReservation {
+  id                String            @id @default(uuid())
+  userId            String
+  modelId           String
+  feature           String
+  creditsReserved   Int
+  status            ReservationStatus @default(PENDING)
+  failureReason     String?
+  billingCycleStart DateTime
+  billingCycleEnd   DateTime
+  settledAt         DateTime?
+  releasedAt        DateTime?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  usageLogs         AIUsageLog[]
+
+  @@index([userId, status])
+  @@index([userId, status, createdAt])
+  @@index([status, createdAt])
+}
+
 enum SubscriptionTier {
   FREE
   PRO
@@ -237,6 +267,8 @@ model UserSubscription {
   monthlyCredits Int              @default(100)
   extraCredits   Int              @default(0)
   renewsAt       DateTime
+  version        Int              @default(1)
+  pendingCredits Int              @default(0)
   createdAt      DateTime         @default(now())
   updatedAt      DateTime         @updatedAt
 }
@@ -262,6 +294,8 @@ model AIUsageLog {
   creditsUsed  Int
   status       String
   errorMessage String?
+  reservationId String?              @unique
+  reservation   AICreditReservation? @relation(fields: [reservationId], references: [id], onDelete: SetNull)
   createdAt    DateTime @default(now())
 
   @@index([userId])

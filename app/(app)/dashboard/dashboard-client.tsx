@@ -14,7 +14,7 @@ import type { DailyMetricsResult } from "@/lib/daily-metrics";
 import type { AdvancedAnalyticsResult } from "@/lib/analytics-engine";
 import type { SmartRecommendation } from "@/lib/smart-recommendations";
 
-import type { UserEntitlementStatus } from "@/lib/ai/subscription-engine";
+import type { UserEntitlementStatus } from "@/components/providers/user-data-provider";
 
 interface DashboardClientProps {
   metrics: DailyMetricsResult;

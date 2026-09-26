@@ -3,7 +3,7 @@
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
-import type { StudyTask, Priority } from "@/types";
+import type { StudyTask, Priority } from "@smartstudy/shared";
 
 interface StudyTaskCardProps {
   task: StudyTask;

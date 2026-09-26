@@ -23,10 +23,10 @@ export {
   DEFAULT_AI_MODELS,
   isTierAuthorized,
   getModelDefinition,
-} from "./model-registry.shared";
+} from "@smartstudy/shared";
 
-import type { AIModelDefinition, SubscriptionTier } from "./model-registry.shared";
-import { DEFAULT_AI_MODELS } from "./model-registry.shared";
+import type { AIModelDefinition, SubscriptionTier } from "@smartstudy/shared";
+import { DEFAULT_AI_MODELS } from "@smartstudy/shared";
 
 // ────────────────────────── Server-Only Functions ──────────────────────────
 

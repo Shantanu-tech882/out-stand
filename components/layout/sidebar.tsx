@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
-import { NAV_ITEMS, APP_NAME, APP_TAGLINE } from "@/lib/constants";
+import { NAV_ITEMS, APP_NAME, APP_TAGLINE } from "@smartstudy/shared";
 
 import { useUserData } from "@/components/providers/user-data-provider";
 

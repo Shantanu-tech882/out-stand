@@ -45,21 +45,26 @@ export function loadRazorpayScript(): Promise<boolean> {
 export async function openRazorpayCheckout(
   options: CheckoutOptions
 ): Promise<CheckoutResult> {
-  const isLoaded = await loadRazorpayScript();
+  if (!options.keyId || options.keyId === "rzp_test_mock_mode") {
+    throw new Error(
+      "Payment gateway key is not configured. Please configure Razorpay credentials."
+    );
+  }
 
-  // If live key is provided and SDK is loaded, open Razorpay popup
-  if (
-    isLoaded &&
-    options.keyId &&
-    options.keyId !== "rzp_test_mock_mode" &&
-    (window as any).Razorpay
-  ) {
-    return new Promise((resolve, reject) => {
+  const isLoaded = await loadRazorpayScript();
+  if (!isLoaded || !(window as any).Razorpay) {
+    throw new Error(
+      "Failed to load Razorpay payment interface. Please check your internet connection or ad-blocker and try again."
+    );
+  }
+
+  return new Promise((resolve, reject) => {
+    try {
       const rzp = new (window as any).Razorpay({
         key: options.keyId,
-        amount: options.amount * 100, // paise
+        amount: Math.round(options.amount * 100), // paise
         currency: options.currency || "INR",
-        name: "SmartStudy AI",
+        name: options.name || "SmartStudy AI",
         description: options.description,
         order_id: options.orderId,
         prefill: {
@@ -70,8 +75,14 @@ export async function openRazorpayCheckout(
           color: "#7c3aed",
         },
         handler: function (response: any) {
+          if (!response?.razorpay_payment_id || !response?.razorpay_signature) {
+            reject(
+              new Error("Incomplete payment response received from payment gateway.")
+            );
+            return;
+          }
           resolve({
-            orderId: options.orderId,
+            orderId: response.razorpay_order_id || options.orderId,
             paymentId: response.razorpay_payment_id,
             signature: response.razorpay_signature,
           });
@@ -92,13 +103,12 @@ export async function openRazorpayCheckout(
       });
 
       rzp.open();
-    });
-  }
-
-  // Fallback for local development / sandbox mode without live Razorpay keys
-  return {
-    orderId: options.orderId,
-    paymentId: `pay_sim_${Date.now()}`,
-    signature: "simulated_secure_signature",
-  };
+    } catch (err: any) {
+      reject(
+        new Error(
+          `Failed to initialize Razorpay Checkout: ${err?.message || "Unknown error"}`
+        )
+      );
+    }
+  });
 }

@@ -25,11 +25,19 @@ export function PwaProvider({ children }: { children: ReactNode }) {
   const [isStandalone, setIsStandalone] = useState(false);
 
   useEffect(() => {
-    // Register Service Worker in production/supporting browsers
+    // Service Worker: production-only registration
+    // In development, Webpack HMR generates new chunk IDs on every change.
+    // A cache-first SW would serve stale /_next/static/ JS, causing
+    // "Cannot read properties of undefined (reading 'call')" at runtime.
     if (typeof window !== "undefined" && "serviceWorker" in navigator) {
-      navigator.serviceWorker
-        .register("/sw.js")
-        .catch(() => {});
+      if (process.env.NODE_ENV === "production") {
+        navigator.serviceWorker.register("/sw.js").catch(() => {});
+      } else {
+        // Development: unregister any stale SW to prevent cached chunk conflicts
+        navigator.serviceWorker.getRegistrations().then((registrations) => {
+          registrations.forEach((r) => r.unregister());
+        });
+      }
     }
 
     // Detect standalone display mode
