@@ -57,7 +57,11 @@ export async function updateSession(request: NextRequest) {
     pathname.startsWith("/settings");
 
   const isOnboardingRoute = pathname.startsWith("/onboarding");
-  const isAuthRoute = pathname.startsWith("/login") || pathname.startsWith("/signup");
+  const isAuthRoute =
+    pathname.startsWith("/login") ||
+    pathname.startsWith("/signup") ||
+    pathname.startsWith("/forgot-password") ||
+    pathname.startsWith("/reset-password");
 
   // Redirect 1: Unauthenticated user trying to access protected or onboarding routes
   if (!isAuthenticated && (isProtectedAppRoute || isOnboardingRoute)) {

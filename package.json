@@ -16,6 +16,7 @@
     "test:server-auth-abstraction": "tsx tests/firebase/server-auth-abstraction.test.ts",
     "test:web-auth": "tsx tests/firebase/web-auth.test.ts",
     "test:mobile-auth": "tsx tests/firebase/mobile-auth.test.ts",
+    "test:password-reset": "tsx tests/firebase/password-reset.test.ts",
     "mobile": "npm run start -w @smartstudy/mobile",
     "mobile:typecheck": "npm run typecheck -w @smartstudy/mobile"
   },

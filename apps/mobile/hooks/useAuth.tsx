@@ -16,6 +16,7 @@ import {
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   signOut as firebaseSignOut,
+  sendPasswordResetEmail,
   updateProfile,
   onAuthStateChanged,
   type User as FirebaseUser,
@@ -36,6 +37,7 @@ export interface AuthContextType {
   signIn: (email: string, password: string) => Promise<{ error?: string }>;
   signUp: (email: string, password: string, fullName?: string) => Promise<{ error?: string }>;
   signOut: () => Promise<void>;
+  resetPassword: (email: string) => Promise<{ error?: string }>;
 }
 
 export function mapFirebaseErrorMessage(err: unknown): string {
@@ -63,6 +65,10 @@ export function mapFirebaseErrorMessage(err: unknown): string {
       return "Too many failed attempts. Please try again later.";
     case "auth/network-request-failed":
       return "Network error. Please check your internet connection.";
+    case "auth/expired-action-code":
+      return "This password reset link has expired. Please request a new one.";
+    case "auth/invalid-action-code":
+      return "This password reset link is invalid or has already been used.";
     default:
       if (rawMessage.includes("auth/invalid-credential")) {
         return "Invalid email or password.";
@@ -264,6 +270,50 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const resetPassword = async (email: string): Promise<{ error?: string }> => {
+    const trimmed = email.trim();
+    if (!trimmed) {
+      return { error: "Please enter your email address." };
+    }
+
+    if (isFirebaseMobileConfigured()) {
+      try {
+        const auth = getFirebaseMobileAuth();
+        await sendPasswordResetEmail(auth, trimmed);
+        return {};
+      } catch (err: unknown) {
+        const errCode = (err as { code?: string })?.code;
+        // User enumeration defense: treat "user not found" as success
+        if (
+          errCode === "auth/user-not-found" ||
+          errCode === "auth/invalid-email"
+        ) {
+          return {};
+        }
+        const message = mapFirebaseErrorMessage(err);
+        return { error: message };
+      }
+    }
+
+    // Supabase fallback (strictly when Firebase is NOT configured)
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(trimmed);
+      if (error) {
+        const isUserEnumeration =
+          error.message.toLowerCase().includes("not found") ||
+          error.message.toLowerCase().includes("no user") ||
+          error.message.toLowerCase().includes("invalid email");
+        if (isUserEnumeration) {
+          return {};
+        }
+        return { error: error.message };
+      }
+      return {};
+    } catch (err: unknown) {
+      return { error: (err as Error)?.message || "A network error occurred." };
+    }
+  };
+
   return (
     <AuthContext.Provider
       value={{
@@ -274,6 +324,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         signIn,
         signUp,
         signOut,
+        resetPassword,
       }}
     >
       {children}
