@@ -313,7 +313,15 @@ export async function getAuthenticatedUser(
         new RegExp(`(?:^|;\\s*)${FIREBASE_SESSION_COOKIE_NAME}=([^;]*)`)
       );
       if (match) {
-        sessionCookie = decodeURIComponent(match[1]);
+        try {
+          sessionCookie = decodeURIComponent(match[1]);
+        } catch {
+          return {
+            user: null,
+            error: new Error("Malformed Firebase session cookie"),
+            authMethod: "none",
+          };
+        }
       }
     }
   }

@@ -246,8 +246,27 @@ async function runAllTests() {
     assert.strictEqual(result.error, null);
   });
 
-  // TEST 10: DELETE /api/auth/session clears session cookie
-  await runTest("10. DELETE /api/auth/session returns 200 and clears __session cookie with Max-Age=0", async () => {
+  // TEST 10: Malformed Firebase session cookie is rejected safely
+  await runTest("10. Malformed Firebase __session cookie returns authentication failure without throwing", async () => {
+    const req = new Request("http://localhost:3000/api/tasks", {
+      headers: {
+        Cookie: "__session=%E0%A4%A",
+      },
+    });
+
+    const result = await getAuthenticatedUser(req, {
+      verifyFirebaseSessionCookie: async () => {
+        throw new Error("Firebase verification should not run for malformed cookie");
+      },
+    });
+
+    assert.strictEqual(result.user, null);
+    assert.strictEqual(result.authMethod, "none");
+    assert.ok(result.error);
+    assert.strictEqual(result.error.message, "Malformed Firebase session cookie");
+  });
+  // TEST 11: DELETE /api/auth/session clears session cookie
+  await runTest("11. DELETE /api/auth/session returns 200 and clears __session cookie with Max-Age=0", async () => {
     const res = await sessionDelete();
     assert.strictEqual(res.status, 200);
 
@@ -259,8 +278,8 @@ async function runAllTests() {
     assert.ok(setCookie.includes("Max-Age=0"), "Cookie must be expired immediately (Max-Age=0)");
   });
 
-  // TEST 11: Middleware protected vs public route redirection logic
-  await runTest("11. Middleware route protection logic behaves correctly for Firebase sessions", () => {
+  // TEST 12: Middleware protected vs public route redirection logic
+  await runTest("12. Middleware route protection logic behaves correctly for Firebase sessions", () => {
     const checkRouteAccess = (pathname: string, hasSession: boolean) => {
       const isProtected =
         pathname.startsWith("/dashboard") ||
@@ -295,8 +314,8 @@ async function runAllTests() {
     assert.deepStrictEqual(checkRouteAccess("/dashboard", true), { action: "proceed" });
   });
 
-  // TEST 12: Supabase compatibility remains functional
-  await runTest("12. Supabase fallback remains active when __session is absent", async () => {
+  // TEST 13: Supabase compatibility remains functional
+  await runTest("13. Supabase fallback remains active when __session is absent", async () => {
     const req = new Request("http://localhost:3000/api/tasks", {
       headers: {
         Cookie: "sb-mock-token=supabase_cookie_val",
