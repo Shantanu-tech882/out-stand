@@ -1,4 +1,9 @@
-import type { PreferredStudyPeriod } from "@prisma/client";
+export type PreferredStudyPeriod =
+  | "MORNING"
+  | "AFTERNOON"
+  | "EVENING"
+  | "NIGHT"
+  | "FLEXIBLE";
 
 export interface StudentSubjectInput {
   id: string;

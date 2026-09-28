@@ -1,75 +1,587 @@
 import { prisma } from "@/lib/prisma";
-import { getUserSubscription, UserEntitlementStatus } from "./subscription-engine";
+import { Prisma, AICreditReservation, ReservationStatus } from "@prisma/client";
+import {
+  getUserSubscription,
+  UserEntitlementStatus,
+  SubscriptionDatabaseError,
+  isUserAdmin,
+} from "./subscription-engine";
 import {
   getModelDefinition,
   AIModelDefinition,
-  SubscriptionTier,
   isTierAuthorized,
 } from "./model-registry";
 
 export interface CreditValidationResult {
   allowed: boolean;
-  errorCode?: "UNAUTHORIZED_MODEL_TIER" | "INSUFFICIENT_CREDITS" | "RATE_LIMIT_EXCEEDED";
+  reservationId?: string;
+  errorCode?:
+    | "UNAUTHORIZED_MODEL_TIER"
+    | "INSUFFICIENT_CREDITS"
+    | "RATE_LIMIT_EXCEEDED"
+    | "DATABASE_UNAVAILABLE";
   errorMessage?: string;
   modelDef: AIModelDefinition;
   userSub: UserEntitlementStatus;
 }
 
-export async function validateAndReserveCredit(
-  userId: string,
-  modelId?: string,
-  userEmail?: string | null
-): Promise<CreditValidationResult> {
-  const userSub = await getUserSubscription(userId, userEmail);
-  const modelDef = getModelDefinition(modelId);
-
-  // Admin bypass
-  if (userSub.isAdmin) {
-    return {
-      allowed: true,
-      modelDef,
-      userSub,
-    };
-  }
-
-  // Canonical Tier requirement authorization check
-  const isAuthorized = isTierAuthorized(userSub.tier, modelDef.requiredTier, userSub.isAdmin);
-
-  if (!isAuthorized) {
-    return {
-      allowed: false,
-      errorCode: "UNAUTHORIZED_MODEL_TIER",
-      errorMessage: `Model '${modelDef.displayName}' requires a ${modelDef.requiredTier} subscription plan. Upgrade to access.`,
-      modelDef,
-      userSub,
-    };
-  }
-
-  // Credit balance check
-  if (userSub.creditsRemaining < modelDef.creditCost) {
-    return {
-      allowed: false,
-      errorCode: "INSUFFICIENT_CREDITS",
-      errorMessage: `Insufficient AI credits (${userSub.creditsRemaining} remaining, ${modelDef.creditCost} required). Upgrade to Pro for more credits.`,
-      modelDef,
-      userSub,
-    };
-  }
-
-  return {
-    allowed: true,
-    modelDef,
-    userSub,
+export interface SettleReservationParams {
+  reservationId: string;
+  creditsUsed?: number;
+  errorMessage?: string;
+  options?: {
+    now?: Date;
+    tx?: Prisma.TransactionClient;
   };
 }
 
+export interface SettleReservationResult {
+  success: boolean;
+  alreadySettled?: boolean;
+  reason?: string;
+  reservation?: AICreditReservation;
+}
+
+export interface ReleaseReservationParams {
+  reservationId: string;
+  failureReason?: string;
+  options?: {
+    now?: Date;
+    tx?: Prisma.TransactionClient;
+  };
+}
+
+export interface ReleaseReservationResult {
+  success: boolean;
+  alreadyReleased?: boolean;
+  alreadySettled?: boolean;
+  alreadyExpired?: boolean;
+  reason?: string;
+  reservation?: AICreditReservation;
+}
+
+/**
+ * Detects whether a database error is retryable under Serializable transaction isolation.
+ */
+export function isRetryableTransactionError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const err = error as Record<string, unknown>;
+
+  // Prisma serialization failure
+  if (err.code === "P2034") return true;
+
+  // Postgres SQLSTATE 40001 (serialization_failure) or 40P01 (deadlock_detected)
+  if (err.code === "40001" || err.code === "40P01") return true;
+
+  if (err.meta && typeof err.meta === "object") {
+    const meta = err.meta as Record<string, unknown>;
+    if (meta.code === "40001" || meta.code === "40P01") return true;
+  }
+
+  const msg = typeof err.message === "string" ? err.message.toLowerCase() : "";
+  if (
+    msg.includes("serialization_failure") ||
+    msg.includes("could not serialize access") ||
+    msg.includes("deadlock detected") ||
+    msg.includes("p2034") ||
+    msg.includes("40001") ||
+    msg.includes("40p01")
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * Executes a callback inside a PostgreSQL Serializable transaction with bounded exponential backoff retry.
+ */
+export async function withSerializableRetry<T>(
+  operation: (tx: Prisma.TransactionClient) => Promise<T>,
+  options?: {
+    maxRetries?: number;
+    initialDelayMs?: number;
+    maxDelayMs?: number;
+    timeoutMs?: number;
+  }
+): Promise<T> {
+  const maxRetries = options?.maxRetries ?? 5;
+  const initialDelayMs = options?.initialDelayMs ?? 25;
+  const maxDelayMs = options?.maxDelayMs ?? 500;
+  const timeoutMs = options?.timeoutMs ?? 10000;
+
+  let attempt = 0;
+  while (true) {
+    try {
+      return await prisma.$transaction(
+        async (tx) => {
+          return await operation(tx);
+        },
+        {
+          isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+          timeout: timeoutMs,
+        }
+      );
+    } catch (error) {
+      attempt++;
+      if (attempt <= maxRetries && isRetryableTransactionError(error)) {
+        const delay = Math.min(
+          maxDelayMs,
+          initialDelayMs * Math.pow(2, attempt - 1) + Math.random() * initialDelayMs
+        );
+        await new Promise((resolve) => setTimeout(resolve, delay));
+        continue;
+      }
+      throw error;
+    }
+  }
+}
+
+/**
+ * Validates entitlements and atomically creates a durable AICreditReservation in PENDING state.
+ */
+export async function validateAndReserveCredit(
+  userId: string,
+  modelId?: string,
+  userEmail?: string | null,
+  feature: string = "TUTOR",
+  options?: {
+    now?: Date;
+    tx?: Prisma.TransactionClient;
+  }
+): Promise<CreditValidationResult> {
+  const modelDef = getModelDefinition(modelId);
+  const now = options?.now ?? new Date();
+
+  const executeReservation = async (tx: Prisma.TransactionClient): Promise<CreditValidationResult> => {
+    // Authoritative balance & entitlement inside Serializable tx
+    const userSub = await getUserSubscription(userId, userEmail, { now, tx });
+
+    // Admin bypass: Admins have unrestricted access
+    if (userSub.isAdmin) {
+      const reservation = await tx.aICreditReservation.create({
+        data: {
+          userId,
+          modelId: modelDef.id,
+          feature,
+          creditsReserved: 0,
+          status: "PENDING",
+          billingCycleStart: userSub.billingCycleStart,
+          billingCycleEnd: userSub.billingCycleEnd,
+        },
+      });
+
+      return {
+        allowed: true,
+        reservationId: reservation.id,
+        modelDef,
+        userSub,
+      };
+    }
+
+    // Canonical Tier requirement authorization check
+    const isAuthorized = isTierAuthorized(userSub.tier, modelDef.requiredTier, userSub.isAdmin);
+    if (!isAuthorized) {
+      return {
+        allowed: false,
+        errorCode: "UNAUTHORIZED_MODEL_TIER",
+        errorMessage: `Model '${modelDef.displayName}' requires a ${modelDef.requiredTier} subscription plan. Upgrade to access.`,
+        modelDef,
+        userSub,
+      };
+    }
+
+    // Credit balance check against remaining credits (which accounts for committed + active pending)
+    if (userSub.creditsRemaining < modelDef.creditCost) {
+      return {
+        allowed: false,
+        errorCode: "INSUFFICIENT_CREDITS",
+        errorMessage: `Insufficient AI credits (${userSub.creditsRemaining} remaining, ${modelDef.creditCost} required). Upgrade to Pro for more credits.`,
+        modelDef,
+        userSub,
+      };
+    }
+
+    // Create durable pending reservation
+    const reservation = await tx.aICreditReservation.create({
+      data: {
+        userId,
+        modelId: modelDef.id,
+        feature,
+        creditsReserved: modelDef.creditCost,
+        status: "PENDING",
+        billingCycleStart: userSub.billingCycleStart,
+        billingCycleEnd: userSub.billingCycleEnd,
+      },
+    });
+
+    // Update denormalized pendingCredits counter
+    if (modelDef.creditCost > 0) {
+      await tx.userSubscription.update({
+        where: { userId },
+        data: {
+          pendingCredits: { increment: modelDef.creditCost },
+          version: { increment: 1 },
+        },
+      });
+    }
+
+    return {
+      allowed: true,
+      reservationId: reservation.id,
+      modelDef,
+      userSub: {
+        ...userSub,
+        pendingCredits: userSub.pendingCredits + modelDef.creditCost,
+        creditsRemaining: Math.max(0, userSub.creditsRemaining - modelDef.creditCost),
+      },
+    };
+  };
+
+  if (options?.tx) {
+    return executeReservation(options.tx);
+  }
+
+  return withSerializableRetry(executeReservation);
+}
+
+/**
+ * Idempotently settles a credit reservation, decrementing pendingCredits and creating a linked AIUsageLog.
+ */
+export async function settleCreditReservation(
+  params: SettleReservationParams
+): Promise<SettleReservationResult> {
+  const now = params.options?.now ?? new Date();
+
+  const executeSettle = async (tx: Prisma.TransactionClient): Promise<SettleReservationResult> => {
+    const reservation = await tx.aICreditReservation.findUnique({
+      where: { id: params.reservationId },
+    });
+
+    if (!reservation) {
+      return {
+        success: false,
+        reason: "RESERVATION_NOT_FOUND",
+      };
+    }
+
+    // Idempotent settlement handling
+    if (reservation.status === "SETTLED") {
+      return {
+        success: true,
+        alreadySettled: true,
+        reservation,
+      };
+    }
+
+    // Cannot settle a released or expired reservation
+    if (reservation.status === "RELEASED" || reservation.status === "EXPIRED") {
+      return {
+        success: false,
+        reason: `RESERVATION_ALREADY_${reservation.status}`,
+        reservation,
+      };
+    }
+
+    // State transition: PENDING or STALE_UNKNOWN -> SETTLED
+    const updatedReservation = await tx.aICreditReservation.update({
+      where: { id: params.reservationId },
+      data: {
+        status: "SETTLED",
+        settledAt: now,
+      },
+    });
+
+    // Decrement pendingCredits
+    if (reservation.creditsReserved > 0) {
+      await tx.userSubscription.update({
+        where: { userId: reservation.userId },
+        data: {
+          pendingCredits: { decrement: reservation.creditsReserved },
+          version: { increment: 1 },
+        },
+      });
+    }
+
+    // Determine actual credits used
+    const actualCreditsUsed =
+      params.creditsUsed !== undefined
+        ? Math.max(0, params.creditsUsed)
+        : reservation.creditsReserved;
+
+    // Create linked AIUsageLog with unique reservationId
+    await tx.aIUsageLog.create({
+      data: {
+        userId: reservation.userId,
+        modelId: reservation.modelId,
+        feature: reservation.feature,
+        creditsUsed: actualCreditsUsed,
+        status: "SUCCESS",
+        errorMessage: params.errorMessage || null,
+        reservationId: reservation.id,
+      },
+    });
+
+    return {
+      success: true,
+      reservation: updatedReservation,
+    };
+  };
+
+  if (params.options?.tx) {
+    return executeSettle(params.options.tx);
+  }
+
+  return withSerializableRetry(executeSettle);
+}
+
+/**
+ * Idempotently releases a credit reservation on failure, decrementing pendingCredits and recording FAILED usage.
+ */
+export async function releaseCreditReservation(
+  params: ReleaseReservationParams
+): Promise<ReleaseReservationResult> {
+  const now = params.options?.now ?? new Date();
+
+  const executeRelease = async (tx: Prisma.TransactionClient): Promise<ReleaseReservationResult> => {
+    const reservation = await tx.aICreditReservation.findUnique({
+      where: { id: params.reservationId },
+    });
+
+    if (!reservation) {
+      return {
+        success: false,
+        reason: "RESERVATION_NOT_FOUND",
+      };
+    }
+
+    // Idempotent release handling
+    if (reservation.status === "RELEASED") {
+      return {
+        success: true,
+        alreadyReleased: true,
+        reservation,
+      };
+    }
+
+    // Settlement racing release check
+    if (reservation.status === "SETTLED") {
+      return {
+        success: false,
+        alreadySettled: true,
+        reason: "RESERVATION_ALREADY_SETTLED",
+        reservation,
+      };
+    }
+
+    if (reservation.status === "EXPIRED") {
+      return {
+        success: true,
+        alreadyExpired: true,
+        reservation,
+      };
+    }
+
+    // Transition PENDING or STALE_UNKNOWN -> RELEASED
+    const updatedReservation = await tx.aICreditReservation.update({
+      where: { id: params.reservationId },
+      data: {
+        status: "RELEASED",
+        releasedAt: now,
+        failureReason: params.failureReason || null,
+      },
+    });
+
+    // Decrement pendingCredits
+    if (reservation.creditsReserved > 0) {
+      await tx.userSubscription.update({
+        where: { userId: reservation.userId },
+        data: {
+          pendingCredits: { decrement: reservation.creditsReserved },
+          version: { increment: 1 },
+        },
+      });
+    }
+
+    // Record FAILED usage log with 0 credits
+    await tx.aIUsageLog.create({
+      data: {
+        userId: reservation.userId,
+        modelId: reservation.modelId,
+        feature: reservation.feature,
+        creditsUsed: 0,
+        status: "FAILED",
+        errorMessage: params.failureReason || "Reservation released",
+        reservationId: reservation.id,
+      },
+    });
+
+    return {
+      success: true,
+      reservation: updatedReservation,
+    };
+  };
+
+  if (params.options?.tx) {
+    return executeRelease(params.options.tx);
+  }
+
+  return withSerializableRetry(executeRelease);
+}
+
+/**
+ * Denormalized counter reconciliation: syncs UserSubscription.pendingCredits to match active PENDING/STALE_UNKNOWN reservations sum.
+ */
+export async function reconcilePendingCredits(
+  userId: string,
+  options?: {
+    tx?: Prisma.TransactionClient;
+  }
+): Promise<number> {
+  const executeReconcile = async (tx: Prisma.TransactionClient): Promise<number> => {
+    const aggregate = await tx.aICreditReservation.aggregate({
+      where: {
+        userId,
+        status: {
+          in: ["PENDING", "STALE_UNKNOWN"],
+        },
+      },
+      _sum: { creditsReserved: true },
+    });
+
+    const activePendingSum = aggregate._sum.creditsReserved || 0;
+
+    await tx.userSubscription.update({
+      where: { userId },
+      data: {
+        pendingCredits: activePendingSum,
+        version: { increment: 1 },
+      },
+    });
+
+    return activePendingSum;
+  };
+
+  if (options?.tx) {
+    return executeReconcile(options.tx);
+  }
+
+  return withSerializableRetry(executeReconcile);
+}
+
+/**
+ * Watchdog background task: marks reservations older than 15m as STALE_UNKNOWN, and expires reservations older than 24h.
+ */
+export async function reconcileStaleReservations(options?: {
+  now?: Date;
+  staleThresholdMs?: number;
+  expireThresholdMs?: number;
+  batchSize?: number;
+  tx?: Prisma.TransactionClient;
+}): Promise<{ markedStale: number; expired: number }> {
+  const now = options?.now ?? new Date();
+  const staleThresholdMs = options?.staleThresholdMs ?? 15 * 60 * 1000; // 15 mins
+  const expireThresholdMs = options?.expireThresholdMs ?? 24 * 60 * 60 * 1000; // 24 hours
+  const batchSize = options?.batchSize ?? 50;
+
+  const staleCutoff = new Date(now.getTime() - staleThresholdMs);
+  const expireCutoff = new Date(now.getTime() - expireThresholdMs);
+
+  const executeWatchdog = async (
+    tx: Prisma.TransactionClient
+  ): Promise<{ markedStale: number; expired: number }> => {
+    // 1. Mark PENDING reservations older than 15 minutes as STALE_UNKNOWN
+    // Note: STALE_UNKNOWN still deducts from available balance to prevent overdrafts.
+    const staleResult = await tx.aICreditReservation.updateMany({
+      where: {
+        status: "PENDING",
+        createdAt: { lt: staleCutoff },
+      },
+      data: {
+        status: "STALE_UNKNOWN",
+      },
+    });
+
+    // 2. Expire reservations older than 24 hours (PENDING or STALE_UNKNOWN), bounded
+    const expiredReservations = await tx.aICreditReservation.findMany({
+      where: {
+        status: { in: ["PENDING", "STALE_UNKNOWN"] },
+        createdAt: { lt: expireCutoff },
+      },
+      orderBy: { createdAt: "asc" },
+      take: batchSize,
+    });
+
+    let expiredCount = 0;
+
+    for (const res of expiredReservations) {
+      // Atomic gate: strictly transition from PENDING/STALE_UNKNOWN to EXPIRED
+      const updateResult = await tx.aICreditReservation.updateMany({
+        where: {
+          id: res.id,
+          status: { in: ["PENDING", "STALE_UNKNOWN"] },
+        },
+        data: {
+          status: "EXPIRED",
+          failureReason: "Reservation expired after timeout window",
+        },
+      });
+
+      if (updateResult.count === 0) {
+        continue;
+      }
+
+      expiredCount++;
+
+      // Release pending credits counter
+      if (res.creditsReserved > 0) {
+        await tx.userSubscription.update({
+          where: { userId: res.userId },
+          data: {
+            pendingCredits: { decrement: res.creditsReserved },
+            version: { increment: 1 },
+          },
+        });
+      }
+
+      // Record FAILED usage log
+      await tx.aIUsageLog.create({
+        data: {
+          userId: res.userId,
+          modelId: res.modelId,
+          feature: res.feature,
+          creditsUsed: 0,
+          status: "FAILED",
+          errorMessage: "Reservation expired after 24h timeout",
+          reservationId: res.id,
+        },
+      });
+    }
+
+    return {
+      markedStale: staleResult.count,
+      expired: expiredCount,
+    };
+  };
+
+  if (options?.tx) {
+    return executeWatchdog(options.tx);
+  }
+
+  return withSerializableRetry(executeWatchdog);
+}
+
+/**
+ * Legacy non-reserved usage logger (used for unauthorized or direct error logging).
+ */
 export async function recordUsage(params: {
   userId: string;
   modelId: string;
-  feature: "TUTOR" | "PLAN" | "SUMMARY" | "QUIZ" | "FLASHCARD";
+  feature: "TUTOR" | "PLAN" | "SUMMARY" | "QUIZ" | "FLASHCARD" | string;
   creditsUsed: number;
-  status: "SUCCESS" | "FAILED" | "INSUFFICIENT_CREDITS";
+  status: "SUCCESS" | "FAILED" | "INSUFFICIENT_CREDITS" | string;
   errorMessage?: string;
+  reservationId?: string | null;
 }) {
   try {
     await prisma.aIUsageLog.create({
@@ -80,6 +592,7 @@ export async function recordUsage(params: {
         creditsUsed: params.status === "SUCCESS" ? Math.max(0, params.creditsUsed) : 0,
         status: params.status,
         errorMessage: params.errorMessage || null,
+        reservationId: params.reservationId || null,
       },
     });
   } catch (err) {

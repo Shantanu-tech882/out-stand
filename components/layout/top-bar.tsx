@@ -4,7 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { APP_NAME } from "@/lib/constants";
+import { APP_NAME } from "@smartstudy/shared";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { usePwa } from "@/components/providers/pwa-provider";

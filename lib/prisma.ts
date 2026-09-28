@@ -1,13 +1,7 @@
-import { PrismaClient } from "@prisma/client";
+/**
+ * lib/prisma.ts
+ *
+ * Backward-compatible re-export of canonical prisma client from lib/db/prisma.ts.
+ */
 
-const globalForPrisma = globalThis as unknown as {
-  prisma: PrismaClient | undefined;
-};
-
-export const prisma =
-  globalForPrisma.prisma ??
-  new PrismaClient({
-    log: process.env.NODE_ENV === "development" ? ["query", "error", "warn"] : ["error"],
-  });
-
-if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;
+export { prisma } from "./db/prisma";

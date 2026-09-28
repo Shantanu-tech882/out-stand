@@ -1,6 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import type { AIPlanResponse } from "../validations/ai-plan";
-import type { PriorityLevel } from "@prisma/client";
+import type { AIPlanResponse, PriorityLevel } from "@smartstudy/shared";
 
 export async function persistValidatedStudyPlan(
   userId: string,

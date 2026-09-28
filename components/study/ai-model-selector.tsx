@@ -4,8 +4,9 @@ import Link from "next/link";
 import {
   DEFAULT_AI_MODELS,
   isTierAuthorized,
-} from "@/lib/ai/model-registry.shared";
-import type { AIModelDefinition, SubscriptionTier } from "@/lib/ai/model-registry.shared";
+  type AIModelDefinition,
+  type SubscriptionTier,
+} from "@smartstudy/shared";
 import { useUserData } from "@/components/providers/user-data-provider";
 
 interface AIModelSelectorProps {

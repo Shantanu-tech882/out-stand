@@ -1,15 +1,12 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { getAuthenticatedUser } from "@/lib/supabase/auth-helper";
 import { verifyAndProcessPayment } from "@/lib/billing/payment-service";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   try {
-    const supabase = createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
+    const { user } = await getAuthenticatedUser(request);
 
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -18,9 +15,9 @@ export async function POST(request: Request) {
     const body = await request.json();
     const { orderId, paymentId, signature } = body;
 
-    if (!orderId || !paymentId) {
+    if (!orderId || !paymentId || !signature) {
       return NextResponse.json(
-        { error: "orderId and paymentId are required." },
+        { error: "orderId, paymentId, and signature are required." },
         { status: 400 }
       );
     }
@@ -34,10 +31,14 @@ export async function POST(request: Request) {
 
     return NextResponse.json(result);
   } catch (error: any) {
-    console.error("Error verifying payment:", error);
+    const message = error?.message || "Payment verification failed.";
+    console.error("Error verifying payment:", message);
+    const isConfigError = message.includes("not configured");
+    const isAuthOrSigError =
+      message.includes("signature") || message.includes("not found");
     return NextResponse.json(
-      { error: error.message || "Payment verification failed." },
-      { status: 500 }
+      { error: message },
+      { status: isConfigError ? 503 : isAuthOrSigError ? 400 : 500 }
     );
   }
 }

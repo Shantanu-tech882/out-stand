@@ -9,7 +9,7 @@ import type {
   SubscriptionTier,
   SUBSCRIPTION_ENTITLEMENTS,
   CreditPack,
-} from "@/lib/ai/model-registry.shared";
+} from "@smartstudy/shared";
 import type { UserEntitlementStatus } from "@/components/providers/user-data-provider";
 
 import { openRazorpayCheckout } from "@/lib/billing/razorpay-checkout";
@@ -54,7 +54,7 @@ export function PricingClient({
         throw new Error(orderData.error || "Failed to initiate subscription upgrade.");
       }
 
-      // 2. Open Razorpay Checkout modal (or sandbox simulation if test mode)
+      // 2. Open Razorpay Checkout modal
       const checkoutResult = await openRazorpayCheckout({
         orderId: orderData.orderId,
         amount: orderData.amount,

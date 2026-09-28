@@ -10,7 +10,7 @@ import type {
   SubscriptionTier,
   SUBSCRIPTION_ENTITLEMENTS,
   CreditPack,
-} from "@/lib/ai/model-registry.shared";
+} from "@smartstudy/shared";
 import type { UserEntitlementStatus } from "@/components/providers/user-data-provider";
 
 import { openRazorpayCheckout } from "@/lib/billing/razorpay-checkout";
