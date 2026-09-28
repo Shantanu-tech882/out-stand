@@ -1,7 +1,7 @@
 # SmartStudy AI — Persistent Security Handoff
 
 > **PERSISTENT CONTEXT DOCUMENT FOR FUTURE CLAUDE CODE & ANTIGRAVITY SESSIONS**
-> *Last Verified Repository State: September 2026*
+> *Last Verified Repository State: September 26, 2026 (N-1/N-2 remediated; pure unit tests, tsc, lint, production build green)*
 > *Target Branch: architecture/mobile-first-migration*
 
 ---
@@ -41,16 +41,21 @@ The following security controls and mechanisms are currently implemented and ver
    - Client requests cannot dictate amounts, currency, or credit quantities.
 
 2. **Genuine Razorpay Orders API**
-   - `createRazorpayOrder` in `lib/billing/payment-service.ts` calls `https://api.razorpay.com/v1/orders` using HTTP Basic Auth (`RAZORPAY_KEY_ID:RAZORPAY_KEY_SECRET`).
-   - Orders are created server-side prior to client checkout.
+   - `createRazorpayOrder` in `lib/billing/payment-service.ts` calls `POST https://api.razorpay.com/v1/orders` using HTTP Basic Auth (`RAZORPAY_KEY_ID:RAZORPAY_KEY_SECRET`).
+   - Orders are created server-side prior to client checkout. The provider-issued `order.id` (required to be a string starting with `order_`) is stored in `Payment.providerOrderId` and returned to the client as the checkout order ID. No local or mock order ID is generated or sent to checkout.
+   - The returned order's `amount` and `currency` must exactly match the request; a missing/malformed `id`, an amount/currency mismatch, or any HTTP/network error fails closed (throws before any payment row is created).
+   - The `receipt` sent to Razorpay is an internal `rcpt_<timestamp>_<hex>` reference only — it is never used as an order ID.
+   - Missing or blank `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` fails closed before any network or database call.
+   - *Verification (2026-09-26):* pure unit tests with mocked `fetch` (`tests/security/n01-razorpay-orders-api.test.ts`, Part A: A1–A5) cover the request shape, Basic Auth, paise amount, amount/currency echo-match, malformed provider payloads, invalid amounts, and fail-closed paths. DB-backed and live Razorpay TEST-mode end-to-end verification have not been performed in this environment.
 
 3. **Mandatory Payment Signature Verification**
    - Implemented in `lib/billing/payment-service.ts` (`verifyAndProcessPayment`) and `app/api/billing/webhook/route.ts`.
    - Reconstructs HMAC-SHA256 digests from `order_id|payment_id` (or raw webhook body).
 
 4. **Timing-Safe Signature Comparison**
-   - Implemented using Node.js `crypto.timingSafeEqual(sigBuffer, expBuffer)`.
-   - Length checks precede comparison to prevent buffer mismatch exceptions while preventing timing side-channel attacks.
+   - Checkout-response verification (`verifyRazorpayCheckoutSignature` in `lib/billing/payment-service.ts`) reconstructs the expected HMAC-SHA256 over `orderId|paymentId` and compares it with Node.js `crypto.timingSafeEqual` after an explicit equal-length guard, so malformed or different-length signatures return `false` cleanly instead of throwing a buffer-mismatch exception. (Prior code compared with plain `!==`; hardened 2026-09-26. Invalid-signature failure semantics are unchanged: the payment is marked `FAILED` and `"Invalid payment signature."` is thrown.)
+   - Webhook verification (`app/api/billing/webhook/route.ts`) already used length-guarded `crypto.timingSafeEqual` on the raw request body; unchanged.
+   - *Verification (2026-09-26):* pure unit tests (`tests/security/n01-razorpay-orders-api.test.ts`, Part A: A6–A8) cover valid-HMAC acceptance, wrong same-length HMAC rejection, and malformed/different-length signature handling without exceptions.
 
 5. **Atomic Payment Fulfillment**
    - Handled inside `prisma.$transaction(async (tx) => { ... })` in both `payment-service.ts` and `webhook/route.ts`.

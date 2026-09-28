@@ -124,7 +124,84 @@ async function verifyPaymentWithRazorpayAPI(params: {
 }
 
 /**
+ * Creates a genuine Razorpay order via the Orders API and returns the
+ * provider-issued order ID.
+ *
+ * The order ID returned by Razorpay is the ONLY order ID ever exposed to the
+ * client / checkout widget. No local or fabricated order IDs are generated.
+ * Fail-closed: any API error, timeout, or malformed response throws and no
+ * local Payment record is created by the caller.
+ */
+export async function createRazorpayOrder(params: {
+  amountInPaise: number;
+  currency: string;
+  receipt: string;
+  keyId: string;
+  keySecret: string;
+}): Promise<{ id: string; amount: number; currency: string; status: string }> {
+  const { amountInPaise, currency, receipt, keyId, keySecret } = params;
+
+  if (!Number.isInteger(amountInPaise) || amountInPaise <= 0) {
+    throw new Error("Invalid order amount for Razorpay order creation.");
+  }
+
+  const authHeader = `Basic ${Buffer.from(`${keyId}:${keySecret}`).toString("base64")}`;
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 10000);
+
+  try {
+    const response = await fetch("https://api.razorpay.com/v1/orders", {
+      method: "POST",
+      headers: {
+        Authorization: authHeader,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        amount: amountInPaise,
+        currency,
+        receipt,
+      }),
+      signal: controller.signal,
+    });
+
+    if (!response.ok) {
+      throw new Error(
+        `Razorpay Orders API request failed (HTTP ${response.status}).`
+      );
+    }
+
+    const order = await response.json();
+
+    if (
+      !order ||
+      typeof order.id !== "string" ||
+      !order.id.startsWith("order_")
+    ) {
+      throw new Error("Razorpay Orders API returned an invalid order.");
+    }
+
+    if (order.amount !== amountInPaise || order.currency !== currency) {
+      throw new Error("Razorpay order amount/currency mismatch.");
+    }
+
+    return {
+      id: order.id,
+      amount: order.amount,
+      currency: order.currency,
+      status: order.status,
+    };
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+/**
  * Creates a server-authoritative payment record and order.
+ *
+ * The Razorpay order is created server-side FIRST via the Orders API; the
+ * provider-issued order ID is stored as Payment.providerOrderId and returned
+ * to the client for checkout. Locally fabricated order IDs are never used.
  */
 export async function createPaymentOrder(params: CreateOrderParams) {
   const { userId, type, tier, creditPackId } = params;
@@ -154,14 +231,34 @@ export async function createPaymentOrder(params: CreateOrderParams) {
     throw new Error("Unsupported payment type.");
   }
 
-  // Generate server-authoritative order ID
-  const orderId = `order_${Date.now()}_${crypto.randomBytes(4).toString("hex")}`;
+  // Fail closed: genuine server-side Razorpay order creation requires credentials.
+  // There is no local/mock order ID fallback.
+  const razorpayKeyId = process.env.RAZORPAY_KEY_ID?.trim();
+  const razorpayKeySecret = process.env.RAZORPAY_KEY_SECRET?.trim();
+  if (!razorpayKeyId || !razorpayKeySecret) {
+    throw new Error(
+      "Razorpay payment gateway configuration is required to create a payment order."
+    );
+  }
+
+  // Create the genuine provider-side order BEFORE persisting any local record.
+  // If this throws, no local Payment row is created (fail closed).
+  // If the DB insert below fails afterwards, the orphaned Razorpay order is
+  // harmless: no money moves until a checkout completes against it.
+  const razorpayOrder = await createRazorpayOrder({
+    amountInPaise: Math.round(amount * 100),
+    currency: "INR",
+    receipt: `rcpt_${Date.now()}_${crypto.randomBytes(4).toString("hex")}`,
+    keyId: razorpayKeyId,
+    keySecret: razorpayKeySecret,
+  });
 
   const payment = await prisma.payment.create({
     data: {
       userId,
       provider: "RAZORPAY",
-      providerOrderId: orderId,
+      // Provider-issued Razorpay order ID — the only order ID the client sees.
+      providerOrderId: razorpayOrder.id,
       amount,
       currency: "INR",
       type,
@@ -173,13 +270,44 @@ export async function createPaymentOrder(params: CreateOrderParams) {
   });
 
   return {
-    orderId: payment.providerOrderId,
+    orderId: razorpayOrder.id,
     amount: payment.amount,
     currency: payment.currency,
     type: payment.type,
     credits: creditsPurchased,
-    keyId: process.env.RAZORPAY_KEY_ID || "rzp_test_mock_mode",
+    keyId: razorpayKeyId,
   };
+}
+
+/**
+ * Timing-safe HMAC-SHA256 verification for Razorpay checkout responses.
+ *
+ * Reconstructs the expected signature from `orderId|paymentId` and compares it
+ * with the client-supplied signature using crypto.timingSafeEqual. The
+ * equal-length guard runs first so malformed or different-length signatures
+ * return false cleanly instead of throwing a buffer-mismatch exception.
+ */
+export function verifyRazorpayCheckoutSignature(params: {
+  orderId: string;
+  paymentId: string;
+  signature: string;
+  secret: string;
+}): boolean {
+  const { orderId, paymentId, signature, secret } = params;
+
+  const expectedSignature = crypto
+    .createHmac("sha256", secret)
+    .update(`${orderId}|${paymentId}`)
+    .digest("hex");
+
+  const sigBuffer = Buffer.from(signature);
+  const expBuffer = Buffer.from(expectedSignature);
+
+  if (sigBuffer.length !== expBuffer.length) {
+    return false;
+  }
+
+  return crypto.timingSafeEqual(sigBuffer, expBuffer);
 }
 
 /**
@@ -216,12 +344,14 @@ export async function verifyAndProcessPayment(params: VerifyPaymentParams) {
   // Server-side Signature Verification for Razorpay (if webhook/secret configured)
   const secret = process.env.RAZORPAY_KEY_SECRET;
   if (secret && signature) {
-    const generatedSignature = crypto
-      .createHmac("sha256", secret)
-      .update(`${orderId}|${paymentId}`)
-      .digest("hex");
+    const signatureValid = verifyRazorpayCheckoutSignature({
+      orderId,
+      paymentId,
+      signature,
+      secret,
+    });
 
-    if (generatedSignature !== signature) {
+    if (!signatureValid) {
       await prisma.payment.update({
         where: { id: payment.id },
         data: {
