@@ -1,45 +1,49 @@
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
 import { prisma } from "@/lib/prisma";
+import { getFirebaseSubjectsForApi, resolveSubjectApiBackend } from "@/lib/firebase/subject-data";
 import { SubjectsClient } from "./subjects-client";
 
 export default async function SubjectsPage() {
-  const supabase = createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    redirect("/login");
-  }
-
+  const backend = await resolveSubjectApiBackend();
+  if (backend.kind === "unauthorized") redirect("/login");
   let subjects: Array<{
     id: string;
     name: string;
     examDate: string;
     topics: Array<{ id: string; status: string; confidence: number }>;
   }> = [];
-
   try {
-    const dbSubjects = await prisma.subject.findMany({
-      where: { userId: user.id },
-      include: { topics: true },
-      orderBy: { examDate: "asc" },
-    });
-
-    subjects = dbSubjects.map((s) => ({
-      id: s.id,
-      name: s.name,
-      examDate: s.examDate.toISOString(),
-      topics: s.topics.map((t) => ({
-        id: t.id,
-        status: t.status,
-        confidence: t.confidence,
-      })),
-    }));
+    if (backend.kind === "firebase") {
+      const dbSubjects = await getFirebaseSubjectsForApi(backend.context);
+      subjects = dbSubjects.map((subject) => ({
+        id: subject.id,
+        name: subject.name,
+        examDate: subject.examDate,
+        topics: subject.topics.map((topic) => ({
+          id: topic.id,
+          status: topic.status,
+          confidence: topic.confidence,
+        })),
+      }));
+    } else {
+      const dbSubjects = await prisma.subject.findMany({
+        where: { userId: backend.userId },
+        include: { topics: true },
+        orderBy: { examDate: "asc" },
+      });
+      subjects = dbSubjects.map((subject) => ({
+        id: subject.id,
+        name: subject.name,
+        examDate: subject.examDate.toISOString(),
+        topics: subject.topics.map((topic) => ({
+          id: topic.id,
+          status: topic.status,
+          confidence: topic.confidence,
+        })),
+      }));
+    }
   } catch (error) {
     console.error("Database query error on Subjects page:", error);
   }
-
   return <SubjectsClient initialSubjects={subjects} />;
 }

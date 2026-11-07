@@ -1,13 +1,10 @@
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { getAuthenticatedUser } from "@/lib/firebase/auth-helper";
 import { calculateAdvancedAnalytics } from "@/lib/analytics-engine";
 import { ProgressClient } from "./progress-client";
 
 export default async function ProgressPage() {
-  const supabase = createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { user } = await getAuthenticatedUser();
 
   if (!user) {
     redirect("/login");

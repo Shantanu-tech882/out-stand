@@ -5,6 +5,7 @@ import {
   UserEntitlementStatus,
   SubscriptionDatabaseError,
   isUserAdmin,
+  GetUserSubscriptionOptions,
 } from "./subscription-engine";
 import {
   getModelDefinition,
@@ -145,17 +146,18 @@ export async function validateAndReserveCredit(
   modelId?: string,
   userEmail?: string | null,
   feature: string = "TUTOR",
-  options?: {
-    now?: Date;
-    tx?: Prisma.TransactionClient;
-  }
+  options?: GetUserSubscriptionOptions
 ): Promise<CreditValidationResult> {
   const modelDef = getModelDefinition(modelId);
   const now = options?.now ?? new Date();
 
   const executeReservation = async (tx: Prisma.TransactionClient): Promise<CreditValidationResult> => {
     // Authoritative balance & entitlement inside Serializable tx
-    const userSub = await getUserSubscription(userId, userEmail, { now, tx });
+    const userSub = await getUserSubscription(userId, userEmail, {
+      ...options,
+      now,
+      tx,
+    });
 
     // Admin bypass: Admins have unrestricted access
     if (userSub.isAdmin) {

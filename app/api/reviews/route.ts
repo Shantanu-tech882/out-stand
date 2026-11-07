@@ -1,7 +1,13 @@
 import { NextResponse } from "next/server";
-import { getAuthenticatedUser } from "@/lib/supabase/auth-helper";
+import { getAuthenticatedUser } from "@/lib/firebase/auth-helper";
 import { prisma } from "@/lib/prisma";
 import { calculateNextReviewDate } from "@/lib/spaced-repetition";
+import { getFirebaseDataConnectContext } from "@/lib/firebase/data-connect";
+import {
+  getFirebaseReviewsForApi,
+  isFirebaseSqlConnectReviewsEnabled,
+  updateFirebaseReviewTopicForApi,
+} from "@/lib/firebase/review-data";
 
 export const dynamic = "force-dynamic";
 
@@ -11,6 +17,15 @@ export async function GET(request: Request) {
 
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    if (isFirebaseSqlConnectReviewsEnabled()) {
+      const context = await getFirebaseDataConnectContext(request);
+      if (!context) {
+        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      }
+      const reviews = await getFirebaseReviewsForApi(context);
+      return NextResponse.json({ reviews });
     }
 
     const topics = await prisma.topic.findMany({
@@ -70,6 +85,21 @@ export async function POST(request: Request) {
         { error: "Valid topicId is required." },
         { status: 400 }
       );
+    }
+
+    if (isFirebaseSqlConnectReviewsEnabled()) {
+      const context = await getFirebaseDataConnectContext(request);
+      if (!context) {
+        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      }
+      const updatedTopic = await updateFirebaseReviewTopicForApi(context, topicId);
+      if (!updatedTopic) {
+        return NextResponse.json(
+          { error: "Topic not found or access denied." },
+          { status: 404 }
+        );
+      }
+      return NextResponse.json({ success: true, topic: updatedTopic });
     }
 
     const topic = await prisma.topic.findUnique({

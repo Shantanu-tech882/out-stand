@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getAuthenticatedUser } from "@/lib/supabase/auth-helper";
+import { getAuthenticatedUser } from "@/lib/firebase/auth-helper";
 import { getUserPaymentHistory } from "@/lib/billing/payment-service";
 
 export const dynamic = "force-dynamic";

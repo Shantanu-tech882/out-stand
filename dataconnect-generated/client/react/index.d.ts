@@ -1,0 +1,174 @@
+import { GetMyProfileData, GetMyProfileVariables, CreateMyProfileData, CreateMyProfileVariables, GetMySubjectsData, CreateMySubjectData, CreateMySubjectVariables, UpdateMySubjectData, UpdateMySubjectVariables, DeleteMySubjectData, DeleteMySubjectVariables, CreateMyTopicData, CreateMyTopicVariables, GetMySubjectTopicsData, GetMySubjectTopicsVariables, UpdateMyTopicData, UpdateMyTopicVariables, DeleteMyTopicData, DeleteMyTopicVariables, GetMyNotesData, GetMyNotesForSubjectData, GetMyNotesForSubjectVariables, CreateMyNoteData, CreateMyNoteVariables, UpdateMyNoteData, UpdateMyNoteVariables, DeleteMyNoteData, DeleteMyNoteVariables, GetMyStudyPreferenceData, CreateMyStudyPreferenceData, CreateMyStudyPreferenceVariables, UpdateMyStudyPreferenceData, UpdateMyStudyPreferenceVariables, GetMyStudyPlansData, GetMyStudyPlansVariables, GetMyActiveStudyPlanTasksData, GetMyActiveStudyPlanTasksVariables, GetMyQuizzesData, GetMyQuizzesVariables, GetMyFlashcardDecksData, GetMyFlashcardDecksVariables, GetMyGamificationProfileData, GetMyAchievementsData, GetMyAchievementsVariables, GetMyCreditReservationsData, GetMyCreditReservationsVariables, GetMySubscriptionData, GetAvailableAiModelsData, GetMyAiUsageLogsData, GetMyAiUsageLogsVariables, GetMyPaymentsData, GetMyPaymentsVariables, UpdateMyProfileData, UpdateMyProfileVariables, CreateMyStudyPlanData, CreateMyStudyPlanVariables, UpdateMyStudyPlanData, UpdateMyStudyPlanVariables, DeleteMyStudyPlanData, DeleteMyStudyPlanVariables, CreateMyStudyTaskData, CreateMyStudyTaskVariables, UpdateMyStudyTaskData, UpdateMyStudyTaskVariables, DeleteMyStudyTaskData, DeleteMyStudyTaskVariables, CreateMyQuizData, CreateMyQuizVariables, UpdateMyQuizData, UpdateMyQuizVariables, DeleteMyQuizData, DeleteMyQuizVariables, CreateMyQuizQuestionData, CreateMyQuizQuestionVariables, UpdateMyQuizQuestionData, UpdateMyQuizQuestionVariables, DeleteMyQuizQuestionData, DeleteMyQuizQuestionVariables, RecordMyQuizAttemptData, RecordMyQuizAttemptVariables, CreateMyFlashcardDeckData, CreateMyFlashcardDeckVariables, UpdateMyFlashcardDeckData, UpdateMyFlashcardDeckVariables, DeleteMyFlashcardDeckData, DeleteMyFlashcardDeckVariables, CreateMyFlashcardData, CreateMyFlashcardVariables, UpdateMyFlashcardData, UpdateMyFlashcardVariables, DeleteMyFlashcardData, DeleteMyFlashcardVariables, AdminCreateUserGamificationProfileData, AdminCreateUserGamificationProfileVariables, AdminUpdateUserGamificationProfileData, AdminUpdateUserGamificationProfileVariables, AdminDeleteUserGamificationProfileData, AdminDeleteUserGamificationProfileVariables, AdminCreateUserAchievementData, AdminCreateUserAchievementVariables, AdminDeleteUserAchievementData, AdminDeleteUserAchievementVariables, GetMyReviewTopicsData, GetMyReviewTopicsVariables, UpdateMyTopicReviewData, UpdateMyTopicReviewVariables } from '../';
+import { UseDataConnectQueryResult, useDataConnectQueryOptions, UseDataConnectMutationResult, useDataConnectMutationOptions} from '@tanstack-query-firebase/react/data-connect';
+import { UseQueryResult, UseMutationResult} from '@tanstack/react-query';
+import { DataConnect } from 'firebase/data-connect';
+import { FirebaseError } from 'firebase/app';
+
+
+export function useGetMyProfile(vars: GetMyProfileVariables, options?: useDataConnectQueryOptions<GetMyProfileData>): UseDataConnectQueryResult<GetMyProfileData, GetMyProfileVariables>;
+export function useGetMyProfile(dc: DataConnect, vars: GetMyProfileVariables, options?: useDataConnectQueryOptions<GetMyProfileData>): UseDataConnectQueryResult<GetMyProfileData, GetMyProfileVariables>;
+
+export function useCreateMyProfile(options?: useDataConnectMutationOptions<CreateMyProfileData, FirebaseError, CreateMyProfileVariables>): UseDataConnectMutationResult<CreateMyProfileData, CreateMyProfileVariables>;
+export function useCreateMyProfile(dc: DataConnect, options?: useDataConnectMutationOptions<CreateMyProfileData, FirebaseError, CreateMyProfileVariables>): UseDataConnectMutationResult<CreateMyProfileData, CreateMyProfileVariables>;
+
+export function useGetMySubjects(options?: useDataConnectQueryOptions<GetMySubjectsData>): UseDataConnectQueryResult<GetMySubjectsData, undefined>;
+export function useGetMySubjects(dc: DataConnect, options?: useDataConnectQueryOptions<GetMySubjectsData>): UseDataConnectQueryResult<GetMySubjectsData, undefined>;
+
+export function useCreateMySubject(options?: useDataConnectMutationOptions<CreateMySubjectData, FirebaseError, CreateMySubjectVariables>): UseDataConnectMutationResult<CreateMySubjectData, CreateMySubjectVariables>;
+export function useCreateMySubject(dc: DataConnect, options?: useDataConnectMutationOptions<CreateMySubjectData, FirebaseError, CreateMySubjectVariables>): UseDataConnectMutationResult<CreateMySubjectData, CreateMySubjectVariables>;
+
+export function useUpdateMySubject(options?: useDataConnectMutationOptions<UpdateMySubjectData, FirebaseError, UpdateMySubjectVariables>): UseDataConnectMutationResult<UpdateMySubjectData, UpdateMySubjectVariables>;
+export function useUpdateMySubject(dc: DataConnect, options?: useDataConnectMutationOptions<UpdateMySubjectData, FirebaseError, UpdateMySubjectVariables>): UseDataConnectMutationResult<UpdateMySubjectData, UpdateMySubjectVariables>;
+
+export function useDeleteMySubject(options?: useDataConnectMutationOptions<DeleteMySubjectData, FirebaseError, DeleteMySubjectVariables>): UseDataConnectMutationResult<DeleteMySubjectData, DeleteMySubjectVariables>;
+export function useDeleteMySubject(dc: DataConnect, options?: useDataConnectMutationOptions<DeleteMySubjectData, FirebaseError, DeleteMySubjectVariables>): UseDataConnectMutationResult<DeleteMySubjectData, DeleteMySubjectVariables>;
+
+export function useCreateMyTopic(options?: useDataConnectMutationOptions<CreateMyTopicData, FirebaseError, CreateMyTopicVariables>): UseDataConnectMutationResult<CreateMyTopicData, CreateMyTopicVariables>;
+export function useCreateMyTopic(dc: DataConnect, options?: useDataConnectMutationOptions<CreateMyTopicData, FirebaseError, CreateMyTopicVariables>): UseDataConnectMutationResult<CreateMyTopicData, CreateMyTopicVariables>;
+
+export function useGetMySubjectTopics(vars: GetMySubjectTopicsVariables, options?: useDataConnectQueryOptions<GetMySubjectTopicsData>): UseDataConnectQueryResult<GetMySubjectTopicsData, GetMySubjectTopicsVariables>;
+export function useGetMySubjectTopics(dc: DataConnect, vars: GetMySubjectTopicsVariables, options?: useDataConnectQueryOptions<GetMySubjectTopicsData>): UseDataConnectQueryResult<GetMySubjectTopicsData, GetMySubjectTopicsVariables>;
+
+export function useUpdateMyTopic(options?: useDataConnectMutationOptions<UpdateMyTopicData, FirebaseError, UpdateMyTopicVariables>): UseDataConnectMutationResult<UpdateMyTopicData, UpdateMyTopicVariables>;
+export function useUpdateMyTopic(dc: DataConnect, options?: useDataConnectMutationOptions<UpdateMyTopicData, FirebaseError, UpdateMyTopicVariables>): UseDataConnectMutationResult<UpdateMyTopicData, UpdateMyTopicVariables>;
+
+export function useDeleteMyTopic(options?: useDataConnectMutationOptions<DeleteMyTopicData, FirebaseError, DeleteMyTopicVariables>): UseDataConnectMutationResult<DeleteMyTopicData, DeleteMyTopicVariables>;
+export function useDeleteMyTopic(dc: DataConnect, options?: useDataConnectMutationOptions<DeleteMyTopicData, FirebaseError, DeleteMyTopicVariables>): UseDataConnectMutationResult<DeleteMyTopicData, DeleteMyTopicVariables>;
+
+export function useGetMyNotes(options?: useDataConnectQueryOptions<GetMyNotesData>): UseDataConnectQueryResult<GetMyNotesData, undefined>;
+export function useGetMyNotes(dc: DataConnect, options?: useDataConnectQueryOptions<GetMyNotesData>): UseDataConnectQueryResult<GetMyNotesData, undefined>;
+
+export function useGetMyNotesForSubject(vars: GetMyNotesForSubjectVariables, options?: useDataConnectQueryOptions<GetMyNotesForSubjectData>): UseDataConnectQueryResult<GetMyNotesForSubjectData, GetMyNotesForSubjectVariables>;
+export function useGetMyNotesForSubject(dc: DataConnect, vars: GetMyNotesForSubjectVariables, options?: useDataConnectQueryOptions<GetMyNotesForSubjectData>): UseDataConnectQueryResult<GetMyNotesForSubjectData, GetMyNotesForSubjectVariables>;
+
+export function useCreateMyNote(options?: useDataConnectMutationOptions<CreateMyNoteData, FirebaseError, CreateMyNoteVariables>): UseDataConnectMutationResult<CreateMyNoteData, CreateMyNoteVariables>;
+export function useCreateMyNote(dc: DataConnect, options?: useDataConnectMutationOptions<CreateMyNoteData, FirebaseError, CreateMyNoteVariables>): UseDataConnectMutationResult<CreateMyNoteData, CreateMyNoteVariables>;
+
+export function useUpdateMyNote(options?: useDataConnectMutationOptions<UpdateMyNoteData, FirebaseError, UpdateMyNoteVariables>): UseDataConnectMutationResult<UpdateMyNoteData, UpdateMyNoteVariables>;
+export function useUpdateMyNote(dc: DataConnect, options?: useDataConnectMutationOptions<UpdateMyNoteData, FirebaseError, UpdateMyNoteVariables>): UseDataConnectMutationResult<UpdateMyNoteData, UpdateMyNoteVariables>;
+
+export function useDeleteMyNote(options?: useDataConnectMutationOptions<DeleteMyNoteData, FirebaseError, DeleteMyNoteVariables>): UseDataConnectMutationResult<DeleteMyNoteData, DeleteMyNoteVariables>;
+export function useDeleteMyNote(dc: DataConnect, options?: useDataConnectMutationOptions<DeleteMyNoteData, FirebaseError, DeleteMyNoteVariables>): UseDataConnectMutationResult<DeleteMyNoteData, DeleteMyNoteVariables>;
+
+export function useGetMyStudyPreference(options?: useDataConnectQueryOptions<GetMyStudyPreferenceData>): UseDataConnectQueryResult<GetMyStudyPreferenceData, undefined>;
+export function useGetMyStudyPreference(dc: DataConnect, options?: useDataConnectQueryOptions<GetMyStudyPreferenceData>): UseDataConnectQueryResult<GetMyStudyPreferenceData, undefined>;
+
+export function useCreateMyStudyPreference(options?: useDataConnectMutationOptions<CreateMyStudyPreferenceData, FirebaseError, CreateMyStudyPreferenceVariables>): UseDataConnectMutationResult<CreateMyStudyPreferenceData, CreateMyStudyPreferenceVariables>;
+export function useCreateMyStudyPreference(dc: DataConnect, options?: useDataConnectMutationOptions<CreateMyStudyPreferenceData, FirebaseError, CreateMyStudyPreferenceVariables>): UseDataConnectMutationResult<CreateMyStudyPreferenceData, CreateMyStudyPreferenceVariables>;
+
+export function useUpdateMyStudyPreference(options?: useDataConnectMutationOptions<UpdateMyStudyPreferenceData, FirebaseError, UpdateMyStudyPreferenceVariables>): UseDataConnectMutationResult<UpdateMyStudyPreferenceData, UpdateMyStudyPreferenceVariables>;
+export function useUpdateMyStudyPreference(dc: DataConnect, options?: useDataConnectMutationOptions<UpdateMyStudyPreferenceData, FirebaseError, UpdateMyStudyPreferenceVariables>): UseDataConnectMutationResult<UpdateMyStudyPreferenceData, UpdateMyStudyPreferenceVariables>;
+
+export function useGetMyStudyPlans(vars?: GetMyStudyPlansVariables, options?: useDataConnectQueryOptions<GetMyStudyPlansData>): UseDataConnectQueryResult<GetMyStudyPlansData, GetMyStudyPlansVariables>;
+export function useGetMyStudyPlans(dc: DataConnect, vars?: GetMyStudyPlansVariables, options?: useDataConnectQueryOptions<GetMyStudyPlansData>): UseDataConnectQueryResult<GetMyStudyPlansData, GetMyStudyPlansVariables>;
+
+export function useGetMyActiveStudyPlanTasks(vars: GetMyActiveStudyPlanTasksVariables, options?: useDataConnectQueryOptions<GetMyActiveStudyPlanTasksData>): UseDataConnectQueryResult<GetMyActiveStudyPlanTasksData, GetMyActiveStudyPlanTasksVariables>;
+export function useGetMyActiveStudyPlanTasks(dc: DataConnect, vars: GetMyActiveStudyPlanTasksVariables, options?: useDataConnectQueryOptions<GetMyActiveStudyPlanTasksData>): UseDataConnectQueryResult<GetMyActiveStudyPlanTasksData, GetMyActiveStudyPlanTasksVariables>;
+
+export function useGetMyQuizzes(vars?: GetMyQuizzesVariables, options?: useDataConnectQueryOptions<GetMyQuizzesData>): UseDataConnectQueryResult<GetMyQuizzesData, GetMyQuizzesVariables>;
+export function useGetMyQuizzes(dc: DataConnect, vars?: GetMyQuizzesVariables, options?: useDataConnectQueryOptions<GetMyQuizzesData>): UseDataConnectQueryResult<GetMyQuizzesData, GetMyQuizzesVariables>;
+
+export function useGetMyFlashcardDecks(vars?: GetMyFlashcardDecksVariables, options?: useDataConnectQueryOptions<GetMyFlashcardDecksData>): UseDataConnectQueryResult<GetMyFlashcardDecksData, GetMyFlashcardDecksVariables>;
+export function useGetMyFlashcardDecks(dc: DataConnect, vars?: GetMyFlashcardDecksVariables, options?: useDataConnectQueryOptions<GetMyFlashcardDecksData>): UseDataConnectQueryResult<GetMyFlashcardDecksData, GetMyFlashcardDecksVariables>;
+
+export function useGetMyGamificationProfile(options?: useDataConnectQueryOptions<GetMyGamificationProfileData>): UseDataConnectQueryResult<GetMyGamificationProfileData, undefined>;
+export function useGetMyGamificationProfile(dc: DataConnect, options?: useDataConnectQueryOptions<GetMyGamificationProfileData>): UseDataConnectQueryResult<GetMyGamificationProfileData, undefined>;
+
+export function useGetMyAchievements(vars?: GetMyAchievementsVariables, options?: useDataConnectQueryOptions<GetMyAchievementsData>): UseDataConnectQueryResult<GetMyAchievementsData, GetMyAchievementsVariables>;
+export function useGetMyAchievements(dc: DataConnect, vars?: GetMyAchievementsVariables, options?: useDataConnectQueryOptions<GetMyAchievementsData>): UseDataConnectQueryResult<GetMyAchievementsData, GetMyAchievementsVariables>;
+
+export function useGetMyCreditReservations(vars?: GetMyCreditReservationsVariables, options?: useDataConnectQueryOptions<GetMyCreditReservationsData>): UseDataConnectQueryResult<GetMyCreditReservationsData, GetMyCreditReservationsVariables>;
+export function useGetMyCreditReservations(dc: DataConnect, vars?: GetMyCreditReservationsVariables, options?: useDataConnectQueryOptions<GetMyCreditReservationsData>): UseDataConnectQueryResult<GetMyCreditReservationsData, GetMyCreditReservationsVariables>;
+
+export function useGetMySubscription(options?: useDataConnectQueryOptions<GetMySubscriptionData>): UseDataConnectQueryResult<GetMySubscriptionData, undefined>;
+export function useGetMySubscription(dc: DataConnect, options?: useDataConnectQueryOptions<GetMySubscriptionData>): UseDataConnectQueryResult<GetMySubscriptionData, undefined>;
+
+export function useGetAvailableAiModels(options?: useDataConnectQueryOptions<GetAvailableAiModelsData>): UseDataConnectQueryResult<GetAvailableAiModelsData, undefined>;
+export function useGetAvailableAiModels(dc: DataConnect, options?: useDataConnectQueryOptions<GetAvailableAiModelsData>): UseDataConnectQueryResult<GetAvailableAiModelsData, undefined>;
+
+export function useGetMyAiUsageLogs(vars?: GetMyAiUsageLogsVariables, options?: useDataConnectQueryOptions<GetMyAiUsageLogsData>): UseDataConnectQueryResult<GetMyAiUsageLogsData, GetMyAiUsageLogsVariables>;
+export function useGetMyAiUsageLogs(dc: DataConnect, vars?: GetMyAiUsageLogsVariables, options?: useDataConnectQueryOptions<GetMyAiUsageLogsData>): UseDataConnectQueryResult<GetMyAiUsageLogsData, GetMyAiUsageLogsVariables>;
+
+export function useGetMyPayments(vars?: GetMyPaymentsVariables, options?: useDataConnectQueryOptions<GetMyPaymentsData>): UseDataConnectQueryResult<GetMyPaymentsData, GetMyPaymentsVariables>;
+export function useGetMyPayments(dc: DataConnect, vars?: GetMyPaymentsVariables, options?: useDataConnectQueryOptions<GetMyPaymentsData>): UseDataConnectQueryResult<GetMyPaymentsData, GetMyPaymentsVariables>;
+
+export function useUpdateMyProfile(options?: useDataConnectMutationOptions<UpdateMyProfileData, FirebaseError, UpdateMyProfileVariables>): UseDataConnectMutationResult<UpdateMyProfileData, UpdateMyProfileVariables>;
+export function useUpdateMyProfile(dc: DataConnect, options?: useDataConnectMutationOptions<UpdateMyProfileData, FirebaseError, UpdateMyProfileVariables>): UseDataConnectMutationResult<UpdateMyProfileData, UpdateMyProfileVariables>;
+
+export function useCreateMyStudyPlan(options?: useDataConnectMutationOptions<CreateMyStudyPlanData, FirebaseError, CreateMyStudyPlanVariables>): UseDataConnectMutationResult<CreateMyStudyPlanData, CreateMyStudyPlanVariables>;
+export function useCreateMyStudyPlan(dc: DataConnect, options?: useDataConnectMutationOptions<CreateMyStudyPlanData, FirebaseError, CreateMyStudyPlanVariables>): UseDataConnectMutationResult<CreateMyStudyPlanData, CreateMyStudyPlanVariables>;
+
+export function useUpdateMyStudyPlan(options?: useDataConnectMutationOptions<UpdateMyStudyPlanData, FirebaseError, UpdateMyStudyPlanVariables>): UseDataConnectMutationResult<UpdateMyStudyPlanData, UpdateMyStudyPlanVariables>;
+export function useUpdateMyStudyPlan(dc: DataConnect, options?: useDataConnectMutationOptions<UpdateMyStudyPlanData, FirebaseError, UpdateMyStudyPlanVariables>): UseDataConnectMutationResult<UpdateMyStudyPlanData, UpdateMyStudyPlanVariables>;
+
+export function useDeleteMyStudyPlan(options?: useDataConnectMutationOptions<DeleteMyStudyPlanData, FirebaseError, DeleteMyStudyPlanVariables>): UseDataConnectMutationResult<DeleteMyStudyPlanData, DeleteMyStudyPlanVariables>;
+export function useDeleteMyStudyPlan(dc: DataConnect, options?: useDataConnectMutationOptions<DeleteMyStudyPlanData, FirebaseError, DeleteMyStudyPlanVariables>): UseDataConnectMutationResult<DeleteMyStudyPlanData, DeleteMyStudyPlanVariables>;
+
+export function useCreateMyStudyTask(options?: useDataConnectMutationOptions<CreateMyStudyTaskData, FirebaseError, CreateMyStudyTaskVariables>): UseDataConnectMutationResult<CreateMyStudyTaskData, CreateMyStudyTaskVariables>;
+export function useCreateMyStudyTask(dc: DataConnect, options?: useDataConnectMutationOptions<CreateMyStudyTaskData, FirebaseError, CreateMyStudyTaskVariables>): UseDataConnectMutationResult<CreateMyStudyTaskData, CreateMyStudyTaskVariables>;
+
+export function useUpdateMyStudyTask(options?: useDataConnectMutationOptions<UpdateMyStudyTaskData, FirebaseError, UpdateMyStudyTaskVariables>): UseDataConnectMutationResult<UpdateMyStudyTaskData, UpdateMyStudyTaskVariables>;
+export function useUpdateMyStudyTask(dc: DataConnect, options?: useDataConnectMutationOptions<UpdateMyStudyTaskData, FirebaseError, UpdateMyStudyTaskVariables>): UseDataConnectMutationResult<UpdateMyStudyTaskData, UpdateMyStudyTaskVariables>;
+
+export function useDeleteMyStudyTask(options?: useDataConnectMutationOptions<DeleteMyStudyTaskData, FirebaseError, DeleteMyStudyTaskVariables>): UseDataConnectMutationResult<DeleteMyStudyTaskData, DeleteMyStudyTaskVariables>;
+export function useDeleteMyStudyTask(dc: DataConnect, options?: useDataConnectMutationOptions<DeleteMyStudyTaskData, FirebaseError, DeleteMyStudyTaskVariables>): UseDataConnectMutationResult<DeleteMyStudyTaskData, DeleteMyStudyTaskVariables>;
+
+export function useCreateMyQuiz(options?: useDataConnectMutationOptions<CreateMyQuizData, FirebaseError, CreateMyQuizVariables>): UseDataConnectMutationResult<CreateMyQuizData, CreateMyQuizVariables>;
+export function useCreateMyQuiz(dc: DataConnect, options?: useDataConnectMutationOptions<CreateMyQuizData, FirebaseError, CreateMyQuizVariables>): UseDataConnectMutationResult<CreateMyQuizData, CreateMyQuizVariables>;
+
+export function useUpdateMyQuiz(options?: useDataConnectMutationOptions<UpdateMyQuizData, FirebaseError, UpdateMyQuizVariables>): UseDataConnectMutationResult<UpdateMyQuizData, UpdateMyQuizVariables>;
+export function useUpdateMyQuiz(dc: DataConnect, options?: useDataConnectMutationOptions<UpdateMyQuizData, FirebaseError, UpdateMyQuizVariables>): UseDataConnectMutationResult<UpdateMyQuizData, UpdateMyQuizVariables>;
+
+export function useDeleteMyQuiz(options?: useDataConnectMutationOptions<DeleteMyQuizData, FirebaseError, DeleteMyQuizVariables>): UseDataConnectMutationResult<DeleteMyQuizData, DeleteMyQuizVariables>;
+export function useDeleteMyQuiz(dc: DataConnect, options?: useDataConnectMutationOptions<DeleteMyQuizData, FirebaseError, DeleteMyQuizVariables>): UseDataConnectMutationResult<DeleteMyQuizData, DeleteMyQuizVariables>;
+
+export function useCreateMyQuizQuestion(options?: useDataConnectMutationOptions<CreateMyQuizQuestionData, FirebaseError, CreateMyQuizQuestionVariables>): UseDataConnectMutationResult<CreateMyQuizQuestionData, CreateMyQuizQuestionVariables>;
+export function useCreateMyQuizQuestion(dc: DataConnect, options?: useDataConnectMutationOptions<CreateMyQuizQuestionData, FirebaseError, CreateMyQuizQuestionVariables>): UseDataConnectMutationResult<CreateMyQuizQuestionData, CreateMyQuizQuestionVariables>;
+
+export function useUpdateMyQuizQuestion(options?: useDataConnectMutationOptions<UpdateMyQuizQuestionData, FirebaseError, UpdateMyQuizQuestionVariables>): UseDataConnectMutationResult<UpdateMyQuizQuestionData, UpdateMyQuizQuestionVariables>;
+export function useUpdateMyQuizQuestion(dc: DataConnect, options?: useDataConnectMutationOptions<UpdateMyQuizQuestionData, FirebaseError, UpdateMyQuizQuestionVariables>): UseDataConnectMutationResult<UpdateMyQuizQuestionData, UpdateMyQuizQuestionVariables>;
+
+export function useDeleteMyQuizQuestion(options?: useDataConnectMutationOptions<DeleteMyQuizQuestionData, FirebaseError, DeleteMyQuizQuestionVariables>): UseDataConnectMutationResult<DeleteMyQuizQuestionData, DeleteMyQuizQuestionVariables>;
+export function useDeleteMyQuizQuestion(dc: DataConnect, options?: useDataConnectMutationOptions<DeleteMyQuizQuestionData, FirebaseError, DeleteMyQuizQuestionVariables>): UseDataConnectMutationResult<DeleteMyQuizQuestionData, DeleteMyQuizQuestionVariables>;
+
+export function useRecordMyQuizAttempt(options?: useDataConnectMutationOptions<RecordMyQuizAttemptData, FirebaseError, RecordMyQuizAttemptVariables>): UseDataConnectMutationResult<RecordMyQuizAttemptData, RecordMyQuizAttemptVariables>;
+export function useRecordMyQuizAttempt(dc: DataConnect, options?: useDataConnectMutationOptions<RecordMyQuizAttemptData, FirebaseError, RecordMyQuizAttemptVariables>): UseDataConnectMutationResult<RecordMyQuizAttemptData, RecordMyQuizAttemptVariables>;
+
+export function useCreateMyFlashcardDeck(options?: useDataConnectMutationOptions<CreateMyFlashcardDeckData, FirebaseError, CreateMyFlashcardDeckVariables>): UseDataConnectMutationResult<CreateMyFlashcardDeckData, CreateMyFlashcardDeckVariables>;
+export function useCreateMyFlashcardDeck(dc: DataConnect, options?: useDataConnectMutationOptions<CreateMyFlashcardDeckData, FirebaseError, CreateMyFlashcardDeckVariables>): UseDataConnectMutationResult<CreateMyFlashcardDeckData, CreateMyFlashcardDeckVariables>;
+
+export function useUpdateMyFlashcardDeck(options?: useDataConnectMutationOptions<UpdateMyFlashcardDeckData, FirebaseError, UpdateMyFlashcardDeckVariables>): UseDataConnectMutationResult<UpdateMyFlashcardDeckData, UpdateMyFlashcardDeckVariables>;
+export function useUpdateMyFlashcardDeck(dc: DataConnect, options?: useDataConnectMutationOptions<UpdateMyFlashcardDeckData, FirebaseError, UpdateMyFlashcardDeckVariables>): UseDataConnectMutationResult<UpdateMyFlashcardDeckData, UpdateMyFlashcardDeckVariables>;
+
+export function useDeleteMyFlashcardDeck(options?: useDataConnectMutationOptions<DeleteMyFlashcardDeckData, FirebaseError, DeleteMyFlashcardDeckVariables>): UseDataConnectMutationResult<DeleteMyFlashcardDeckData, DeleteMyFlashcardDeckVariables>;
+export function useDeleteMyFlashcardDeck(dc: DataConnect, options?: useDataConnectMutationOptions<DeleteMyFlashcardDeckData, FirebaseError, DeleteMyFlashcardDeckVariables>): UseDataConnectMutationResult<DeleteMyFlashcardDeckData, DeleteMyFlashcardDeckVariables>;
+
+export function useCreateMyFlashcard(options?: useDataConnectMutationOptions<CreateMyFlashcardData, FirebaseError, CreateMyFlashcardVariables>): UseDataConnectMutationResult<CreateMyFlashcardData, CreateMyFlashcardVariables>;
+export function useCreateMyFlashcard(dc: DataConnect, options?: useDataConnectMutationOptions<CreateMyFlashcardData, FirebaseError, CreateMyFlashcardVariables>): UseDataConnectMutationResult<CreateMyFlashcardData, CreateMyFlashcardVariables>;
+
+export function useUpdateMyFlashcard(options?: useDataConnectMutationOptions<UpdateMyFlashcardData, FirebaseError, UpdateMyFlashcardVariables>): UseDataConnectMutationResult<UpdateMyFlashcardData, UpdateMyFlashcardVariables>;
+export function useUpdateMyFlashcard(dc: DataConnect, options?: useDataConnectMutationOptions<UpdateMyFlashcardData, FirebaseError, UpdateMyFlashcardVariables>): UseDataConnectMutationResult<UpdateMyFlashcardData, UpdateMyFlashcardVariables>;
+
+export function useDeleteMyFlashcard(options?: useDataConnectMutationOptions<DeleteMyFlashcardData, FirebaseError, DeleteMyFlashcardVariables>): UseDataConnectMutationResult<DeleteMyFlashcardData, DeleteMyFlashcardVariables>;
+export function useDeleteMyFlashcard(dc: DataConnect, options?: useDataConnectMutationOptions<DeleteMyFlashcardData, FirebaseError, DeleteMyFlashcardVariables>): UseDataConnectMutationResult<DeleteMyFlashcardData, DeleteMyFlashcardVariables>;
+
+export function useAdminCreateUserGamificationProfile(options?: useDataConnectMutationOptions<AdminCreateUserGamificationProfileData, FirebaseError, AdminCreateUserGamificationProfileVariables>): UseDataConnectMutationResult<AdminCreateUserGamificationProfileData, AdminCreateUserGamificationProfileVariables>;
+export function useAdminCreateUserGamificationProfile(dc: DataConnect, options?: useDataConnectMutationOptions<AdminCreateUserGamificationProfileData, FirebaseError, AdminCreateUserGamificationProfileVariables>): UseDataConnectMutationResult<AdminCreateUserGamificationProfileData, AdminCreateUserGamificationProfileVariables>;
+
+export function useAdminUpdateUserGamificationProfile(options?: useDataConnectMutationOptions<AdminUpdateUserGamificationProfileData, FirebaseError, AdminUpdateUserGamificationProfileVariables>): UseDataConnectMutationResult<AdminUpdateUserGamificationProfileData, AdminUpdateUserGamificationProfileVariables>;
+export function useAdminUpdateUserGamificationProfile(dc: DataConnect, options?: useDataConnectMutationOptions<AdminUpdateUserGamificationProfileData, FirebaseError, AdminUpdateUserGamificationProfileVariables>): UseDataConnectMutationResult<AdminUpdateUserGamificationProfileData, AdminUpdateUserGamificationProfileVariables>;
+
+export function useAdminDeleteUserGamificationProfile(options?: useDataConnectMutationOptions<AdminDeleteUserGamificationProfileData, FirebaseError, AdminDeleteUserGamificationProfileVariables>): UseDataConnectMutationResult<AdminDeleteUserGamificationProfileData, AdminDeleteUserGamificationProfileVariables>;
+export function useAdminDeleteUserGamificationProfile(dc: DataConnect, options?: useDataConnectMutationOptions<AdminDeleteUserGamificationProfileData, FirebaseError, AdminDeleteUserGamificationProfileVariables>): UseDataConnectMutationResult<AdminDeleteUserGamificationProfileData, AdminDeleteUserGamificationProfileVariables>;
+
+export function useAdminCreateUserAchievement(options?: useDataConnectMutationOptions<AdminCreateUserAchievementData, FirebaseError, AdminCreateUserAchievementVariables>): UseDataConnectMutationResult<AdminCreateUserAchievementData, AdminCreateUserAchievementVariables>;
+export function useAdminCreateUserAchievement(dc: DataConnect, options?: useDataConnectMutationOptions<AdminCreateUserAchievementData, FirebaseError, AdminCreateUserAchievementVariables>): UseDataConnectMutationResult<AdminCreateUserAchievementData, AdminCreateUserAchievementVariables>;
+
+export function useAdminDeleteUserAchievement(options?: useDataConnectMutationOptions<AdminDeleteUserAchievementData, FirebaseError, AdminDeleteUserAchievementVariables>): UseDataConnectMutationResult<AdminDeleteUserAchievementData, AdminDeleteUserAchievementVariables>;
+export function useAdminDeleteUserAchievement(dc: DataConnect, options?: useDataConnectMutationOptions<AdminDeleteUserAchievementData, FirebaseError, AdminDeleteUserAchievementVariables>): UseDataConnectMutationResult<AdminDeleteUserAchievementData, AdminDeleteUserAchievementVariables>;
+
+export function useGetMyReviewTopics(vars?: GetMyReviewTopicsVariables, options?: useDataConnectQueryOptions<GetMyReviewTopicsData>): UseDataConnectQueryResult<GetMyReviewTopicsData, GetMyReviewTopicsVariables>;
+export function useGetMyReviewTopics(dc: DataConnect, vars?: GetMyReviewTopicsVariables, options?: useDataConnectQueryOptions<GetMyReviewTopicsData>): UseDataConnectQueryResult<GetMyReviewTopicsData, GetMyReviewTopicsVariables>;
+
+export function useUpdateMyTopicReview(options?: useDataConnectMutationOptions<UpdateMyTopicReviewData, FirebaseError, UpdateMyTopicReviewVariables>): UseDataConnectMutationResult<UpdateMyTopicReviewData, UpdateMyTopicReviewVariables>;
+export function useUpdateMyTopicReview(dc: DataConnect, options?: useDataConnectMutationOptions<UpdateMyTopicReviewData, FirebaseError, UpdateMyTopicReviewVariables>): UseDataConnectMutationResult<UpdateMyTopicReviewData, UpdateMyTopicReviewVariables>;

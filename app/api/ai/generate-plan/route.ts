@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getAuthenticatedUser } from "@/lib/supabase/auth-helper";
+import { getAuthenticatedUser } from "@/lib/firebase/auth-helper";
 import { prisma } from "@/lib/prisma";
 import { getAIProvider } from "@/lib/ai/providers/factory";
 import { AIProviderError } from "@/lib/ai/providers/types";
@@ -12,9 +12,20 @@ import {
 import { SubscriptionDatabaseError } from "@/lib/ai/subscription-engine";
 import type {
   PlanningContextInput,
+  StudentScheduleInput,
   StudentSubjectInput,
   StudentTopicInput,
 } from "@/lib/ai/prompts";
+import {
+  getFirebaseStudyPreferenceForApi,
+  isFirebaseSqlConnectScheduleEnabled,
+} from "@/lib/firebase/schedule-data";
+import { getFirebaseDataConnectContext } from "@/lib/firebase/data-connect";
+import {
+  checkRateLimit,
+  createRateLimitResponse,
+  RATE_LIMIT_POLICIES,
+} from "@/lib/rate-limiter";
 
 export async function POST(request: Request) {
   let userId = "";
@@ -28,6 +39,14 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const rateLimit = await checkRateLimit(
+      `user:${user.id}`,
+      RATE_LIMIT_POLICIES.AI_GENERATION
+    );
+    if (!rateLimit.allowed) {
+      return createRateLimitResponse(rateLimit);
+    }
+
     userId = user.id;
     let body: any = {};
     try {
@@ -37,8 +56,9 @@ export async function POST(request: Request) {
     }
     if (body?.modelId) modelId = body.modelId;
 
-    // Phase 1: Reserve credits (durable PENDING reservation)
-    const creditCheck = await validateAndReserveCredit(userId, modelId, user.email);
+    const creditCheck = await validateAndReserveCredit(userId, modelId, user.email, "PLAN", {
+      isEmailVerified: user.emailVerified,
+    });
     if (!creditCheck.allowed) {
       // Insufficient credits: return 403 immediately (no settlement/release needed)
       return NextResponse.json(
@@ -129,16 +149,38 @@ export async function POST(request: Request) {
       );
     }
 
-    // Fetch schedule preference
-    const pref = await prisma.studyPreference.findUnique({
-      where: { userId: user.id },
-    });
-
-    const schedule = {
-      weekdayMinutes: pref?.weekdayMinutes || 60,
-      weekendMinutes: pref?.weekendMinutes || 120,
-      preferredPeriod: pref?.preferredPeriod || "FLEXIBLE",
+    // Fetch schedule preference aligned with active schedule backend
+    let schedule: StudentScheduleInput = {
+      weekdayMinutes: 60,
+      weekendMinutes: 120,
+      preferredPeriod: "FLEXIBLE",
     };
+
+    if (isFirebaseSqlConnectScheduleEnabled()) {
+      const scheduleContext = await getFirebaseDataConnectContext(request);
+      if (scheduleContext) {
+        const fbPref = await getFirebaseStudyPreferenceForApi(scheduleContext);
+        if (fbPref) {
+          schedule = {
+            weekdayMinutes: fbPref.weekdayMinutes,
+            weekendMinutes: fbPref.weekendMinutes,
+            preferredPeriod: fbPref.preferredPeriod,
+          };
+        }
+      }
+    } else {
+      const pref = await prisma.studyPreference.findUnique({
+        where: { userId: user.id },
+      });
+
+      if (pref) {
+        schedule = {
+          weekdayMinutes: pref.weekdayMinutes,
+          weekendMinutes: pref.weekendMinutes,
+          preferredPeriod: pref.preferredPeriod as StudentScheduleInput["preferredPeriod"],
+        };
+      }
+    }
 
     const planningContext: PlanningContextInput = {
       studentName,

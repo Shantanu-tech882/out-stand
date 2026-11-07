@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getAuthenticatedUser } from "@/lib/supabase/auth-helper";
+import { getAuthenticatedUser } from "@/lib/firebase/auth-helper";
 import { prisma } from "@/lib/prisma";
 import { getUserSubscription } from "@/lib/ai/subscription-engine";
 
@@ -14,7 +14,7 @@ export async function GET(request: Request) {
     }
 
     const [subscription, logs, featureGroup, modelGroup] = await Promise.all([
-      getUserSubscription(user.id, user.email),
+      getUserSubscription(user.id, user.email, { isEmailVerified: user.emailVerified }),
       prisma.aIUsageLog.findMany({
         where: { userId: user.id },
         orderBy: { createdAt: "desc" },

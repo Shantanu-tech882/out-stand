@@ -1,0 +1,2140 @@
+extend type Mutation {
+  """
+  ✨ Insert a single `AICreditReservation` into the table and return its key. Columns not specified in `data` will receive defaults (e.g. `null`).
+  """
+  aICreditReservation_insert(
+    """
+    Data object to insert into the table.
+    """
+    data: AICreditReservation_Data!
+  ): AICreditReservation_KeyOutput! @fdc_generated(from: "AICreditReservation", purpose: INSERT_SINGLE)
+  """
+  ✨ Insert a single `AIModelRegistry` into the table and return its key. Columns not specified in `data` will receive defaults (e.g. `null`).
+  """
+  aIModelRegistry_insert(
+    """
+    Data object to insert into the table.
+    """
+    data: AIModelRegistry_Data!
+  ): AIModelRegistry_KeyOutput! @fdc_generated(from: "AIModelRegistry", purpose: INSERT_SINGLE)
+  """
+  ✨ Insert a single `AIUsageLog` into the table and return its key. Columns not specified in `data` will receive defaults (e.g. `null`).
+  """
+  aIUsageLog_insert(
+    """
+    Data object to insert into the table.
+    """
+    data: AIUsageLog_Data!
+  ): AIUsageLog_KeyOutput! @fdc_generated(from: "AIUsageLog", purpose: INSERT_SINGLE)
+  """
+  ✨ Insert a single `Flashcard` into the table and return its key. Columns not specified in `data` will receive defaults (e.g. `null`).
+  """
+  flashcard_insert(
+    """
+    Data object to insert into the table.
+    """
+    data: Flashcard_Data!
+  ): Flashcard_KeyOutput! @fdc_generated(from: "Flashcard", purpose: INSERT_SINGLE)
+  """
+  ✨ Insert a single `FlashcardDeck` into the table and return its key. Columns not specified in `data` will receive defaults (e.g. `null`).
+  """
+  flashcardDeck_insert(
+    """
+    Data object to insert into the table.
+    """
+    data: FlashcardDeck_Data!
+  ): FlashcardDeck_KeyOutput! @fdc_generated(from: "FlashcardDeck", purpose: INSERT_SINGLE)
+  """
+  ✨ Insert a single `GamificationProfile` into the table and return its key. Columns not specified in `data` will receive defaults (e.g. `null`).
+  """
+  gamificationProfile_insert(
+    """
+    Data object to insert into the table.
+    """
+    data: GamificationProfile_Data!
+  ): GamificationProfile_KeyOutput! @fdc_generated(from: "GamificationProfile", purpose: INSERT_SINGLE)
+  """
+  ✨ Insert a single `Note` into the table and return its key. Columns not specified in `data` will receive defaults (e.g. `null`).
+  """
+  note_insert(
+    """
+    Data object to insert into the table.
+    """
+    data: Note_Data!
+  ): Note_KeyOutput! @fdc_generated(from: "Note", purpose: INSERT_SINGLE)
+  """
+  ✨ Insert a single `Payment` into the table and return its key. Columns not specified in `data` will receive defaults (e.g. `null`).
+  """
+  payment_insert(
+    """
+    Data object to insert into the table.
+    """
+    data: Payment_Data!
+  ): Payment_KeyOutput! @fdc_generated(from: "Payment", purpose: INSERT_SINGLE)
+  """
+  ✨ Insert a single `Profile` into the table and return its key. Columns not specified in `data` will receive defaults (e.g. `null`).
+  """
+  profile_insert(
+    """
+    Data object to insert into the table.
+    """
+    data: Profile_Data!
+  ): Profile_KeyOutput! @fdc_generated(from: "Profile", purpose: INSERT_SINGLE)
+  """
+  ✨ Insert a single `Quiz` into the table and return its key. Columns not specified in `data` will receive defaults (e.g. `null`).
+  """
+  quiz_insert(
+    """
+    Data object to insert into the table.
+    """
+    data: Quiz_Data!
+  ): Quiz_KeyOutput! @fdc_generated(from: "Quiz", purpose: INSERT_SINGLE)
+  """
+  ✨ Insert a single `QuizAttempt` into the table and return its key. Columns not specified in `data` will receive defaults (e.g. `null`).
+  """
+  quizAttempt_insert(
+    """
+    Data object to insert into the table.
+    """
+    data: QuizAttempt_Data!
+  ): QuizAttempt_KeyOutput! @fdc_generated(from: "QuizAttempt", purpose: INSERT_SINGLE)
+  """
+  ✨ Insert a single `QuizQuestion` into the table and return its key. Columns not specified in `data` will receive defaults (e.g. `null`).
+  """
+  quizQuestion_insert(
+    """
+    Data object to insert into the table.
+    """
+    data: QuizQuestion_Data!
+  ): QuizQuestion_KeyOutput! @fdc_generated(from: "QuizQuestion", purpose: INSERT_SINGLE)
+  """
+  ✨ Insert a single `StudyPlan` into the table and return its key. Columns not specified in `data` will receive defaults (e.g. `null`).
+  """
+  studyPlan_insert(
+    """
+    Data object to insert into the table.
+    """
+    data: StudyPlan_Data!
+  ): StudyPlan_KeyOutput! @fdc_generated(from: "StudyPlan", purpose: INSERT_SINGLE)
+  """
+  ✨ Insert a single `StudyPreference` into the table and return its key. Columns not specified in `data` will receive defaults (e.g. `null`).
+  """
+  studyPreference_insert(
+    """
+    Data object to insert into the table.
+    """
+    data: StudyPreference_Data!
+  ): StudyPreference_KeyOutput! @fdc_generated(from: "StudyPreference", purpose: INSERT_SINGLE)
+  """
+  ✨ Insert a single `StudyTask` into the table and return its key. Columns not specified in `data` will receive defaults (e.g. `null`).
+  """
+  studyTask_insert(
+    """
+    Data object to insert into the table.
+    """
+    data: StudyTask_Data!
+  ): StudyTask_KeyOutput! @fdc_generated(from: "StudyTask", purpose: INSERT_SINGLE)
+  """
+  ✨ Insert a single `Subject` into the table and return its key. Columns not specified in `data` will receive defaults (e.g. `null`).
+  """
+  subject_insert(
+    """
+    Data object to insert into the table.
+    """
+    data: Subject_Data!
+  ): Subject_KeyOutput! @fdc_generated(from: "Subject", purpose: INSERT_SINGLE)
+  """
+  ✨ Insert a single `Topic` into the table and return its key. Columns not specified in `data` will receive defaults (e.g. `null`).
+  """
+  topic_insert(
+    """
+    Data object to insert into the table.
+    """
+    data: Topic_Data!
+  ): Topic_KeyOutput! @fdc_generated(from: "Topic", purpose: INSERT_SINGLE)
+  """
+  ✨ Insert a single `UserAchievement` into the table and return its key. Columns not specified in `data` will receive defaults (e.g. `null`).
+  """
+  userAchievement_insert(
+    """
+    Data object to insert into the table.
+    """
+    data: UserAchievement_Data!
+  ): UserAchievement_KeyOutput! @fdc_generated(from: "UserAchievement", purpose: INSERT_SINGLE)
+  """
+  ✨ Insert a single `UserSubscription` into the table and return its key. Columns not specified in `data` will receive defaults (e.g. `null`).
+  """
+  userSubscription_insert(
+    """
+    Data object to insert into the table.
+    """
+    data: UserSubscription_Data!
+  ): UserSubscription_KeyOutput! @fdc_generated(from: "UserSubscription", purpose: INSERT_SINGLE)
+  """
+  ✨ Insert `AICreditReservation` objects into the table and return their keys. Columns not specified in `data` will receive defaults (e.g. `null`).
+  """
+  aICreditReservation_insertMany(
+    """
+    List of data objects to insert into the table.
+    """
+    data: [AICreditReservation_Data!]!
+  ): [AICreditReservation_KeyOutput!]! @fdc_generated(from: "AICreditReservation", purpose: INSERT_MULTIPLE)
+  """
+  ✨ Insert `AIModelRegistry` objects into the table and return their keys. Columns not specified in `data` will receive defaults (e.g. `null`).
+  """
+  aIModelRegistry_insertMany(
+    """
+    List of data objects to insert into the table.
+    """
+    data: [AIModelRegistry_Data!]!
+  ): [AIModelRegistry_KeyOutput!]! @fdc_generated(from: "AIModelRegistry", purpose: INSERT_MULTIPLE)
+  """
+  ✨ Insert `AIUsageLog` objects into the table and return their keys. Columns not specified in `data` will receive defaults (e.g. `null`).
+  """
+  aIUsageLog_insertMany(
+    """
+    List of data objects to insert into the table.
+    """
+    data: [AIUsageLog_Data!]!
+  ): [AIUsageLog_KeyOutput!]! @fdc_generated(from: "AIUsageLog", purpose: INSERT_MULTIPLE)
+  """
+  ✨ Insert `Flashcard` objects into the table and return their keys. Columns not specified in `data` will receive defaults (e.g. `null`).
+  """
+  flashcard_insertMany(
+    """
+    List of data objects to insert into the table.
+    """
+    data: [Flashcard_Data!]!
+  ): [Flashcard_KeyOutput!]! @fdc_generated(from: "Flashcard", purpose: INSERT_MULTIPLE)
+  """
+  ✨ Insert `FlashcardDeck` objects into the table and return their keys. Columns not specified in `data` will receive defaults (e.g. `null`).
+  """
+  flashcardDeck_insertMany(
+    """
+    List of data objects to insert into the table.
+    """
+    data: [FlashcardDeck_Data!]!
+  ): [FlashcardDeck_KeyOutput!]! @fdc_generated(from: "FlashcardDeck", purpose: INSERT_MULTIPLE)
+  """
+  ✨ Insert `GamificationProfile` objects into the table and return their keys. Columns not specified in `data` will receive defaults (e.g. `null`).
+  """
+  gamificationProfile_insertMany(
+    """
+    List of data objects to insert into the table.
+    """
+    data: [GamificationProfile_Data!]!
+  ): [GamificationProfile_KeyOutput!]! @fdc_generated(from: "GamificationProfile", purpose: INSERT_MULTIPLE)
+  """
+  ✨ Insert `Note` objects into the table and return their keys. Columns not specified in `data` will receive defaults (e.g. `null`).
+  """
+  note_insertMany(
+    """
+    List of data objects to insert into the table.
+    """
+    data: [Note_Data!]!
+  ): [Note_KeyOutput!]! @fdc_generated(from: "Note", purpose: INSERT_MULTIPLE)
+  """
+  ✨ Insert `Payment` objects into the table and return their keys. Columns not specified in `data` will receive defaults (e.g. `null`).
+  """
+  payment_insertMany(
+    """
+    List of data objects to insert into the table.
+    """
+    data: [Payment_Data!]!
+  ): [Payment_KeyOutput!]! @fdc_generated(from: "Payment", purpose: INSERT_MULTIPLE)
+  """
+  ✨ Insert `Profile` objects into the table and return their keys. Columns not specified in `data` will receive defaults (e.g. `null`).
+  """
+  profile_insertMany(
+    """
+    List of data objects to insert into the table.
+    """
+    data: [Profile_Data!]!
+  ): [Profile_KeyOutput!]! @fdc_generated(from: "Profile", purpose: INSERT_MULTIPLE)
+  """
+  ✨ Insert `Quiz` objects into the table and return their keys. Columns not specified in `data` will receive defaults (e.g. `null`).
+  """
+  quiz_insertMany(
+    """
+    List of data objects to insert into the table.
+    """
+    data: [Quiz_Data!]!
+  ): [Quiz_KeyOutput!]! @fdc_generated(from: "Quiz", purpose: INSERT_MULTIPLE)
+  """
+  ✨ Insert `QuizAttempt` objects into the table and return their keys. Columns not specified in `data` will receive defaults (e.g. `null`).
+  """
+  quizAttempt_insertMany(
+    """
+    List of data objects to insert into the table.
+    """
+    data: [QuizAttempt_Data!]!
+  ): [QuizAttempt_KeyOutput!]! @fdc_generated(from: "QuizAttempt", purpose: INSERT_MULTIPLE)
+  """
+  ✨ Insert `QuizQuestion` objects into the table and return their keys. Columns not specified in `data` will receive defaults (e.g. `null`).
+  """
+  quizQuestion_insertMany(
+    """
+    List of data objects to insert into the table.
+    """
+    data: [QuizQuestion_Data!]!
+  ): [QuizQuestion_KeyOutput!]! @fdc_generated(from: "QuizQuestion", purpose: INSERT_MULTIPLE)
+  """
+  ✨ Insert `StudyPlan` objects into the table and return their keys. Columns not specified in `data` will receive defaults (e.g. `null`).
+  """
+  studyPlan_insertMany(
+    """
+    List of data objects to insert into the table.
+    """
+    data: [StudyPlan_Data!]!
+  ): [StudyPlan_KeyOutput!]! @fdc_generated(from: "StudyPlan", purpose: INSERT_MULTIPLE)
+  """
+  ✨ Insert `StudyPreference` objects into the table and return their keys. Columns not specified in `data` will receive defaults (e.g. `null`).
+  """
+  studyPreference_insertMany(
+    """
+    List of data objects to insert into the table.
+    """
+    data: [StudyPreference_Data!]!
+  ): [StudyPreference_KeyOutput!]! @fdc_generated(from: "StudyPreference", purpose: INSERT_MULTIPLE)
+  """
+  ✨ Insert `StudyTask` objects into the table and return their keys. Columns not specified in `data` will receive defaults (e.g. `null`).
+  """
+  studyTask_insertMany(
+    """
+    List of data objects to insert into the table.
+    """
+    data: [StudyTask_Data!]!
+  ): [StudyTask_KeyOutput!]! @fdc_generated(from: "StudyTask", purpose: INSERT_MULTIPLE)
+  """
+  ✨ Insert `Subject` objects into the table and return their keys. Columns not specified in `data` will receive defaults (e.g. `null`).
+  """
+  subject_insertMany(
+    """
+    List of data objects to insert into the table.
+    """
+    data: [Subject_Data!]!
+  ): [Subject_KeyOutput!]! @fdc_generated(from: "Subject", purpose: INSERT_MULTIPLE)
+  """
+  ✨ Insert `Topic` objects into the table and return their keys. Columns not specified in `data` will receive defaults (e.g. `null`).
+  """
+  topic_insertMany(
+    """
+    List of data objects to insert into the table.
+    """
+    data: [Topic_Data!]!
+  ): [Topic_KeyOutput!]! @fdc_generated(from: "Topic", purpose: INSERT_MULTIPLE)
+  """
+  ✨ Insert `UserAchievement` objects into the table and return their keys. Columns not specified in `data` will receive defaults (e.g. `null`).
+  """
+  userAchievement_insertMany(
+    """
+    List of data objects to insert into the table.
+    """
+    data: [UserAchievement_Data!]!
+  ): [UserAchievement_KeyOutput!]! @fdc_generated(from: "UserAchievement", purpose: INSERT_MULTIPLE)
+  """
+  ✨ Insert `UserSubscription` objects into the table and return their keys. Columns not specified in `data` will receive defaults (e.g. `null`).
+  """
+  userSubscription_insertMany(
+    """
+    List of data objects to insert into the table.
+    """
+    data: [UserSubscription_Data!]!
+  ): [UserSubscription_KeyOutput!]! @fdc_generated(from: "UserSubscription", purpose: INSERT_MULTIPLE)
+  """
+  ✨ Insert or update a single `AICreditReservation` into the table, based on the primary key. Returns the key of the newly inserted or existing updated `AICreditReservation`.
+  """
+  aICreditReservation_upsert(
+    """
+    Data object to insert or update if it already exists.
+    """
+    data: AICreditReservation_Data!
+  ): AICreditReservation_KeyOutput! @fdc_generated(from: "AICreditReservation", purpose: UPSERT_SINGLE)
+  """
+  ✨ Insert or update a single `AIModelRegistry` into the table, based on the primary key. Returns the key of the newly inserted or existing updated `AIModelRegistry`.
+  """
+  aIModelRegistry_upsert(
+    """
+    Data object to insert or update if it already exists.
+    """
+    data: AIModelRegistry_Data!
+  ): AIModelRegistry_KeyOutput! @fdc_generated(from: "AIModelRegistry", purpose: UPSERT_SINGLE)
+  """
+  ✨ Insert or update a single `AIUsageLog` into the table, based on the primary key. Returns the key of the newly inserted or existing updated `AIUsageLog`.
+  """
+  aIUsageLog_upsert(
+    """
+    Data object to insert or update if it already exists.
+    """
+    data: AIUsageLog_Data!
+  ): AIUsageLog_KeyOutput! @fdc_generated(from: "AIUsageLog", purpose: UPSERT_SINGLE)
+  """
+  ✨ Insert or update a single `Flashcard` into the table, based on the primary key. Returns the key of the newly inserted or existing updated `Flashcard`.
+  """
+  flashcard_upsert(
+    """
+    Data object to insert or update if it already exists.
+    """
+    data: Flashcard_Data!
+  ): Flashcard_KeyOutput! @fdc_generated(from: "Flashcard", purpose: UPSERT_SINGLE)
+  """
+  ✨ Insert or update a single `FlashcardDeck` into the table, based on the primary key. Returns the key of the newly inserted or existing updated `FlashcardDeck`.
+  """
+  flashcardDeck_upsert(
+    """
+    Data object to insert or update if it already exists.
+    """
+    data: FlashcardDeck_Data!
+  ): FlashcardDeck_KeyOutput! @fdc_generated(from: "FlashcardDeck", purpose: UPSERT_SINGLE)
+  """
+  ✨ Insert or update a single `GamificationProfile` into the table, based on the primary key. Returns the key of the newly inserted or existing updated `GamificationProfile`.
+  """
+  gamificationProfile_upsert(
+    """
+    Data object to insert or update if it already exists.
+    """
+    data: GamificationProfile_Data!
+  ): GamificationProfile_KeyOutput! @fdc_generated(from: "GamificationProfile", purpose: UPSERT_SINGLE)
+  """
+  ✨ Insert or update a single `Note` into the table, based on the primary key. Returns the key of the newly inserted or existing updated `Note`.
+  """
+  note_upsert(
+    """
+    Data object to insert or update if it already exists.
+    """
+    data: Note_Data!
+  ): Note_KeyOutput! @fdc_generated(from: "Note", purpose: UPSERT_SINGLE)
+  """
+  ✨ Insert or update a single `Payment` into the table, based on the primary key. Returns the key of the newly inserted or existing updated `Payment`.
+  """
+  payment_upsert(
+    """
+    Data object to insert or update if it already exists.
+    """
+    data: Payment_Data!
+  ): Payment_KeyOutput! @fdc_generated(from: "Payment", purpose: UPSERT_SINGLE)
+  """
+  ✨ Insert or update a single `Profile` into the table, based on the primary key. Returns the key of the newly inserted or existing updated `Profile`.
+  """
+  profile_upsert(
+    """
+    Data object to insert or update if it already exists.
+    """
+    data: Profile_Data!
+  ): Profile_KeyOutput! @fdc_generated(from: "Profile", purpose: UPSERT_SINGLE)
+  """
+  ✨ Insert or update a single `Quiz` into the table, based on the primary key. Returns the key of the newly inserted or existing updated `Quiz`.
+  """
+  quiz_upsert(
+    """
+    Data object to insert or update if it already exists.
+    """
+    data: Quiz_Data!
+  ): Quiz_KeyOutput! @fdc_generated(from: "Quiz", purpose: UPSERT_SINGLE)
+  """
+  ✨ Insert or update a single `QuizAttempt` into the table, based on the primary key. Returns the key of the newly inserted or existing updated `QuizAttempt`.
+  """
+  quizAttempt_upsert(
+    """
+    Data object to insert or update if it already exists.
+    """
+    data: QuizAttempt_Data!
+  ): QuizAttempt_KeyOutput! @fdc_generated(from: "QuizAttempt", purpose: UPSERT_SINGLE)
+  """
+  ✨ Insert or update a single `QuizQuestion` into the table, based on the primary key. Returns the key of the newly inserted or existing updated `QuizQuestion`.
+  """
+  quizQuestion_upsert(
+    """
+    Data object to insert or update if it already exists.
+    """
+    data: QuizQuestion_Data!
+  ): QuizQuestion_KeyOutput! @fdc_generated(from: "QuizQuestion", purpose: UPSERT_SINGLE)
+  """
+  ✨ Insert or update a single `StudyPlan` into the table, based on the primary key. Returns the key of the newly inserted or existing updated `StudyPlan`.
+  """
+  studyPlan_upsert(
+    """
+    Data object to insert or update if it already exists.
+    """
+    data: StudyPlan_Data!
+  ): StudyPlan_KeyOutput! @fdc_generated(from: "StudyPlan", purpose: UPSERT_SINGLE)
+  """
+  ✨ Insert or update a single `StudyPreference` into the table, based on the primary key. Returns the key of the newly inserted or existing updated `StudyPreference`.
+  """
+  studyPreference_upsert(
+    """
+    Data object to insert or update if it already exists.
+    """
+    data: StudyPreference_Data!
+  ): StudyPreference_KeyOutput! @fdc_generated(from: "StudyPreference", purpose: UPSERT_SINGLE)
+  """
+  ✨ Insert or update a single `StudyTask` into the table, based on the primary key. Returns the key of the newly inserted or existing updated `StudyTask`.
+  """
+  studyTask_upsert(
+    """
+    Data object to insert or update if it already exists.
+    """
+    data: StudyTask_Data!
+  ): StudyTask_KeyOutput! @fdc_generated(from: "StudyTask", purpose: UPSERT_SINGLE)
+  """
+  ✨ Insert or update a single `Subject` into the table, based on the primary key. Returns the key of the newly inserted or existing updated `Subject`.
+  """
+  subject_upsert(
+    """
+    Data object to insert or update if it already exists.
+    """
+    data: Subject_Data!
+  ): Subject_KeyOutput! @fdc_generated(from: "Subject", purpose: UPSERT_SINGLE)
+  """
+  ✨ Insert or update a single `Topic` into the table, based on the primary key. Returns the key of the newly inserted or existing updated `Topic`.
+  """
+  topic_upsert(
+    """
+    Data object to insert or update if it already exists.
+    """
+    data: Topic_Data!
+  ): Topic_KeyOutput! @fdc_generated(from: "Topic", purpose: UPSERT_SINGLE)
+  """
+  ✨ Insert or update a single `UserAchievement` into the table, based on the primary key. Returns the key of the newly inserted or existing updated `UserAchievement`.
+  """
+  userAchievement_upsert(
+    """
+    Data object to insert or update if it already exists.
+    """
+    data: UserAchievement_Data!
+  ): UserAchievement_KeyOutput! @fdc_generated(from: "UserAchievement", purpose: UPSERT_SINGLE)
+  """
+  ✨ Insert or update a single `UserSubscription` into the table, based on the primary key. Returns the key of the newly inserted or existing updated `UserSubscription`.
+  """
+  userSubscription_upsert(
+    """
+    Data object to insert or update if it already exists.
+    """
+    data: UserSubscription_Data!
+  ): UserSubscription_KeyOutput! @fdc_generated(from: "UserSubscription", purpose: UPSERT_SINGLE)
+  """
+  ✨ Insert or update `AICreditReservation` objects into the table, based on the primary key. Returns the key of the newly inserted or existing updated `AICreditReservation`.
+  """
+  aICreditReservation_upsertMany(
+    """
+    List of data objects to insert or update if it already exists.
+    """
+    data: [AICreditReservation_Data!]!
+  ): [AICreditReservation_KeyOutput!]! @fdc_generated(from: "AICreditReservation", purpose: UPSERT_MULTIPLE)
+  """
+  ✨ Insert or update `AIModelRegistry` objects into the table, based on the primary key. Returns the key of the newly inserted or existing updated `AIModelRegistry`.
+  """
+  aIModelRegistry_upsertMany(
+    """
+    List of data objects to insert or update if it already exists.
+    """
+    data: [AIModelRegistry_Data!]!
+  ): [AIModelRegistry_KeyOutput!]! @fdc_generated(from: "AIModelRegistry", purpose: UPSERT_MULTIPLE)
+  """
+  ✨ Insert or update `AIUsageLog` objects into the table, based on the primary key. Returns the key of the newly inserted or existing updated `AIUsageLog`.
+  """
+  aIUsageLog_upsertMany(
+    """
+    List of data objects to insert or update if it already exists.
+    """
+    data: [AIUsageLog_Data!]!
+  ): [AIUsageLog_KeyOutput!]! @fdc_generated(from: "AIUsageLog", purpose: UPSERT_MULTIPLE)
+  """
+  ✨ Insert or update `Flashcard` objects into the table, based on the primary key. Returns the key of the newly inserted or existing updated `Flashcard`.
+  """
+  flashcard_upsertMany(
+    """
+    List of data objects to insert or update if it already exists.
+    """
+    data: [Flashcard_Data!]!
+  ): [Flashcard_KeyOutput!]! @fdc_generated(from: "Flashcard", purpose: UPSERT_MULTIPLE)
+  """
+  ✨ Insert or update `FlashcardDeck` objects into the table, based on the primary key. Returns the key of the newly inserted or existing updated `FlashcardDeck`.
+  """
+  flashcardDeck_upsertMany(
+    """
+    List of data objects to insert or update if it already exists.
+    """
+    data: [FlashcardDeck_Data!]!
+  ): [FlashcardDeck_KeyOutput!]! @fdc_generated(from: "FlashcardDeck", purpose: UPSERT_MULTIPLE)
+  """
+  ✨ Insert or update `GamificationProfile` objects into the table, based on the primary key. Returns the key of the newly inserted or existing updated `GamificationProfile`.
+  """
+  gamificationProfile_upsertMany(
+    """
+    List of data objects to insert or update if it already exists.
+    """
+    data: [GamificationProfile_Data!]!
+  ): [GamificationProfile_KeyOutput!]! @fdc_generated(from: "GamificationProfile", purpose: UPSERT_MULTIPLE)
+  """
+  ✨ Insert or update `Note` objects into the table, based on the primary key. Returns the key of the newly inserted or existing updated `Note`.
+  """
+  note_upsertMany(
+    """
+    List of data objects to insert or update if it already exists.
+    """
+    data: [Note_Data!]!
+  ): [Note_KeyOutput!]! @fdc_generated(from: "Note", purpose: UPSERT_MULTIPLE)
+  """
+  ✨ Insert or update `Payment` objects into the table, based on the primary key. Returns the key of the newly inserted or existing updated `Payment`.
+  """
+  payment_upsertMany(
+    """
+    List of data objects to insert or update if it already exists.
+    """
+    data: [Payment_Data!]!
+  ): [Payment_KeyOutput!]! @fdc_generated(from: "Payment", purpose: UPSERT_MULTIPLE)
+  """
+  ✨ Insert or update `Profile` objects into the table, based on the primary key. Returns the key of the newly inserted or existing updated `Profile`.
+  """
+  profile_upsertMany(
+    """
+    List of data objects to insert or update if it already exists.
+    """
+    data: [Profile_Data!]!
+  ): [Profile_KeyOutput!]! @fdc_generated(from: "Profile", purpose: UPSERT_MULTIPLE)
+  """
+  ✨ Insert or update `Quiz` objects into the table, based on the primary key. Returns the key of the newly inserted or existing updated `Quiz`.
+  """
+  quiz_upsertMany(
+    """
+    List of data objects to insert or update if it already exists.
+    """
+    data: [Quiz_Data!]!
+  ): [Quiz_KeyOutput!]! @fdc_generated(from: "Quiz", purpose: UPSERT_MULTIPLE)
+  """
+  ✨ Insert or update `QuizAttempt` objects into the table, based on the primary key. Returns the key of the newly inserted or existing updated `QuizAttempt`.
+  """
+  quizAttempt_upsertMany(
+    """
+    List of data objects to insert or update if it already exists.
+    """
+    data: [QuizAttempt_Data!]!
+  ): [QuizAttempt_KeyOutput!]! @fdc_generated(from: "QuizAttempt", purpose: UPSERT_MULTIPLE)
+  """
+  ✨ Insert or update `QuizQuestion` objects into the table, based on the primary key. Returns the key of the newly inserted or existing updated `QuizQuestion`.
+  """
+  quizQuestion_upsertMany(
+    """
+    List of data objects to insert or update if it already exists.
+    """
+    data: [QuizQuestion_Data!]!
+  ): [QuizQuestion_KeyOutput!]! @fdc_generated(from: "QuizQuestion", purpose: UPSERT_MULTIPLE)
+  """
+  ✨ Insert or update `StudyPlan` objects into the table, based on the primary key. Returns the key of the newly inserted or existing updated `StudyPlan`.
+  """
+  studyPlan_upsertMany(
+    """
+    List of data objects to insert or update if it already exists.
+    """
+    data: [StudyPlan_Data!]!
+  ): [StudyPlan_KeyOutput!]! @fdc_generated(from: "StudyPlan", purpose: UPSERT_MULTIPLE)
+  """
+  ✨ Insert or update `StudyPreference` objects into the table, based on the primary key. Returns the key of the newly inserted or existing updated `StudyPreference`.
+  """
+  studyPreference_upsertMany(
+    """
+    List of data objects to insert or update if it already exists.
+    """
+    data: [StudyPreference_Data!]!
+  ): [StudyPreference_KeyOutput!]! @fdc_generated(from: "StudyPreference", purpose: UPSERT_MULTIPLE)
+  """
+  ✨ Insert or update `StudyTask` objects into the table, based on the primary key. Returns the key of the newly inserted or existing updated `StudyTask`.
+  """
+  studyTask_upsertMany(
+    """
+    List of data objects to insert or update if it already exists.
+    """
+    data: [StudyTask_Data!]!
+  ): [StudyTask_KeyOutput!]! @fdc_generated(from: "StudyTask", purpose: UPSERT_MULTIPLE)
+  """
+  ✨ Insert or update `Subject` objects into the table, based on the primary key. Returns the key of the newly inserted or existing updated `Subject`.
+  """
+  subject_upsertMany(
+    """
+    List of data objects to insert or update if it already exists.
+    """
+    data: [Subject_Data!]!
+  ): [Subject_KeyOutput!]! @fdc_generated(from: "Subject", purpose: UPSERT_MULTIPLE)
+  """
+  ✨ Insert or update `Topic` objects into the table, based on the primary key. Returns the key of the newly inserted or existing updated `Topic`.
+  """
+  topic_upsertMany(
+    """
+    List of data objects to insert or update if it already exists.
+    """
+    data: [Topic_Data!]!
+  ): [Topic_KeyOutput!]! @fdc_generated(from: "Topic", purpose: UPSERT_MULTIPLE)
+  """
+  ✨ Insert or update `UserAchievement` objects into the table, based on the primary key. Returns the key of the newly inserted or existing updated `UserAchievement`.
+  """
+  userAchievement_upsertMany(
+    """
+    List of data objects to insert or update if it already exists.
+    """
+    data: [UserAchievement_Data!]!
+  ): [UserAchievement_KeyOutput!]! @fdc_generated(from: "UserAchievement", purpose: UPSERT_MULTIPLE)
+  """
+  ✨ Insert or update `UserSubscription` objects into the table, based on the primary key. Returns the key of the newly inserted or existing updated `UserSubscription`.
+  """
+  userSubscription_upsertMany(
+    """
+    List of data objects to insert or update if it already exists.
+    """
+    data: [UserSubscription_Data!]!
+  ): [UserSubscription_KeyOutput!]! @fdc_generated(from: "UserSubscription", purpose: UPSERT_MULTIPLE)
+  """
+  ✨ Update a single `AICreditReservation` based on `id`, `key` or `first`, setting columns specified in `data`. Returns the key of the updated `AICreditReservation` or `null` if not found.
+  """
+  aICreditReservation_update(
+    """
+    The unique ID of the object.
+    """
+    id: UUID
+
+    """
+    The key used to identify the object.
+    """
+    key: AICreditReservation_Key
+
+    """
+    Fetch the first row based on the filters and ordering.
+    """
+    first: AICreditReservation_FirstRow
+
+    """
+    Data object containing fields to be updated.
+    """
+    data: AICreditReservation_Data!
+  ): AICreditReservation_KeyOutput @fdc_generated(from: "AICreditReservation", purpose: UPDATE_SINGLE)
+  """
+  ✨ Update a single `AIModelRegistry` based on `id`, `key` or `first`, setting columns specified in `data`. Returns the key of the updated `AIModelRegistry` or `null` if not found.
+  """
+  aIModelRegistry_update(
+    """
+    The unique ID of the object.
+    """
+    id: String
+
+    """
+    ✨ `_expr` server value variant of `id` (The unique ID of the object.)
+    """
+    id_expr: String_Expr
+
+    """
+    The key used to identify the object.
+    """
+    key: AIModelRegistry_Key
+
+    """
+    Fetch the first row based on the filters and ordering.
+    """
+    first: AIModelRegistry_FirstRow
+
+    """
+    Data object containing fields to be updated.
+    """
+    data: AIModelRegistry_Data!
+  ): AIModelRegistry_KeyOutput @fdc_generated(from: "AIModelRegistry", purpose: UPDATE_SINGLE)
+  """
+  ✨ Update a single `AIUsageLog` based on `id`, `key` or `first`, setting columns specified in `data`. Returns the key of the updated `AIUsageLog` or `null` if not found.
+  """
+  aIUsageLog_update(
+    """
+    The unique ID of the object.
+    """
+    id: UUID
+
+    """
+    The key used to identify the object.
+    """
+    key: AIUsageLog_Key
+
+    """
+    Fetch the first row based on the filters and ordering.
+    """
+    first: AIUsageLog_FirstRow
+
+    """
+    Data object containing fields to be updated.
+    """
+    data: AIUsageLog_Data!
+  ): AIUsageLog_KeyOutput @fdc_generated(from: "AIUsageLog", purpose: UPDATE_SINGLE)
+  """
+  ✨ Update a single `Flashcard` based on `id`, `key` or `first`, setting columns specified in `data`. Returns the key of the updated `Flashcard` or `null` if not found.
+  """
+  flashcard_update(
+    """
+    The unique ID of the object.
+    """
+    id: UUID
+
+    """
+    The key used to identify the object.
+    """
+    key: Flashcard_Key
+
+    """
+    Fetch the first row based on the filters and ordering.
+    """
+    first: Flashcard_FirstRow
+
+    """
+    Data object containing fields to be updated.
+    """
+    data: Flashcard_Data!
+  ): Flashcard_KeyOutput @fdc_generated(from: "Flashcard", purpose: UPDATE_SINGLE)
+  """
+  ✨ Update a single `FlashcardDeck` based on `id`, `key` or `first`, setting columns specified in `data`. Returns the key of the updated `FlashcardDeck` or `null` if not found.
+  """
+  flashcardDeck_update(
+    """
+    The unique ID of the object.
+    """
+    id: UUID
+
+    """
+    The key used to identify the object.
+    """
+    key: FlashcardDeck_Key
+
+    """
+    Fetch the first row based on the filters and ordering.
+    """
+    first: FlashcardDeck_FirstRow
+
+    """
+    Data object containing fields to be updated.
+    """
+    data: FlashcardDeck_Data!
+  ): FlashcardDeck_KeyOutput @fdc_generated(from: "FlashcardDeck", purpose: UPDATE_SINGLE)
+  """
+  ✨ Update a single `GamificationProfile` based on `id`, `key` or `first`, setting columns specified in `data`. Returns the key of the updated `GamificationProfile` or `null` if not found.
+  """
+  gamificationProfile_update(
+    """
+    The unique ID of the object.
+    """
+    id: UUID
+
+    """
+    The key used to identify the object.
+    """
+    key: GamificationProfile_Key
+
+    """
+    Fetch the first row based on the filters and ordering.
+    """
+    first: GamificationProfile_FirstRow
+
+    """
+    Data object containing fields to be updated.
+    """
+    data: GamificationProfile_Data!
+  ): GamificationProfile_KeyOutput @fdc_generated(from: "GamificationProfile", purpose: UPDATE_SINGLE)
+  """
+  ✨ Update a single `Note` based on `id`, `key` or `first`, setting columns specified in `data`. Returns the key of the updated `Note` or `null` if not found.
+  """
+  note_update(
+    """
+    The unique ID of the object.
+    """
+    id: UUID
+
+    """
+    The key used to identify the object.
+    """
+    key: Note_Key
+
+    """
+    Fetch the first row based on the filters and ordering.
+    """
+    first: Note_FirstRow
+
+    """
+    Data object containing fields to be updated.
+    """
+    data: Note_Data!
+  ): Note_KeyOutput @fdc_generated(from: "Note", purpose: UPDATE_SINGLE)
+  """
+  ✨ Update a single `Payment` based on `id`, `key` or `first`, setting columns specified in `data`. Returns the key of the updated `Payment` or `null` if not found.
+  """
+  payment_update(
+    """
+    The unique ID of the object.
+    """
+    id: UUID
+
+    """
+    The key used to identify the object.
+    """
+    key: Payment_Key
+
+    """
+    Fetch the first row based on the filters and ordering.
+    """
+    first: Payment_FirstRow
+
+    """
+    Data object containing fields to be updated.
+    """
+    data: Payment_Data!
+  ): Payment_KeyOutput @fdc_generated(from: "Payment", purpose: UPDATE_SINGLE)
+  """
+  ✨ Update a single `Profile` based on `id`, `key` or `first`, setting columns specified in `data`. Returns the key of the updated `Profile` or `null` if not found.
+  """
+  profile_update(
+    """
+    The unique ID of the object.
+    """
+    id: UUID
+
+    """
+    The key used to identify the object.
+    """
+    key: Profile_Key
+
+    """
+    Fetch the first row based on the filters and ordering.
+    """
+    first: Profile_FirstRow
+
+    """
+    Data object containing fields to be updated.
+    """
+    data: Profile_Data!
+  ): Profile_KeyOutput @fdc_generated(from: "Profile", purpose: UPDATE_SINGLE)
+  """
+  ✨ Update a single `Quiz` based on `id`, `key` or `first`, setting columns specified in `data`. Returns the key of the updated `Quiz` or `null` if not found.
+  """
+  quiz_update(
+    """
+    The unique ID of the object.
+    """
+    id: UUID
+
+    """
+    The key used to identify the object.
+    """
+    key: Quiz_Key
+
+    """
+    Fetch the first row based on the filters and ordering.
+    """
+    first: Quiz_FirstRow
+
+    """
+    Data object containing fields to be updated.
+    """
+    data: Quiz_Data!
+  ): Quiz_KeyOutput @fdc_generated(from: "Quiz", purpose: UPDATE_SINGLE)
+  """
+  ✨ Update a single `QuizAttempt` based on `id`, `key` or `first`, setting columns specified in `data`. Returns the key of the updated `QuizAttempt` or `null` if not found.
+  """
+  quizAttempt_update(
+    """
+    The unique ID of the object.
+    """
+    id: UUID
+
+    """
+    The key used to identify the object.
+    """
+    key: QuizAttempt_Key
+
+    """
+    Fetch the first row based on the filters and ordering.
+    """
+    first: QuizAttempt_FirstRow
+
+    """
+    Data object containing fields to be updated.
+    """
+    data: QuizAttempt_Data!
+  ): QuizAttempt_KeyOutput @fdc_generated(from: "QuizAttempt", purpose: UPDATE_SINGLE)
+  """
+  ✨ Update a single `QuizQuestion` based on `id`, `key` or `first`, setting columns specified in `data`. Returns the key of the updated `QuizQuestion` or `null` if not found.
+  """
+  quizQuestion_update(
+    """
+    The unique ID of the object.
+    """
+    id: UUID
+
+    """
+    The key used to identify the object.
+    """
+    key: QuizQuestion_Key
+
+    """
+    Fetch the first row based on the filters and ordering.
+    """
+    first: QuizQuestion_FirstRow
+
+    """
+    Data object containing fields to be updated.
+    """
+    data: QuizQuestion_Data!
+  ): QuizQuestion_KeyOutput @fdc_generated(from: "QuizQuestion", purpose: UPDATE_SINGLE)
+  """
+  ✨ Update a single `StudyPlan` based on `id`, `key` or `first`, setting columns specified in `data`. Returns the key of the updated `StudyPlan` or `null` if not found.
+  """
+  studyPlan_update(
+    """
+    The unique ID of the object.
+    """
+    id: UUID
+
+    """
+    The key used to identify the object.
+    """
+    key: StudyPlan_Key
+
+    """
+    Fetch the first row based on the filters and ordering.
+    """
+    first: StudyPlan_FirstRow
+
+    """
+    Data object containing fields to be updated.
+    """
+    data: StudyPlan_Data!
+  ): StudyPlan_KeyOutput @fdc_generated(from: "StudyPlan", purpose: UPDATE_SINGLE)
+  """
+  ✨ Update a single `StudyPreference` based on `id`, `key` or `first`, setting columns specified in `data`. Returns the key of the updated `StudyPreference` or `null` if not found.
+  """
+  studyPreference_update(
+    """
+    The unique ID of the object.
+    """
+    id: UUID
+
+    """
+    The key used to identify the object.
+    """
+    key: StudyPreference_Key
+
+    """
+    Fetch the first row based on the filters and ordering.
+    """
+    first: StudyPreference_FirstRow
+
+    """
+    Data object containing fields to be updated.
+    """
+    data: StudyPreference_Data!
+  ): StudyPreference_KeyOutput @fdc_generated(from: "StudyPreference", purpose: UPDATE_SINGLE)
+  """
+  ✨ Update a single `StudyTask` based on `id`, `key` or `first`, setting columns specified in `data`. Returns the key of the updated `StudyTask` or `null` if not found.
+  """
+  studyTask_update(
+    """
+    The unique ID of the object.
+    """
+    id: UUID
+
+    """
+    The key used to identify the object.
+    """
+    key: StudyTask_Key
+
+    """
+    Fetch the first row based on the filters and ordering.
+    """
+    first: StudyTask_FirstRow
+
+    """
+    Data object containing fields to be updated.
+    """
+    data: StudyTask_Data!
+  ): StudyTask_KeyOutput @fdc_generated(from: "StudyTask", purpose: UPDATE_SINGLE)
+  """
+  ✨ Update a single `Subject` based on `id`, `key` or `first`, setting columns specified in `data`. Returns the key of the updated `Subject` or `null` if not found.
+  """
+  subject_update(
+    """
+    The unique ID of the object.
+    """
+    id: UUID
+
+    """
+    The key used to identify the object.
+    """
+    key: Subject_Key
+
+    """
+    Fetch the first row based on the filters and ordering.
+    """
+    first: Subject_FirstRow
+
+    """
+    Data object containing fields to be updated.
+    """
+    data: Subject_Data!
+  ): Subject_KeyOutput @fdc_generated(from: "Subject", purpose: UPDATE_SINGLE)
+  """
+  ✨ Update a single `Topic` based on `id`, `key` or `first`, setting columns specified in `data`. Returns the key of the updated `Topic` or `null` if not found.
+  """
+  topic_update(
+    """
+    The unique ID of the object.
+    """
+    id: UUID
+
+    """
+    The key used to identify the object.
+    """
+    key: Topic_Key
+
+    """
+    Fetch the first row based on the filters and ordering.
+    """
+    first: Topic_FirstRow
+
+    """
+    Data object containing fields to be updated.
+    """
+    data: Topic_Data!
+  ): Topic_KeyOutput @fdc_generated(from: "Topic", purpose: UPDATE_SINGLE)
+  """
+  ✨ Update a single `UserAchievement` based on `id`, `key` or `first`, setting columns specified in `data`. Returns the key of the updated `UserAchievement` or `null` if not found.
+  """
+  userAchievement_update(
+    """
+    The unique ID of the object.
+    """
+    id: UUID
+
+    """
+    The key used to identify the object.
+    """
+    key: UserAchievement_Key
+
+    """
+    Fetch the first row based on the filters and ordering.
+    """
+    first: UserAchievement_FirstRow
+
+    """
+    Data object containing fields to be updated.
+    """
+    data: UserAchievement_Data!
+  ): UserAchievement_KeyOutput @fdc_generated(from: "UserAchievement", purpose: UPDATE_SINGLE)
+  """
+  ✨ Update a single `UserSubscription` based on `id`, `key` or `first`, setting columns specified in `data`. Returns the key of the updated `UserSubscription` or `null` if not found.
+  """
+  userSubscription_update(
+    """
+    The unique ID of the object.
+    """
+    id: UUID
+
+    """
+    The key used to identify the object.
+    """
+    key: UserSubscription_Key
+
+    """
+    Fetch the first row based on the filters and ordering.
+    """
+    first: UserSubscription_FirstRow
+
+    """
+    Data object containing fields to be updated.
+    """
+    data: UserSubscription_Data!
+  ): UserSubscription_KeyOutput @fdc_generated(from: "UserSubscription", purpose: UPDATE_SINGLE)
+  """
+  ✨ Update `AICreditReservation` objects matching `where` conditions (or `all`, if true) according to `data`. Returns the number of rows updated.
+  """
+  aICreditReservation_updateMany(
+    """
+    Filter condition to specify which rows to update.
+    """
+    where: AICreditReservation_Filter
+
+    """
+    Set to true to update all rows.
+    """
+    all: Boolean = false
+
+    """
+    Data object containing fields to update.
+    """
+    data: AICreditReservation_Data!
+  ): Int! @fdc_generated(from: "AICreditReservation", purpose: UPDATE_MULTIPLE)
+  """
+  ✨ Update `AIModelRegistry` objects matching `where` conditions (or `all`, if true) according to `data`. Returns the number of rows updated.
+  """
+  aIModelRegistry_updateMany(
+    """
+    Filter condition to specify which rows to update.
+    """
+    where: AIModelRegistry_Filter
+
+    """
+    Set to true to update all rows.
+    """
+    all: Boolean = false
+
+    """
+    Data object containing fields to update.
+    """
+    data: AIModelRegistry_Data!
+  ): Int! @fdc_generated(from: "AIModelRegistry", purpose: UPDATE_MULTIPLE)
+  """
+  ✨ Update `AIUsageLog` objects matching `where` conditions (or `all`, if true) according to `data`. Returns the number of rows updated.
+  """
+  aIUsageLog_updateMany(
+    """
+    Filter condition to specify which rows to update.
+    """
+    where: AIUsageLog_Filter
+
+    """
+    Set to true to update all rows.
+    """
+    all: Boolean = false
+
+    """
+    Data object containing fields to update.
+    """
+    data: AIUsageLog_Data!
+  ): Int! @fdc_generated(from: "AIUsageLog", purpose: UPDATE_MULTIPLE)
+  """
+  ✨ Update `Flashcard` objects matching `where` conditions (or `all`, if true) according to `data`. Returns the number of rows updated.
+  """
+  flashcard_updateMany(
+    """
+    Filter condition to specify which rows to update.
+    """
+    where: Flashcard_Filter
+
+    """
+    Set to true to update all rows.
+    """
+    all: Boolean = false
+
+    """
+    Data object containing fields to update.
+    """
+    data: Flashcard_Data!
+  ): Int! @fdc_generated(from: "Flashcard", purpose: UPDATE_MULTIPLE)
+  """
+  ✨ Update `FlashcardDeck` objects matching `where` conditions (or `all`, if true) according to `data`. Returns the number of rows updated.
+  """
+  flashcardDeck_updateMany(
+    """
+    Filter condition to specify which rows to update.
+    """
+    where: FlashcardDeck_Filter
+
+    """
+    Set to true to update all rows.
+    """
+    all: Boolean = false
+
+    """
+    Data object containing fields to update.
+    """
+    data: FlashcardDeck_Data!
+  ): Int! @fdc_generated(from: "FlashcardDeck", purpose: UPDATE_MULTIPLE)
+  """
+  ✨ Update `GamificationProfile` objects matching `where` conditions (or `all`, if true) according to `data`. Returns the number of rows updated.
+  """
+  gamificationProfile_updateMany(
+    """
+    Filter condition to specify which rows to update.
+    """
+    where: GamificationProfile_Filter
+
+    """
+    Set to true to update all rows.
+    """
+    all: Boolean = false
+
+    """
+    Data object containing fields to update.
+    """
+    data: GamificationProfile_Data!
+  ): Int! @fdc_generated(from: "GamificationProfile", purpose: UPDATE_MULTIPLE)
+  """
+  ✨ Update `Note` objects matching `where` conditions (or `all`, if true) according to `data`. Returns the number of rows updated.
+  """
+  note_updateMany(
+    """
+    Filter condition to specify which rows to update.
+    """
+    where: Note_Filter
+
+    """
+    Set to true to update all rows.
+    """
+    all: Boolean = false
+
+    """
+    Data object containing fields to update.
+    """
+    data: Note_Data!
+  ): Int! @fdc_generated(from: "Note", purpose: UPDATE_MULTIPLE)
+  """
+  ✨ Update `Payment` objects matching `where` conditions (or `all`, if true) according to `data`. Returns the number of rows updated.
+  """
+  payment_updateMany(
+    """
+    Filter condition to specify which rows to update.
+    """
+    where: Payment_Filter
+
+    """
+    Set to true to update all rows.
+    """
+    all: Boolean = false
+
+    """
+    Data object containing fields to update.
+    """
+    data: Payment_Data!
+  ): Int! @fdc_generated(from: "Payment", purpose: UPDATE_MULTIPLE)
+  """
+  ✨ Update `Profile` objects matching `where` conditions (or `all`, if true) according to `data`. Returns the number of rows updated.
+  """
+  profile_updateMany(
+    """
+    Filter condition to specify which rows to update.
+    """
+    where: Profile_Filter
+
+    """
+    Set to true to update all rows.
+    """
+    all: Boolean = false
+
+    """
+    Data object containing fields to update.
+    """
+    data: Profile_Data!
+  ): Int! @fdc_generated(from: "Profile", purpose: UPDATE_MULTIPLE)
+  """
+  ✨ Update `Quiz` objects matching `where` conditions (or `all`, if true) according to `data`. Returns the number of rows updated.
+  """
+  quiz_updateMany(
+    """
+    Filter condition to specify which rows to update.
+    """
+    where: Quiz_Filter
+
+    """
+    Set to true to update all rows.
+    """
+    all: Boolean = false
+
+    """
+    Data object containing fields to update.
+    """
+    data: Quiz_Data!
+  ): Int! @fdc_generated(from: "Quiz", purpose: UPDATE_MULTIPLE)
+  """
+  ✨ Update `QuizAttempt` objects matching `where` conditions (or `all`, if true) according to `data`. Returns the number of rows updated.
+  """
+  quizAttempt_updateMany(
+    """
+    Filter condition to specify which rows to update.
+    """
+    where: QuizAttempt_Filter
+
+    """
+    Set to true to update all rows.
+    """
+    all: Boolean = false
+
+    """
+    Data object containing fields to update.
+    """
+    data: QuizAttempt_Data!
+  ): Int! @fdc_generated(from: "QuizAttempt", purpose: UPDATE_MULTIPLE)
+  """
+  ✨ Update `QuizQuestion` objects matching `where` conditions (or `all`, if true) according to `data`. Returns the number of rows updated.
+  """
+  quizQuestion_updateMany(
+    """
+    Filter condition to specify which rows to update.
+    """
+    where: QuizQuestion_Filter
+
+    """
+    Set to true to update all rows.
+    """
+    all: Boolean = false
+
+    """
+    Data object containing fields to update.
+    """
+    data: QuizQuestion_Data!
+  ): Int! @fdc_generated(from: "QuizQuestion", purpose: UPDATE_MULTIPLE)
+  """
+  ✨ Update `StudyPlan` objects matching `where` conditions (or `all`, if true) according to `data`. Returns the number of rows updated.
+  """
+  studyPlan_updateMany(
+    """
+    Filter condition to specify which rows to update.
+    """
+    where: StudyPlan_Filter
+
+    """
+    Set to true to update all rows.
+    """
+    all: Boolean = false
+
+    """
+    Data object containing fields to update.
+    """
+    data: StudyPlan_Data!
+  ): Int! @fdc_generated(from: "StudyPlan", purpose: UPDATE_MULTIPLE)
+  """
+  ✨ Update `StudyPreference` objects matching `where` conditions (or `all`, if true) according to `data`. Returns the number of rows updated.
+  """
+  studyPreference_updateMany(
+    """
+    Filter condition to specify which rows to update.
+    """
+    where: StudyPreference_Filter
+
+    """
+    Set to true to update all rows.
+    """
+    all: Boolean = false
+
+    """
+    Data object containing fields to update.
+    """
+    data: StudyPreference_Data!
+  ): Int! @fdc_generated(from: "StudyPreference", purpose: UPDATE_MULTIPLE)
+  """
+  ✨ Update `StudyTask` objects matching `where` conditions (or `all`, if true) according to `data`. Returns the number of rows updated.
+  """
+  studyTask_updateMany(
+    """
+    Filter condition to specify which rows to update.
+    """
+    where: StudyTask_Filter
+
+    """
+    Set to true to update all rows.
+    """
+    all: Boolean = false
+
+    """
+    Data object containing fields to update.
+    """
+    data: StudyTask_Data!
+  ): Int! @fdc_generated(from: "StudyTask", purpose: UPDATE_MULTIPLE)
+  """
+  ✨ Update `Subject` objects matching `where` conditions (or `all`, if true) according to `data`. Returns the number of rows updated.
+  """
+  subject_updateMany(
+    """
+    Filter condition to specify which rows to update.
+    """
+    where: Subject_Filter
+
+    """
+    Set to true to update all rows.
+    """
+    all: Boolean = false
+
+    """
+    Data object containing fields to update.
+    """
+    data: Subject_Data!
+  ): Int! @fdc_generated(from: "Subject", purpose: UPDATE_MULTIPLE)
+  """
+  ✨ Update `Topic` objects matching `where` conditions (or `all`, if true) according to `data`. Returns the number of rows updated.
+  """
+  topic_updateMany(
+    """
+    Filter condition to specify which rows to update.
+    """
+    where: Topic_Filter
+
+    """
+    Set to true to update all rows.
+    """
+    all: Boolean = false
+
+    """
+    Data object containing fields to update.
+    """
+    data: Topic_Data!
+  ): Int! @fdc_generated(from: "Topic", purpose: UPDATE_MULTIPLE)
+  """
+  ✨ Update `UserAchievement` objects matching `where` conditions (or `all`, if true) according to `data`. Returns the number of rows updated.
+  """
+  userAchievement_updateMany(
+    """
+    Filter condition to specify which rows to update.
+    """
+    where: UserAchievement_Filter
+
+    """
+    Set to true to update all rows.
+    """
+    all: Boolean = false
+
+    """
+    Data object containing fields to update.
+    """
+    data: UserAchievement_Data!
+  ): Int! @fdc_generated(from: "UserAchievement", purpose: UPDATE_MULTIPLE)
+  """
+  ✨ Update `UserSubscription` objects matching `where` conditions (or `all`, if true) according to `data`. Returns the number of rows updated.
+  """
+  userSubscription_updateMany(
+    """
+    Filter condition to specify which rows to update.
+    """
+    where: UserSubscription_Filter
+
+    """
+    Set to true to update all rows.
+    """
+    all: Boolean = false
+
+    """
+    Data object containing fields to update.
+    """
+    data: UserSubscription_Data!
+  ): Int! @fdc_generated(from: "UserSubscription", purpose: UPDATE_MULTIPLE)
+  """
+  ✨ Delete a single `AICreditReservation` based on `id`, `key` or `first` and return its key (or `null` if not found).
+  """
+  aICreditReservation_delete(
+    """
+    The unique ID of the object.
+    """
+    id: UUID
+
+    """
+    The key used to identify the object.
+    """
+    key: AICreditReservation_Key
+
+    """
+    Fetch the first row based on the filters and ordering.
+    """
+    first: AICreditReservation_FirstRow
+  ): AICreditReservation_KeyOutput @fdc_generated(from: "AICreditReservation", purpose: DELETE_SINGLE)
+  """
+  ✨ Delete a single `AIModelRegistry` based on `id`, `key` or `first` and return its key (or `null` if not found).
+  """
+  aIModelRegistry_delete(
+    """
+    The unique ID of the object.
+    """
+    id: String
+
+    """
+    ✨ `_expr` server value variant of `id` (The unique ID of the object.)
+    """
+    id_expr: String_Expr
+
+    """
+    The key used to identify the object.
+    """
+    key: AIModelRegistry_Key
+
+    """
+    Fetch the first row based on the filters and ordering.
+    """
+    first: AIModelRegistry_FirstRow
+  ): AIModelRegistry_KeyOutput @fdc_generated(from: "AIModelRegistry", purpose: DELETE_SINGLE)
+  """
+  ✨ Delete a single `AIUsageLog` based on `id`, `key` or `first` and return its key (or `null` if not found).
+  """
+  aIUsageLog_delete(
+    """
+    The unique ID of the object.
+    """
+    id: UUID
+
+    """
+    The key used to identify the object.
+    """
+    key: AIUsageLog_Key
+
+    """
+    Fetch the first row based on the filters and ordering.
+    """
+    first: AIUsageLog_FirstRow
+  ): AIUsageLog_KeyOutput @fdc_generated(from: "AIUsageLog", purpose: DELETE_SINGLE)
+  """
+  ✨ Delete a single `Flashcard` based on `id`, `key` or `first` and return its key (or `null` if not found).
+  """
+  flashcard_delete(
+    """
+    The unique ID of the object.
+    """
+    id: UUID
+
+    """
+    The key used to identify the object.
+    """
+    key: Flashcard_Key
+
+    """
+    Fetch the first row based on the filters and ordering.
+    """
+    first: Flashcard_FirstRow
+  ): Flashcard_KeyOutput @fdc_generated(from: "Flashcard", purpose: DELETE_SINGLE)
+  """
+  ✨ Delete a single `FlashcardDeck` based on `id`, `key` or `first` and return its key (or `null` if not found).
+  """
+  flashcardDeck_delete(
+    """
+    The unique ID of the object.
+    """
+    id: UUID
+
+    """
+    The key used to identify the object.
+    """
+    key: FlashcardDeck_Key
+
+    """
+    Fetch the first row based on the filters and ordering.
+    """
+    first: FlashcardDeck_FirstRow
+  ): FlashcardDeck_KeyOutput @fdc_generated(from: "FlashcardDeck", purpose: DELETE_SINGLE)
+  """
+  ✨ Delete a single `GamificationProfile` based on `id`, `key` or `first` and return its key (or `null` if not found).
+  """
+  gamificationProfile_delete(
+    """
+    The unique ID of the object.
+    """
+    id: UUID
+
+    """
+    The key used to identify the object.
+    """
+    key: GamificationProfile_Key
+
+    """
+    Fetch the first row based on the filters and ordering.
+    """
+    first: GamificationProfile_FirstRow
+  ): GamificationProfile_KeyOutput @fdc_generated(from: "GamificationProfile", purpose: DELETE_SINGLE)
+  """
+  ✨ Delete a single `Note` based on `id`, `key` or `first` and return its key (or `null` if not found).
+  """
+  note_delete(
+    """
+    The unique ID of the object.
+    """
+    id: UUID
+
+    """
+    The key used to identify the object.
+    """
+    key: Note_Key
+
+    """
+    Fetch the first row based on the filters and ordering.
+    """
+    first: Note_FirstRow
+  ): Note_KeyOutput @fdc_generated(from: "Note", purpose: DELETE_SINGLE)
+  """
+  ✨ Delete a single `Payment` based on `id`, `key` or `first` and return its key (or `null` if not found).
+  """
+  payment_delete(
+    """
+    The unique ID of the object.
+    """
+    id: UUID
+
+    """
+    The key used to identify the object.
+    """
+    key: Payment_Key
+
+    """
+    Fetch the first row based on the filters and ordering.
+    """
+    first: Payment_FirstRow
+  ): Payment_KeyOutput @fdc_generated(from: "Payment", purpose: DELETE_SINGLE)
+  """
+  ✨ Delete a single `Profile` based on `id`, `key` or `first` and return its key (or `null` if not found).
+  """
+  profile_delete(
+    """
+    The unique ID of the object.
+    """
+    id: UUID
+
+    """
+    The key used to identify the object.
+    """
+    key: Profile_Key
+
+    """
+    Fetch the first row based on the filters and ordering.
+    """
+    first: Profile_FirstRow
+  ): Profile_KeyOutput @fdc_generated(from: "Profile", purpose: DELETE_SINGLE)
+  """
+  ✨ Delete a single `Quiz` based on `id`, `key` or `first` and return its key (or `null` if not found).
+  """
+  quiz_delete(
+    """
+    The unique ID of the object.
+    """
+    id: UUID
+
+    """
+    The key used to identify the object.
+    """
+    key: Quiz_Key
+
+    """
+    Fetch the first row based on the filters and ordering.
+    """
+    first: Quiz_FirstRow
+  ): Quiz_KeyOutput @fdc_generated(from: "Quiz", purpose: DELETE_SINGLE)
+  """
+  ✨ Delete a single `QuizAttempt` based on `id`, `key` or `first` and return its key (or `null` if not found).
+  """
+  quizAttempt_delete(
+    """
+    The unique ID of the object.
+    """
+    id: UUID
+
+    """
+    The key used to identify the object.
+    """
+    key: QuizAttempt_Key
+
+    """
+    Fetch the first row based on the filters and ordering.
+    """
+    first: QuizAttempt_FirstRow
+  ): QuizAttempt_KeyOutput @fdc_generated(from: "QuizAttempt", purpose: DELETE_SINGLE)
+  """
+  ✨ Delete a single `QuizQuestion` based on `id`, `key` or `first` and return its key (or `null` if not found).
+  """
+  quizQuestion_delete(
+    """
+    The unique ID of the object.
+    """
+    id: UUID
+
+    """
+    The key used to identify the object.
+    """
+    key: QuizQuestion_Key
+
+    """
+    Fetch the first row based on the filters and ordering.
+    """
+    first: QuizQuestion_FirstRow
+  ): QuizQuestion_KeyOutput @fdc_generated(from: "QuizQuestion", purpose: DELETE_SINGLE)
+  """
+  ✨ Delete a single `StudyPlan` based on `id`, `key` or `first` and return its key (or `null` if not found).
+  """
+  studyPlan_delete(
+    """
+    The unique ID of the object.
+    """
+    id: UUID
+
+    """
+    The key used to identify the object.
+    """
+    key: StudyPlan_Key
+
+    """
+    Fetch the first row based on the filters and ordering.
+    """
+    first: StudyPlan_FirstRow
+  ): StudyPlan_KeyOutput @fdc_generated(from: "StudyPlan", purpose: DELETE_SINGLE)
+  """
+  ✨ Delete a single `StudyPreference` based on `id`, `key` or `first` and return its key (or `null` if not found).
+  """
+  studyPreference_delete(
+    """
+    The unique ID of the object.
+    """
+    id: UUID
+
+    """
+    The key used to identify the object.
+    """
+    key: StudyPreference_Key
+
+    """
+    Fetch the first row based on the filters and ordering.
+    """
+    first: StudyPreference_FirstRow
+  ): StudyPreference_KeyOutput @fdc_generated(from: "StudyPreference", purpose: DELETE_SINGLE)
+  """
+  ✨ Delete a single `StudyTask` based on `id`, `key` or `first` and return its key (or `null` if not found).
+  """
+  studyTask_delete(
+    """
+    The unique ID of the object.
+    """
+    id: UUID
+
+    """
+    The key used to identify the object.
+    """
+    key: StudyTask_Key
+
+    """
+    Fetch the first row based on the filters and ordering.
+    """
+    first: StudyTask_FirstRow
+  ): StudyTask_KeyOutput @fdc_generated(from: "StudyTask", purpose: DELETE_SINGLE)
+  """
+  ✨ Delete a single `Subject` based on `id`, `key` or `first` and return its key (or `null` if not found).
+  """
+  subject_delete(
+    """
+    The unique ID of the object.
+    """
+    id: UUID
+
+    """
+    The key used to identify the object.
+    """
+    key: Subject_Key
+
+    """
+    Fetch the first row based on the filters and ordering.
+    """
+    first: Subject_FirstRow
+  ): Subject_KeyOutput @fdc_generated(from: "Subject", purpose: DELETE_SINGLE)
+  """
+  ✨ Delete a single `Topic` based on `id`, `key` or `first` and return its key (or `null` if not found).
+  """
+  topic_delete(
+    """
+    The unique ID of the object.
+    """
+    id: UUID
+
+    """
+    The key used to identify the object.
+    """
+    key: Topic_Key
+
+    """
+    Fetch the first row based on the filters and ordering.
+    """
+    first: Topic_FirstRow
+  ): Topic_KeyOutput @fdc_generated(from: "Topic", purpose: DELETE_SINGLE)
+  """
+  ✨ Delete a single `UserAchievement` based on `id`, `key` or `first` and return its key (or `null` if not found).
+  """
+  userAchievement_delete(
+    """
+    The unique ID of the object.
+    """
+    id: UUID
+
+    """
+    The key used to identify the object.
+    """
+    key: UserAchievement_Key
+
+    """
+    Fetch the first row based on the filters and ordering.
+    """
+    first: UserAchievement_FirstRow
+  ): UserAchievement_KeyOutput @fdc_generated(from: "UserAchievement", purpose: DELETE_SINGLE)
+  """
+  ✨ Delete a single `UserSubscription` based on `id`, `key` or `first` and return its key (or `null` if not found).
+  """
+  userSubscription_delete(
+    """
+    The unique ID of the object.
+    """
+    id: UUID
+
+    """
+    The key used to identify the object.
+    """
+    key: UserSubscription_Key
+
+    """
+    Fetch the first row based on the filters and ordering.
+    """
+    first: UserSubscription_FirstRow
+  ): UserSubscription_KeyOutput @fdc_generated(from: "UserSubscription", purpose: DELETE_SINGLE)
+  """
+  ✨ Delete `AICreditReservation` objects matching `where` conditions (or `all`, if true). Returns the number of rows deleted.
+  """
+  aICreditReservation_deleteMany(
+    """
+    Filter condition to specify which rows to delete.
+    """
+    where: AICreditReservation_Filter
+
+    """
+    Set to true to delete all rows.
+    """
+    all: Boolean = false
+  ): Int! @fdc_generated(from: "AICreditReservation", purpose: DELETE_MULTIPLE)
+  """
+  ✨ Delete `AIModelRegistry` objects matching `where` conditions (or `all`, if true). Returns the number of rows deleted.
+  """
+  aIModelRegistry_deleteMany(
+    """
+    Filter condition to specify which rows to delete.
+    """
+    where: AIModelRegistry_Filter
+
+    """
+    Set to true to delete all rows.
+    """
+    all: Boolean = false
+  ): Int! @fdc_generated(from: "AIModelRegistry", purpose: DELETE_MULTIPLE)
+  """
+  ✨ Delete `AIUsageLog` objects matching `where` conditions (or `all`, if true). Returns the number of rows deleted.
+  """
+  aIUsageLog_deleteMany(
+    """
+    Filter condition to specify which rows to delete.
+    """
+    where: AIUsageLog_Filter
+
+    """
+    Set to true to delete all rows.
+    """
+    all: Boolean = false
+  ): Int! @fdc_generated(from: "AIUsageLog", purpose: DELETE_MULTIPLE)
+  """
+  ✨ Delete `Flashcard` objects matching `where` conditions (or `all`, if true). Returns the number of rows deleted.
+  """
+  flashcard_deleteMany(
+    """
+    Filter condition to specify which rows to delete.
+    """
+    where: Flashcard_Filter
+
+    """
+    Set to true to delete all rows.
+    """
+    all: Boolean = false
+  ): Int! @fdc_generated(from: "Flashcard", purpose: DELETE_MULTIPLE)
+  """
+  ✨ Delete `FlashcardDeck` objects matching `where` conditions (or `all`, if true). Returns the number of rows deleted.
+  """
+  flashcardDeck_deleteMany(
+    """
+    Filter condition to specify which rows to delete.
+    """
+    where: FlashcardDeck_Filter
+
+    """
+    Set to true to delete all rows.
+    """
+    all: Boolean = false
+  ): Int! @fdc_generated(from: "FlashcardDeck", purpose: DELETE_MULTIPLE)
+  """
+  ✨ Delete `GamificationProfile` objects matching `where` conditions (or `all`, if true). Returns the number of rows deleted.
+  """
+  gamificationProfile_deleteMany(
+    """
+    Filter condition to specify which rows to delete.
+    """
+    where: GamificationProfile_Filter
+
+    """
+    Set to true to delete all rows.
+    """
+    all: Boolean = false
+  ): Int! @fdc_generated(from: "GamificationProfile", purpose: DELETE_MULTIPLE)
+  """
+  ✨ Delete `Note` objects matching `where` conditions (or `all`, if true). Returns the number of rows deleted.
+  """
+  note_deleteMany(
+    """
+    Filter condition to specify which rows to delete.
+    """
+    where: Note_Filter
+
+    """
+    Set to true to delete all rows.
+    """
+    all: Boolean = false
+  ): Int! @fdc_generated(from: "Note", purpose: DELETE_MULTIPLE)
+  """
+  ✨ Delete `Payment` objects matching `where` conditions (or `all`, if true). Returns the number of rows deleted.
+  """
+  payment_deleteMany(
+    """
+    Filter condition to specify which rows to delete.
+    """
+    where: Payment_Filter
+
+    """
+    Set to true to delete all rows.
+    """
+    all: Boolean = false
+  ): Int! @fdc_generated(from: "Payment", purpose: DELETE_MULTIPLE)
+  """
+  ✨ Delete `Profile` objects matching `where` conditions (or `all`, if true). Returns the number of rows deleted.
+  """
+  profile_deleteMany(
+    """
+    Filter condition to specify which rows to delete.
+    """
+    where: Profile_Filter
+
+    """
+    Set to true to delete all rows.
+    """
+    all: Boolean = false
+  ): Int! @fdc_generated(from: "Profile", purpose: DELETE_MULTIPLE)
+  """
+  ✨ Delete `Quiz` objects matching `where` conditions (or `all`, if true). Returns the number of rows deleted.
+  """
+  quiz_deleteMany(
+    """
+    Filter condition to specify which rows to delete.
+    """
+    where: Quiz_Filter
+
+    """
+    Set to true to delete all rows.
+    """
+    all: Boolean = false
+  ): Int! @fdc_generated(from: "Quiz", purpose: DELETE_MULTIPLE)
+  """
+  ✨ Delete `QuizAttempt` objects matching `where` conditions (or `all`, if true). Returns the number of rows deleted.
+  """
+  quizAttempt_deleteMany(
+    """
+    Filter condition to specify which rows to delete.
+    """
+    where: QuizAttempt_Filter
+
+    """
+    Set to true to delete all rows.
+    """
+    all: Boolean = false
+  ): Int! @fdc_generated(from: "QuizAttempt", purpose: DELETE_MULTIPLE)
+  """
+  ✨ Delete `QuizQuestion` objects matching `where` conditions (or `all`, if true). Returns the number of rows deleted.
+  """
+  quizQuestion_deleteMany(
+    """
+    Filter condition to specify which rows to delete.
+    """
+    where: QuizQuestion_Filter
+
+    """
+    Set to true to delete all rows.
+    """
+    all: Boolean = false
+  ): Int! @fdc_generated(from: "QuizQuestion", purpose: DELETE_MULTIPLE)
+  """
+  ✨ Delete `StudyPlan` objects matching `where` conditions (or `all`, if true). Returns the number of rows deleted.
+  """
+  studyPlan_deleteMany(
+    """
+    Filter condition to specify which rows to delete.
+    """
+    where: StudyPlan_Filter
+
+    """
+    Set to true to delete all rows.
+    """
+    all: Boolean = false
+  ): Int! @fdc_generated(from: "StudyPlan", purpose: DELETE_MULTIPLE)
+  """
+  ✨ Delete `StudyPreference` objects matching `where` conditions (or `all`, if true). Returns the number of rows deleted.
+  """
+  studyPreference_deleteMany(
+    """
+    Filter condition to specify which rows to delete.
+    """
+    where: StudyPreference_Filter
+
+    """
+    Set to true to delete all rows.
+    """
+    all: Boolean = false
+  ): Int! @fdc_generated(from: "StudyPreference", purpose: DELETE_MULTIPLE)
+  """
+  ✨ Delete `StudyTask` objects matching `where` conditions (or `all`, if true). Returns the number of rows deleted.
+  """
+  studyTask_deleteMany(
+    """
+    Filter condition to specify which rows to delete.
+    """
+    where: StudyTask_Filter
+
+    """
+    Set to true to delete all rows.
+    """
+    all: Boolean = false
+  ): Int! @fdc_generated(from: "StudyTask", purpose: DELETE_MULTIPLE)
+  """
+  ✨ Delete `Subject` objects matching `where` conditions (or `all`, if true). Returns the number of rows deleted.
+  """
+  subject_deleteMany(
+    """
+    Filter condition to specify which rows to delete.
+    """
+    where: Subject_Filter
+
+    """
+    Set to true to delete all rows.
+    """
+    all: Boolean = false
+  ): Int! @fdc_generated(from: "Subject", purpose: DELETE_MULTIPLE)
+  """
+  ✨ Delete `Topic` objects matching `where` conditions (or `all`, if true). Returns the number of rows deleted.
+  """
+  topic_deleteMany(
+    """
+    Filter condition to specify which rows to delete.
+    """
+    where: Topic_Filter
+
+    """
+    Set to true to delete all rows.
+    """
+    all: Boolean = false
+  ): Int! @fdc_generated(from: "Topic", purpose: DELETE_MULTIPLE)
+  """
+  ✨ Delete `UserAchievement` objects matching `where` conditions (or `all`, if true). Returns the number of rows deleted.
+  """
+  userAchievement_deleteMany(
+    """
+    Filter condition to specify which rows to delete.
+    """
+    where: UserAchievement_Filter
+
+    """
+    Set to true to delete all rows.
+    """
+    all: Boolean = false
+  ): Int! @fdc_generated(from: "UserAchievement", purpose: DELETE_MULTIPLE)
+  """
+  ✨ Delete `UserSubscription` objects matching `where` conditions (or `all`, if true). Returns the number of rows deleted.
+  """
+  userSubscription_deleteMany(
+    """
+    Filter condition to specify which rows to delete.
+    """
+    where: UserSubscription_Filter
+
+    """
+    Set to true to delete all rows.
+    """
+    all: Boolean = false
+  ): Int! @fdc_generated(from: "UserSubscription", purpose: DELETE_MULTIPLE)
+}

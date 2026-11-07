@@ -6,6 +6,7 @@ import {
   useState,
   useEffect,
   useCallback,
+  useRef,
   ReactNode,
 } from "react";
 export type SubscriptionTier = "FREE" | "PRO" | "ULTRA";
@@ -107,7 +108,12 @@ export function UserDataProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const hasFetchedRef = useRef(false);
+
   useEffect(() => {
+    if (hasFetchedRef.current) return;
+    hasFetchedRef.current = true;
+
     let isMounted = true;
     Promise.all([
       fetchSubscriptionAndModels(),

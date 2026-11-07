@@ -21,7 +21,13 @@ import {
   verifyIdToken as defaultVerifyIdToken,
   createSessionCookie as defaultCreateSessionCookie,
 } from "@/lib/firebase/admin";
-import { FIREBASE_SESSION_COOKIE_NAME } from "@/lib/supabase/auth-helper";
+import { FIREBASE_SESSION_COOKIE_NAME } from "@/lib/firebase/auth-helper";
+import {
+  checkRateLimit,
+  createRateLimitResponse,
+  getClientIp,
+  RATE_LIMIT_POLICIES,
+} from "@/lib/rate-limiter";
 
 // Session duration: 5 days in milliseconds (Firebase maximum is 14 days)
 const SESSION_DURATION_MS = 5 * 24 * 60 * 60 * 1000;
@@ -40,6 +46,16 @@ export interface SessionRouteOptions {
  * Establishes a secure HttpOnly server session from a client Firebase ID token.
  */
 export async function POST(request: Request, options?: SessionRouteOptions) {
+  // 0. Enforce rate limiting: 15 req/min per trusted client IP
+  const clientIp = getClientIp(request);
+  const rateLimit = await checkRateLimit(
+    `ip:${clientIp}`,
+    RATE_LIMIT_POLICIES.AUTH_SESSION
+  );
+  if (!rateLimit.allowed) {
+    return createRateLimitResponse(rateLimit);
+  }
+
   const verifyFn = options?.verifyIdToken || defaultVerifyIdToken;
   const createCookieFn = options?.createSessionCookie || defaultCreateSessionCookie;
 

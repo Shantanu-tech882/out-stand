@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { createClient } from "@/lib/supabase/server";
+import { getAuthenticatedUser } from "@/lib/firebase/auth-helper";
 import { prisma } from "@/lib/prisma";
 import { getUserSubscription } from "@/lib/ai/subscription-engine";
 import { PageHeader } from "@/components/layout/page-header";
@@ -8,17 +8,14 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 
 export default async function AIUsagePage() {
-  const supabase = createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { user } = await getAuthenticatedUser();
 
   if (!user) {
     redirect("/login");
   }
 
   const [subscription, logs, featureGroup, modelGroup] = await Promise.all([
-    getUserSubscription(user.id, user.email),
+    getUserSubscription(user.id, user.email || null, { isEmailVerified: user.emailVerified }),
     prisma.aIUsageLog.findMany({
       where: { userId: user.id },
       orderBy: { createdAt: "desc" },

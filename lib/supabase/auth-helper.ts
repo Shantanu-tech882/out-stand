@@ -34,13 +34,14 @@ export type AuthMethod = "firebase" | "supabase" | "bearer" | "cookie" | "none";
 
 export interface AuthenticatedUser {
   id: string; // Firebase UID or Supabase UUID
-  email?: string | null;
-  email_verified?: boolean;
+  email: string | null;
+  emailVerified: boolean;
+  email_verified?: boolean; // Backward-compatibility alias
   [key: string]: unknown;
 }
 
 export interface AuthUserResult {
-  user: (User | AuthenticatedUser) | null;
+  user: AuthenticatedUser | null;
   error: Error | null;
   authMethod: AuthMethod;
 }
@@ -169,11 +170,13 @@ export async function getAuthenticatedUser(
         const decoded = await verifyFn(token);
 
         if (decoded?.uid) {
+          const isVerified = Boolean(decoded.email_verified);
           return {
             user: {
               id: decoded.uid,
               email: decoded.email || null,
-              email_verified: decoded.email_verified,
+              emailVerified: isVerified,
+              email_verified: isVerified,
             },
             error: null,
             authMethod: "firebase",
@@ -219,8 +222,16 @@ export async function getAuthenticatedUser(
         }
 
         if (result.data?.user && !result.error) {
+          const sbUser = result.data.user;
+          const isConfirmed = Boolean(sbUser.email_confirmed_at);
           return {
-            user: result.data.user,
+            user: {
+              ...sbUser,
+              id: sbUser.id,
+              email: sbUser.email || null,
+              emailVerified: isConfirmed,
+              email_verified: isConfirmed,
+            },
             error: null,
             authMethod: "supabase",
           };
@@ -246,11 +257,13 @@ export async function getAuthenticatedUser(
         const verifyFn = options?.verifyFirebaseIdToken || verifyIdToken;
         const decoded = await verifyFn(token);
         if (decoded?.uid) {
+          const isVerified = Boolean(decoded.email_verified);
           return {
             user: {
               id: decoded.uid,
               email: decoded.email || null,
-              email_verified: decoded.email_verified,
+              emailVerified: isVerified,
+              email_verified: isVerified,
             },
             error: null,
             authMethod: "firebase",
@@ -282,8 +295,16 @@ export async function getAuthenticatedUser(
       }
 
       if (result.data?.user && !result.error) {
+        const sbUser = result.data.user;
+        const isConfirmed = Boolean(sbUser.email_confirmed_at);
         return {
-          user: result.data.user,
+          user: {
+            ...sbUser,
+            id: sbUser.id,
+            email: sbUser.email || null,
+            emailVerified: isConfirmed,
+            email_verified: isConfirmed,
+          },
           error: null,
           authMethod: "supabase",
         };
@@ -341,11 +362,13 @@ export async function getAuthenticatedUser(
       const decoded = await verifyFn(sessionCookie);
 
       if (decoded?.uid) {
+        const isVerified = Boolean(decoded.email_verified);
         return {
           user: {
             id: decoded.uid,
             email: decoded.email || null,
-            email_verified: decoded.email_verified,
+            emailVerified: isVerified,
+            email_verified: isVerified,
           },
           error: null,
           authMethod: "firebase",
@@ -379,8 +402,16 @@ export async function getAuthenticatedUser(
     }
 
     if (result.data?.user && !result.error) {
+      const sbUser = result.data.user;
+      const isConfirmed = Boolean(sbUser.email_confirmed_at);
       return {
-        user: result.data.user,
+        user: {
+          ...sbUser,
+          id: sbUser.id,
+          email: sbUser.email || null,
+          emailVerified: isConfirmed,
+          email_verified: isConfirmed,
+        },
         error: null,
         authMethod: "supabase",
       };

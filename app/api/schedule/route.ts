@@ -1,26 +1,31 @@
 import { NextResponse } from "next/server";
-import { getAuthenticatedUser } from "@/lib/supabase/auth-helper";
 import { prisma } from "@/lib/prisma";
+import {
+  DEFAULT_STUDY_PREFERENCE,
+  getFirebaseStudyPreferenceForApi,
+  resolveScheduleApiBackend,
+  updateFirebaseStudyPreferenceForApi,
+  PreferredStudyPeriod,
+} from "@/lib/firebase/schedule-data";
 
 export async function GET(request: Request) {
   try {
-    const { user } = await getAuthenticatedUser(request);
+    const backend = await resolveScheduleApiBackend(request);
 
-    if (!user) {
+    if (backend.kind === "unauthorized") {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    if (backend.kind === "firebase") {
+      const preference = await getFirebaseStudyPreferenceForApi(backend.context);
+      return NextResponse.json(preference || DEFAULT_STUDY_PREFERENCE);
+    }
+
     const preference = await prisma.studyPreference.findUnique({
-      where: { userId: user.id },
+      where: { userId: backend.userId },
     });
 
-    return NextResponse.json(
-      preference || {
-        weekdayMinutes: 60,
-        weekendMinutes: 120,
-        preferredPeriod: "FLEXIBLE",
-      }
-    );
+    return NextResponse.json(preference || DEFAULT_STUDY_PREFERENCE);
   } catch (error) {
     console.error("Error fetching schedule preferences:", error);
     return NextResponse.json(
@@ -32,9 +37,9 @@ export async function GET(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
-    const { user } = await getAuthenticatedUser(request);
+    const backend = await resolveScheduleApiBackend(request);
 
-    if (!user) {
+    if (backend.kind === "unauthorized") {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
@@ -43,20 +48,33 @@ export async function PATCH(request: Request) {
 
     const validPeriods = ["MORNING", "AFTERNOON", "EVENING", "NIGHT", "FLEXIBLE"];
     const period = validPeriods.includes(preferredPeriod)
-      ? preferredPeriod
-      : "FLEXIBLE";
+      ? (preferredPeriod as PreferredStudyPeriod)
+      : PreferredStudyPeriod.FLEXIBLE;
+
+    const parsedWeekday = Number(weekdayMinutes) || 60;
+    const parsedWeekend = Number(weekendMinutes) || 120;
+
+    if (backend.kind === "firebase") {
+      const updated = await updateFirebaseStudyPreferenceForApi(backend.context, {
+        weekdayMinutes: parsedWeekday,
+        weekendMinutes: parsedWeekend,
+        preferredPeriod: period,
+      });
+
+      return NextResponse.json(updated);
+    }
 
     const updated = await prisma.studyPreference.upsert({
-      where: { userId: user.id },
+      where: { userId: backend.userId },
       update: {
-        weekdayMinutes: Number(weekdayMinutes) || 60,
-        weekendMinutes: Number(weekendMinutes) || 120,
+        weekdayMinutes: parsedWeekday,
+        weekendMinutes: parsedWeekend,
         preferredPeriod: period,
       },
       create: {
-        userId: user.id,
-        weekdayMinutes: Number(weekdayMinutes) || 60,
-        weekendMinutes: Number(weekendMinutes) || 120,
+        userId: backend.userId,
+        weekdayMinutes: parsedWeekday,
+        weekendMinutes: parsedWeekend,
         preferredPeriod: period,
       },
     });

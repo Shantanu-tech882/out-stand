@@ -14,12 +14,14 @@ import { createUserWithEmailAndPassword } from "firebase/auth";
 import { signupSchema, type SignupInput, APP_NAME, APP_TAGLINE } from "@smartstudy/shared";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { GoogleAuthSection } from "@/components/auth/google-auth-button";
 
 export default function SignupPage() {
   const router = useRouter();
   const [authError, setAuthError] = useState<string | null>(null);
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
 
   const {
     register,
@@ -149,6 +151,13 @@ export default function SignupPage() {
             </div>
           )}
 
+          <GoogleAuthSection
+            onAuthError={setAuthError}
+            disabled={loading}
+            onLoadingChange={setGoogleLoading}
+            mode="signup"
+          />
+
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -221,7 +230,7 @@ export default function SignupPage() {
 
             <Button
               type="submit"
-              disabled={loading}
+              disabled={loading || googleLoading}
               className="w-full h-12 text-label-md mt-6"
             >
               {loading ? "Creating Account..." : "Create Account"}

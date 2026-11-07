@@ -1,17 +1,25 @@
 import { NextResponse } from "next/server";
-import { getAuthenticatedUser } from "@/lib/supabase/auth-helper";
+import {
+  createFirebaseSubjectForApi,
+  getFirebaseSubjectsForApi,
+  resolveSubjectApiBackend,
+} from "@/lib/firebase/subject-data";
 import { prisma } from "@/lib/prisma";
 
 export async function GET(request: Request) {
   try {
-    const { user } = await getAuthenticatedUser(request);
+    const backend = await resolveSubjectApiBackend(request);
 
-    if (!user) {
+    if (backend.kind === "unauthorized") {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    if (backend.kind === "firebase") {
+      return NextResponse.json(await getFirebaseSubjectsForApi(backend.context));
+    }
+
     const subjects = await prisma.subject.findMany({
-      where: { userId: user.id },
+      where: { userId: backend.userId },
       include: { topics: true },
       orderBy: { examDate: "asc" },
     });
@@ -28,9 +36,9 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const { user } = await getAuthenticatedUser(request);
+    const backend = await resolveSubjectApiBackend(request);
 
-    if (!user) {
+    if (backend.kind === "unauthorized") {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
@@ -50,14 +58,20 @@ export async function POST(request: Request) {
       );
     }
 
-    const subject = await prisma.subject.create({
-      data: {
-        userId: user.id,
-        name: name.trim(),
-        examDate: new Date(examDate),
-      },
-      include: { topics: true },
-    });
+    const subject = backend.kind === "firebase"
+      ? await createFirebaseSubjectForApi(
+          backend.context,
+          name.trim(),
+          new Date(examDate)
+        )
+      : await prisma.subject.create({
+          data: {
+            userId: backend.userId,
+            name: name.trim(),
+            examDate: new Date(examDate),
+          },
+          include: { topics: true },
+        });
 
     return NextResponse.json(subject);
   } catch (error) {

@@ -119,6 +119,21 @@ All existing tests have been verified by live execution in this environment:
   3. *Scenario 3:* Concurrent client verification and server webhook calls fulfill entitlement exactly once (`fulfillmentCount === 1`).
   4. *Scenario 4:* Retry after a transient failure successfully fulfills entitlement without duplicate credit assignment.
 
+### 3. `tests/security/m01-rate-limiting.test.ts`
+- **Execution Command:** `npx tsx tests/security/m01-rate-limiting.test.ts`
+- **Verification Status:** **100% PASSED (18 of 18 scenarios passed)**
+- **What it proves:**
+  1. Requests below limits are allowed; request exceeding quota returns HTTP 429.
+  2. RFC-compliant headers (`Retry-After`, `X-RateLimit-Limit`, `X-RateLimit-Remaining`).
+  3. Key isolation per authenticated user (`user:${userId}`) and per client IP (`ip:${clientIp}`).
+  4. Platform trusted proxy headers (`x-vercel-forwarded-for`, `cf-connecting-ip`, `x-real-ip`) take precedence over untrusted `x-forwarded-for`.
+  5. Fail-closed production guards: unconfigured Redis, network failures, or timeouts return HTTP 503 and never fall back to memory.
+  6. Bounded 2.5s request timeout aborts hung Redis calls and fails closed to HTTP 503.
+  7. Concurrent increments on the same key are serialized accurately without dropped counts.
+  8. Documents mathematical boundary-burst characteristics across fixed-window transitions.
+  9. Partial Redis pipeline failure and malformed/missing TTL handling fail closed or default cleanly without `NaN`.
+  10. Excessive billing requests are intercepted before Razorpay order creation; excessive AI requests are intercepted before credit checks or external AI calls.
+
 ---
 
 ## 5. Important Existing Fixes — DO NOT REGRESS
@@ -185,18 +200,53 @@ The latest read-only audit revealed the following findings across the codebase.
 - **H-03: AI Credit Stale-Reservation Watchdog Not Scheduled in Production**
   - *Location:* `lib/ai/credit-engine.ts` (`reconcileStaleReservations`).
   - *Verified Reality:* The reconciliation function is implemented and thoroughly tested in unit tests, but no scheduled cron, route handler (e.g., `/api/cron/billing`), or background worker invokes it in production.
-- **H-04: Admin Identification Based on Email Requires Stronger Protection**
-  - *Location:* `lib/ai/subscription-engine.ts` (`isUserAdmin`).
-  - *Verified Reality:* Admin status is determined by checking `SMARTSTUDY_ADMIN_EMAILS`. Relying purely on email strings without validating email confirmation status or using database-backed role/claims is susceptible to unconfirmed account impersonation.
+- **H-04: Admin Identification Based on Email Requires Stronger Protection [REMEDIATED & CLOSED]**
+  - *Location:* `lib/ai/subscription-engine.ts` (`isUserAdmin`), `lib/supabase/auth-helper.ts`, `lib/firebase/auth-helper.ts`, `lib/ai/credit-engine.ts`.
+  - *Remediation Status:* **REMEDIATED & CLOSED**. Authoritative email verification is enforced (`emailVerified: boolean`). Supabase strictly requires `Boolean(user.email_confirmed_at)` with no generic `confirmed_at` fallback. Dedicated `SMARTSTUDY_ADMIN_EMAILS` (requires `emailVerified === true`) and `SMARTSTUDY_ADMIN_UIDS` (immutable UIDs only) prevent cross-matching or unverified impersonation. Live Firebase Admin user lookup verifies freshness before granting email admin privileges to fail closed against stale token/cookie claims. All 8 API routes and 5 server pages forward normalized verification. Full test suite (`tests/security/h04-admin-email-verification.test.ts`) passes 29/29 tests.
+  - *Future Enhancements Recorded:*
+    1. Add production guards (`process.env.NODE_ENV === "production"`) to Firebase test verifier setter functions in `lib/firebase/admin.ts`.
+    2. Consider provider-specific Firebase and Supabase UID allowlists (`SMARTSTUDY_ADMIN_FIREBASE_UIDS` vs `SMARTSTUDY_ADMIN_SUPABASE_UIDS`) or prefixing.
 
 ### MEDIUM
-- **M-01: Rate Limiting is Absent**
-  - *Location:* `middleware.ts`, `app/api/*`.
-  - *Verified Reality:* There is no rate limiter (e.g., Upstash / Redis / memory token bucket) protecting `/api/billing/*`, `/api/ai/*`, or auth endpoints against brute-force or abuse.
-- **M-02: Webhook Payload Normalization for `order.paid` May Be Incomplete**
-  - *Location:* `app/api/billing/webhook/route.ts` (lines 57–63).
-  - *Verified Reality:* The route extracts `orderId = payload.payload?.payment?.entity?.order_id`. In pure `order.paid` events where no `payment` entity is nested in the root payload, `orderId` resolves to undefined and the event is dropped.
-- **M-03: Repeated Subscription Purchases May Reset an Active Billing Cycle**
+- **M-01: Rate Limiting is Absent [REMEDIATED & CLOSED (APPLICATION LEVEL)]**
+  - *Location:* `lib/rate-limiter.ts`, `app/api/billing/create-order/route.ts`, `app/api/billing/verify-payment/route.ts`, `app/api/auth/session/route.ts`, `app/api/ai/*`.
+  - *Remediation Status:* **REMEDIATED & CLOSED**. Implemented a centralized rate-limiting abstraction (`lib/rate-limiter.ts`) supporting distributed Redis in production (`UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN`) and memory-safe sliding-window limiter in local development/tests. In production, Redis failures fail closed with HTTP 503 rather than silently bypassing rate limits. Enforced policies:
+    - `POST /api/billing/create-order`: 5 req/min per authenticated user (`user:${userId}`).
+    - `POST /api/billing/verify-payment`: 10 req/min per authenticated user (`user:${userId}`).
+    - `POST /api/auth/session`: 15 req/min per trusted client IP (`ip:${clientIp}`).
+    - AI generation routes (`/api/ai/tutor`, `/api/quizzes/generate`, `/api/flashcards/generate`, `/api/ai/summarize-note`, `/api/ai/generate-plan`): 20 req/min per authenticated user (`user:${userId}`).
+    Rate limit responses strictly follow RFC standard headers (`Retry-After`, `X-RateLimit-Limit`, `X-RateLimit-Remaining`) and HTTP 429. Trusted client IP extraction prioritizes platform headers (`x-vercel-forwarded-for`, `cf-connecting-ip`, `x-real-ip`) over untrusted `x-forwarded-for`.
+  - *Hardening Patch Applied:*
+    - Explicit bounded timeout (2.5 seconds) configured via `AbortController` on Upstash Redis REST calls. Network stalls, timeouts, and connection hangs fail closed immediately to HTTP 503.
+    - Full pipeline error checking across all commands (`INCR`, `PEXPIRE`, `PTTL`) to fail closed on partial failures and avoid un-expiring keys.
+    - Robust fallback for negative (`-1`), missing, or `NaN` TTLs to default window duration.
+  - *Verification Completed:*
+    - `tests/security/m01-rate-limiting.test.ts`: **18 / 18 PASSED (100%)** covering quotas, headers, window expiry, user/IP isolation, header spoofing protection, 503 fail-closed behavior, memory implementation, shared Redis instances, fast-path billing/AI interceptors, request timeouts, concurrency, boundary bursts, partial pipeline errors, and malformed TTLs.
+    - `tests/security/h04-admin-email-verification.test.ts`: **29 / 29 PASSED**.
+    - `tests/firebase/server-auth-abstraction.test.ts`: **12 / 12 PASSED**.
+    - `npx tsc --noEmit`: Clean (0 errors).
+    - `npm run lint`: Clean (0 errors/warnings).
+    - `npm run build`: Clean (38/38 routes compiled successfully).
+  - *Production Infrastructure Readiness & Operational Boundaries (UNVERIFIED):*
+    - **Code remediation is complete and verified with deterministic mocks.**
+    - **Live Upstash Redis connectivity has NOT been configured or tested** against live external cloud infrastructure.
+    - **Production trusted-proxy and client IP stripping behavior remains unverified** against live edge hosting environments.
+    - Live production requires provisioning `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` in the production vault; if unconfigured, routes fail closed safely with HTTP 503.
+- **M-02: Webhook Payload Normalization for `order.paid` May Be Incomplete [REMEDIATED & CLOSED]**
+  - *Location:* `app/api/billing/webhook/route.ts`, `tests/security/m02-webhook-normalization.test.ts`.
+  - *Remediation Status:* **REMEDIATED & CLOSED**. Fully normalized Razorpay webhook payload extraction, eliminated synthetic payment IDs (`wh_${Date.now()}`), fixed the idempotency short-circuit to permit safe provider payment ID backfilling on subsequent `payment.captured` events, enforced exact paise amount and currency checks for `order.paid` and `payment.captured`, prevented cross-order identifier reassignment and conflicting payment ID overwrites, and added a bounded self-healing Razorpay API fallback lookup (`GET /v1/payments/{paymentId}`) for refunds arriving prior to identifier backfilling.
+  - *Verification Completed:*
+    - `tests/security/m02-webhook-normalization.test.ts`: **20 / 20 PASSED (100%)** covering pure `order.paid`, `payment.captured` backfilling, duplicate deliveries, refund after reconciliation, refund before reconciliation with self-healing provider lookup, provider 503 retryable behavior, underpayment/overpayment rejection, currency mismatch rejection, missing amount rejection, conflicting payment ID rejection, cross-order ID mismatch rejection, terminal-state protection (REFUNDED/FAILED cannot transition to PAID), out-of-order `payment.authorized` handling, partial refund manual review preservation, dispute lifecycle handling, and provider timeout fail-closed behavior.
+    - `tests/security/m01-rate-limiting.test.ts`: **18 / 18 PASSED**.
+    - `tests/security/h04-admin-email-verification.test.ts`: **29 / 29 PASSED**.
+    - `tests/firebase/server-auth-abstraction.test.ts`: **12 / 12 PASSED**.
+    - `npx tsc --noEmit`: Clean (0 errors).
+    - `npm run lint`: Clean (0 errors/warnings).
+    - `npm run build`: Clean (38/38 routes compiled successfully).
+  - *Operational Boundaries & Live Infrastructure Status:*
+    - **Code remediation is complete and verified with deterministic offline mocks.**
+    - Tests requiring live Supabase database connectivity (`sec01-webhook-lifecycle.test.ts`, `h02-refund-lifecycle.test.ts`, `h01-razorpay-verification.test.ts`) require an active reachable database pooler (`aws-0-ap-southeast-1.pooler.supabase.com:6543`), while unit and security suites run deterministically offline with in-memory database mocks.
+- **M-03: Repeated Subscription Purchases May Reset an Active Billing Cycle [NEXT UNRESOLVED FINDING]**
   - *Location:* `lib/ai/subscription-engine.ts` (`setUserSubscriptionTier`).
   - *Verified Reality:* Resetting the tier resets `renewsAt` to `now + 30 days` rather than extending from the remaining balance date or proration.
 
@@ -225,10 +275,10 @@ Remediate security findings systematically across discrete phases. **Do not fix 
    - Add webhook handlers for refund and dispute events, updating `Payment.status = "REFUNDED"` and revoking corresponding entitlements.
 4. **Phase 4: Production Stale Reservation Reconciliation (H-03)**
    - Expose a secure, token-protected cron endpoint (e.g. `/api/cron/reconcile-credits`) to periodically invoke `reconcileStaleReservations`.
-5. **Phase 5: Secure Administrative Identity (H-04)**
-   - Enforce email verification checks and transition admin authorization to role-based access control or verified Supabase custom claims.
-6. **Phase 6: Webhook & Rate Limiting Enhancements (M-01, M-02, M-03)**
-   - Add API rate limiting; normalize Razorpay webhook payloads; handle subscription renewal cycle extensions.
+5. **Phase 5: Secure Administrative Identity (H-04) [COMPLETED]**
+   - Enforce email verification checks across Supabase and Firebase, isolate UID and email allowlists, establish session freshness checking, and forward normalized identity across all application routes and server pages.
+6. **Phase 6: Webhook & Rate Limiting Enhancements (M-01 [REMEDIATED], M-02 [REMEDIATED], M-03 [NEXT])**
+   - Add API rate limiting (M-01 [REMEDIATED & CLOSED (APPLICATION LEVEL)]); normalize Razorpay webhook payloads and reconcile payment identifiers (M-02 [REMEDIATED & CLOSED]); handle subscription renewal cycle extensions (M-03 [NEXT UNRESOLVED FINDING]).
 7. **Phase 7: Database Defense-in-Depth (L-01, L-02, L-03)**
    - Add unique constraints, SQL check constraints, and isolate `RAZORPAY_WEBHOOK_SECRET`.
 

@@ -1,14 +1,15 @@
 import { NextResponse } from "next/server";
-import { getAuthenticatedUser } from "@/lib/supabase/auth-helper";
+import { getAuthenticatedUser, type AuthHelperOptions } from "@/lib/firebase/auth-helper";
 import { prisma } from "@/lib/prisma";
 import { addXpAndCheckAchievements } from "@/lib/gamification";
 
 export async function POST(
   request: Request,
-  { params }: { params: { id: string } }
+  { params }: { params: { id: string } },
+  options?: { authOptions?: AuthHelperOptions }
 ) {
   try {
-    const { user } = await getAuthenticatedUser(request);
+    const { user } = await getAuthenticatedUser(request, options?.authOptions);
 
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -24,26 +25,30 @@ export async function POST(
     }
 
     const body = await request.json();
-    const { answers, score: clientScore } = body;
+    const { answers } = body;
+
+    if (!answers || typeof answers !== "object") {
+      return NextResponse.json(
+        { error: "Valid answers payload is required to record a quiz attempt." },
+        { status: 400 }
+      );
+    }
 
     let computedScore = 0;
     const totalQuestions = quiz.questions.length;
 
-    if (answers && typeof answers === "object") {
-      quiz.questions.forEach((q, idx) => {
-        const submittedAns = Array.isArray(answers) ? answers[idx] : answers[q.id] || answers[idx];
-        if (
-          submittedAns &&
-          typeof submittedAns === "string" &&
-          submittedAns.trim().toLowerCase() === q.answer.trim().toLowerCase()
-        ) {
-          computedScore += 1;
-        }
-      });
-    } else if (typeof clientScore === "number") {
-      // Fallback for direct score payload capped at totalQuestions
-      computedScore = Math.min(totalQuestions, Math.max(0, Math.floor(clientScore)));
-    }
+    quiz.questions.forEach((q, idx) => {
+      const submittedAns = Array.isArray(answers)
+        ? answers[idx]
+        : (answers[q.id] ?? answers[idx] ?? answers[String(idx)]);
+
+      if (
+        typeof submittedAns === "string" &&
+        submittedAns.trim().toLowerCase() === q.answer.trim().toLowerCase()
+      ) {
+        computedScore += 1;
+      }
+    });
 
     const attempt = await prisma.quizAttempt.create({
       data: {

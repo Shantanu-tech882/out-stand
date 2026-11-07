@@ -28,7 +28,12 @@ export function TopBar() {
 
   const userName = profile?.name || null;
 
+  const userCheckedRef = useRef(false);
+
   useEffect(() => {
+    if (userCheckedRef.current) return;
+    userCheckedRef.current = true;
+
     // 1. Check Firebase current user
     if (isFirebaseClientConfigured()) {
       try {

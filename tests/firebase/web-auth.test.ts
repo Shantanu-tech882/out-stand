@@ -21,6 +21,10 @@
 import assert from "node:assert/strict";
 import { POST as sessionPost, DELETE as sessionDelete } from "../../app/api/auth/session/route";
 import { getAuthenticatedUser } from "../../lib/supabase/auth-helper";
+import {
+  parseGoogleAuthError,
+  getGoogleAuthProvider,
+} from "../../lib/firebase/google-auth-client";
 
 let passedTests = 0;
 let failedTests = 0;
@@ -280,15 +284,26 @@ async function runAllTests() {
 
   // TEST 12: Middleware protected vs public route redirection logic
   await runTest("12. Middleware route protection logic behaves correctly for Firebase sessions", () => {
+    const protectedRoutes = [
+      "/dashboard",
+      "/billing",
+      "/subjects",
+      "/plan",
+      "/notes",
+      "/flashcards",
+      "/quizzes",
+      "/tutor",
+      "/focus",
+      "/progress",
+      "/settings",
+    ];
+    const isPathMatch = (pathname: string, prefix: string) =>
+      pathname === prefix || pathname.startsWith(`${prefix}/`);
+
     const checkRouteAccess = (pathname: string, hasSession: boolean) => {
-      const isProtected =
-        pathname.startsWith("/dashboard") ||
-        pathname.startsWith("/subjects") ||
-        pathname.startsWith("/plan") ||
-        pathname.startsWith("/progress") ||
-        pathname.startsWith("/settings");
-      const isOnboarding = pathname.startsWith("/onboarding");
-      const isAuthRoute = pathname.startsWith("/login") || pathname.startsWith("/signup");
+      const isProtected = protectedRoutes.some((route) => isPathMatch(pathname, route));
+      const isOnboarding = isPathMatch(pathname, "/onboarding");
+      const isAuthRoute = isPathMatch(pathname, "/login") || isPathMatch(pathname, "/signup");
 
       if (!hasSession && (isProtected || isOnboarding)) {
         return { action: "redirect", destination: "/login" };
@@ -301,15 +316,25 @@ async function runAllTests() {
 
     // Unauthenticated user attempting to access protected route -> redirected to /login
     assert.deepStrictEqual(checkRouteAccess("/dashboard", false), { action: "redirect", destination: "/login" });
+    assert.deepStrictEqual(checkRouteAccess("/billing", false), { action: "redirect", destination: "/login" });
+    assert.deepStrictEqual(checkRouteAccess("/flashcards", false), { action: "redirect", destination: "/login" });
+    assert.deepStrictEqual(checkRouteAccess("/focus", false), { action: "redirect", destination: "/login" });
+    assert.deepStrictEqual(checkRouteAccess("/notes", false), { action: "redirect", destination: "/login" });
+    assert.deepStrictEqual(checkRouteAccess("/quizzes", false), { action: "redirect", destination: "/login" });
+    assert.deepStrictEqual(checkRouteAccess("/tutor", false), { action: "redirect", destination: "/login" });
     assert.deepStrictEqual(checkRouteAccess("/settings", false), { action: "redirect", destination: "/login" });
+    assert.deepStrictEqual(checkRouteAccess("/settings/ai-usage", false), { action: "redirect", destination: "/login" });
+    assert.deepStrictEqual(checkRouteAccess("/subjects/math-101", false), { action: "redirect", destination: "/login" });
     assert.deepStrictEqual(checkRouteAccess("/onboarding", false), { action: "redirect", destination: "/login" });
 
     // Authenticated user with __session attempting to access /login -> redirected to /dashboard
     assert.deepStrictEqual(checkRouteAccess("/login", true), { action: "redirect", destination: "/dashboard" });
     assert.deepStrictEqual(checkRouteAccess("/signup", true), { action: "redirect", destination: "/dashboard" });
 
-    // Public / API routes unaffected
+    // Public / API / false-prefix routes unaffected
     assert.deepStrictEqual(checkRouteAccess("/pricing", false), { action: "proceed" });
+    assert.deepStrictEqual(checkRouteAccess("/offline", false), { action: "proceed" });
+    assert.deepStrictEqual(checkRouteAccess("/billing-faq", false), { action: "proceed" });
     assert.deepStrictEqual(checkRouteAccess("/api/billing/webhook", false), { action: "proceed" });
     assert.deepStrictEqual(checkRouteAccess("/dashboard", true), { action: "proceed" });
   });
@@ -338,6 +363,178 @@ async function runAllTests() {
     assert.strictEqual(result.user.id, "supabase-legacy-uuid-444");
     assert.strictEqual(result.authMethod, "supabase");
     assert.strictEqual(result.error, null);
+  });
+
+  // TEST 14: Google Auth provider configuration
+  await runTest("14. Google Auth provider configuration sets select_account parameter", () => {
+    const provider = getGoogleAuthProvider();
+    assert.strictEqual(provider.providerId, "google.com");
+    const params = (provider as any).getCustomParameters();
+    assert.strictEqual(params?.prompt, "select_account");
+  });
+
+  // TEST 15: Google Auth error parsing
+  await runTest("15. Google Auth error parsing correctly identifies cancellation, blocking, and collisions", () => {
+    const cancelled = parseGoogleAuthError({ code: "auth/popup-closed-by-user" });
+    assert.strictEqual(cancelled.isCancelled, true);
+
+    const blocked = parseGoogleAuthError({ code: "auth/popup-blocked" });
+    assert.strictEqual(blocked.isCancelled, false);
+    assert.ok(blocked.message.includes("blocked by your browser"));
+
+    const duplicate = parseGoogleAuthError({ code: "auth/cancelled-popup-request" });
+    assert.strictEqual(duplicate.isCancelled, true);
+
+    const network = parseGoogleAuthError({ code: "auth/network-request-failed" });
+    assert.strictEqual(network.isCancelled, false);
+    assert.ok(network.message.includes("network error"));
+
+    const collision = parseGoogleAuthError({
+      code: "auth/account-exists-with-different-credential",
+      customData: { email: "student@university.edu" },
+    });
+    assert.strictEqual(collision.isCancelled, false);
+    assert.strictEqual(collision.code, "auth/account-exists-with-different-credential");
+    assert.strictEqual(collision.email, "student@university.edu");
+  });
+
+  // TEST 16: New Google user ID-token exchange with /api/auth/session
+  await runTest("16. New Google user ID-token exchange with /api/auth/session sets __session cookie", async () => {
+    const googleToken = createMockJwt({
+      iss: "https://securetoken.google.com/smartstudy-ai",
+      aud: "smartstudy-ai",
+      sub: "google_uid_new_101",
+      email: "new_google_student@university.edu",
+      email_verified: true,
+      firebase: { sign_in_provider: "google.com" },
+    });
+
+    const req = new Request("http://localhost:3000/api/auth/session", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${googleToken}`,
+      },
+    });
+
+    const res = await sessionPost(req, {
+      verifyIdToken: async (token) => {
+        if (token === googleToken) {
+          return { uid: "google_uid_new_101", email: "new_google_student@university.edu" };
+        }
+        throw new Error("Invalid token");
+      },
+      createSessionCookie: async () => "mock_google_session_cookie_new_val",
+    });
+
+    assert.strictEqual(res.status, 200);
+    const body = await res.json();
+    assert.strictEqual(body.status, "success");
+    assert.strictEqual(body.user.id, "google_uid_new_101");
+    assert.strictEqual(body.user.email, "new_google_student@university.edu");
+
+    const setCookie = res.headers.get("set-cookie");
+    assert.ok(setCookie);
+    assert.ok(setCookie.includes("__session=mock_google_session_cookie_new_val"));
+    assert.ok(setCookie.includes("HttpOnly"));
+  });
+
+  // TEST 17: Returning Google user ID-token exchange with /api/auth/session preserves UID
+  await runTest("17. Returning Google user preserves exact same UID on session exchange", async () => {
+    const returningGoogleToken = createMockJwt({
+      iss: "https://securetoken.google.com/smartstudy-ai",
+      aud: "smartstudy-ai",
+      sub: "google_uid_returning_202",
+      email: "returning_google_student@university.edu",
+      email_verified: true,
+      firebase: { sign_in_provider: "google.com" },
+    });
+
+    const req = new Request("http://localhost:3000/api/auth/session", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${returningGoogleToken}`,
+      },
+    });
+
+    const res = await sessionPost(req, {
+      verifyIdToken: async () => ({
+        uid: "google_uid_returning_202",
+        email: "returning_google_student@university.edu",
+      }),
+      createSessionCookie: async () => "mock_google_session_cookie_returning_val",
+    });
+
+    assert.strictEqual(res.status, 200);
+    const body = await res.json();
+    assert.strictEqual(body.user.id, "google_uid_returning_202");
+  });
+
+  // TEST 18: Account collision & explicit linking preserves existing UID
+  await runTest("18. Account collision explicitly links Google credential to existing user preserving original UID", async () => {
+    const existingUser = {
+      uid: "existing_user_uid_555",
+      email: "alice@university.edu",
+      providers: ["password"],
+    };
+
+    const mockLinkAccount = async (
+      email: string,
+      pass: string,
+      mockCredential: { providerId: string }
+    ) => {
+      if (email !== existingUser.email || pass !== "CorrectPassword123") {
+        throw new Error("auth/wrong-password");
+      }
+      existingUser.providers.push(mockCredential.providerId);
+      return {
+        uid: existingUser.uid,
+        email: existingUser.email,
+        getIdToken: async () => validFirebaseToken,
+      };
+    };
+
+    await assert.rejects(
+      () => mockLinkAccount("alice@university.edu", "WrongPassword", { providerId: "google.com" }),
+      (err: Error) => err.message.includes("auth/wrong-password")
+    );
+
+    const linkedUser = await mockLinkAccount("alice@university.edu", "CorrectPassword123", { providerId: "google.com" });
+    assert.strictEqual(linkedUser.uid, "existing_user_uid_555");
+    assert.strictEqual(existingUser.providers.includes("google.com"), true);
+  });
+
+  // TEST 19: Onboarding completion vs incomplete destination resolution
+  await runTest("19. Onboarding check correctly directs incomplete users to /onboarding and completed to /dashboard", () => {
+    const evaluateDestination = (onboardingData: { profile: any; subjects: any[] } | null): string => {
+      const hasCompleted = Boolean(
+        onboardingData?.profile && Array.isArray(onboardingData?.subjects) && onboardingData.subjects.length > 0
+      );
+      return hasCompleted ? "/dashboard" : "/onboarding";
+    };
+
+    assert.strictEqual(evaluateDestination(null), "/onboarding");
+    assert.strictEqual(evaluateDestination({ profile: null, subjects: [] }), "/onboarding");
+    assert.strictEqual(evaluateDestination({ profile: { name: "Test" }, subjects: [] }), "/onboarding");
+
+    assert.strictEqual(
+      evaluateDestination({
+        profile: { name: "Test", university: "Uni" },
+        subjects: [{ id: "subj-1", name: "Math" }],
+      }),
+      "/dashboard"
+    );
+  });
+
+  // TEST 20: Google user logout clears session cookie
+  await runTest("20. DELETE /api/auth/session clears session cookie for Google user logout", async () => {
+    const res = await sessionDelete();
+    assert.strictEqual(res.status, 200);
+    const body = await res.json();
+    assert.strictEqual(body.status, "logged_out");
+
+    const setCookie = res.headers.get("set-cookie");
+    assert.ok(setCookie);
+    assert.ok(setCookie.includes("Max-Age=0") || setCookie.includes("max-age=0"));
   });
 
   console.log("\n==================================================");

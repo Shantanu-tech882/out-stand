@@ -80,12 +80,11 @@ export function DashboardClient({
     }
   };
 
-  const plannedHours = (metrics.todayPlannedMinutes / 60).toFixed(1);
-  const actualHours = (metrics.todayActualMinutes / 60).toFixed(1);
+  const plannedHours = ((metrics?.todayPlannedMinutes || 0) / 60).toFixed(1);
+  const actualHours = ((metrics?.todayActualMinutes || 0) / 60).toFixed(1);
 
-  const reviewsDueTodayCount = analytics?.upcomingReviews.filter(
-    (r) => r.daysUntilReview === 0
-  ).length || 0;
+  const reviewsDueTodayCount =
+    analytics?.upcomingReviews?.filter((r) => r.daysUntilReview === 0).length || 0;
 
   return (
     <>

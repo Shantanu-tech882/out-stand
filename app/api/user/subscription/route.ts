@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getAuthenticatedUser } from "@/lib/supabase/auth-helper";
+import { getAuthenticatedUser } from "@/lib/firebase/auth-helper";
 import { getUserSubscription } from "@/lib/ai/subscription-engine";
 import { getActiveModels, isTierAuthorized } from "@/lib/ai/model-registry";
 
@@ -13,7 +13,7 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const sub = await getUserSubscription(user.id, user.email);
+    const sub = await getUserSubscription(user.id, user.email, { isEmailVerified: user.emailVerified });
     const rawModels = await getActiveModels();
     const models = rawModels.map((m) => ({
       ...m,

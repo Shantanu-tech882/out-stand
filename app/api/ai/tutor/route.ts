@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getAuthenticatedUser } from "@/lib/supabase/auth-helper";
+import { getAuthenticatedUser } from "@/lib/firebase/auth-helper";
 import { getAIProvider } from "@/lib/ai/providers/factory";
 import { AIProviderError } from "@/lib/ai/providers/types";
 import {
@@ -8,6 +8,11 @@ import {
   releaseCreditReservation,
 } from "@/lib/ai/credit-engine";
 import { SubscriptionDatabaseError } from "@/lib/ai/subscription-engine";
+import {
+  checkRateLimit,
+  createRateLimitResponse,
+  RATE_LIMIT_POLICIES,
+} from "@/lib/rate-limiter";
 
 export async function POST(request: Request) {
   let userId = "";
@@ -19,6 +24,14 @@ export async function POST(request: Request) {
 
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const rateLimit = await checkRateLimit(
+      `user:${user.id}`,
+      RATE_LIMIT_POLICIES.AI_GENERATION
+    );
+    if (!rateLimit.allowed) {
+      return createRateLimitResponse(rateLimit);
     }
 
     userId = user.id;
@@ -33,8 +46,9 @@ export async function POST(request: Request) {
       );
     }
 
-    // Phase 1: Reserve credits (durable PENDING reservation)
-    const creditCheck = await validateAndReserveCredit(userId, modelId, user.email);
+    const creditCheck = await validateAndReserveCredit(userId, modelId, user.email, "TUTOR", {
+      isEmailVerified: user.emailVerified,
+    });
     if (!creditCheck.allowed) {
       // Insufficient credits: return 403 immediately (no settlement/release needed)
       return NextResponse.json(

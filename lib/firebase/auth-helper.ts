@@ -14,6 +14,9 @@ import {
   verifyIdToken,
   verifySessionCookie,
 } from "./admin";
+import { FIREBASE_SESSION_COOKIE_NAME } from "./auth-constants";
+
+export { FIREBASE_SESSION_COOKIE_NAME } from "./auth-constants";
 
 export {
   getAuthenticatedUser,
@@ -26,7 +29,8 @@ export {
 export interface AuthenticatedUser {
   id: string; // Firebase UID (or mapped Supabase UUID), matching Prisma userId
   email: string | null;
-  emailVerified?: boolean;
+  emailVerified: boolean;
+  email_verified?: boolean;
 }
 
 export interface FirebaseAuthUserResult {
@@ -34,8 +38,6 @@ export interface FirebaseAuthUserResult {
   error: Error | null;
   authMethod: "bearer" | "cookie" | "none";
 }
-
-export const FIREBASE_SESSION_COOKIE_NAME = "__session";
 
 /**
  * Extracts and verifies the authenticated user from a Request or Next.js server context
@@ -80,15 +82,17 @@ export async function getFirebaseAuthenticatedUser(
     if (token) {
       try {
         const decoded = await verifyIdToken(token);
-        return {
-          user: {
-            id: decoded.uid,
-            email: decoded.email || null,
-            emailVerified: decoded.email_verified,
-          },
-          error: null,
-          authMethod: "bearer",
-        };
+          const isVerified = Boolean(decoded.email_verified);
+          return {
+            user: {
+              id: decoded.uid,
+              email: decoded.email || null,
+              emailVerified: isVerified,
+              email_verified: isVerified,
+            },
+            error: null,
+            authMethod: "bearer",
+          };
       } catch (err: unknown) {
         const error = err instanceof Error ? err : new Error(String(err));
         return {
@@ -127,11 +131,13 @@ export async function getFirebaseAuthenticatedUser(
   if (sessionCookie) {
     try {
       const decoded = await verifySessionCookie(sessionCookie);
+      const isVerified = Boolean(decoded.email_verified);
       return {
         user: {
           id: decoded.uid,
           email: decoded.email || null,
-          emailVerified: decoded.email_verified,
+          emailVerified: isVerified,
+          email_verified: isVerified,
         },
         error: null,
         authMethod: "cookie",

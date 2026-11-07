@@ -1,9 +1,106 @@
 import { NextResponse } from "next/server";
-import { getAuthenticatedUser } from "@/lib/supabase/auth-helper";
+import { getAuthenticatedUser } from "@/lib/firebase/auth-helper";
+import {
+  getFirebaseTasksForApi,
+  resolveTaskApiBackend,
+} from "@/lib/firebase/task-data";
 import { prisma } from "@/lib/prisma";
 import { triggerSpacedRepetitionOnCompletion } from "@/lib/spaced-repetition";
 import { addXpAndCheckAchievements } from "@/lib/gamification";
 
+export async function GET(request: Request) {
+  try {
+    const backend = await resolveTaskApiBackend(request);
+
+    if (backend.kind === "unauthorized") {
+      return NextResponse.json(
+        { error: "Unauthorized" },
+        { status: 401 }
+      );
+    }
+
+    const url = new URL(request.url);
+    const dateParam = url.searchParams.get("date");
+    const targetDate = dateParam ? new Date(dateParam) : new Date();
+
+    if (Number.isNaN(targetDate.getTime())) {
+      return NextResponse.json(
+        { error: "Invalid date parameter" },
+        { status: 400 }
+      );
+    }
+
+    if (backend.kind === "firebase") {
+      const data = await getFirebaseTasksForApi(backend.context, targetDate);
+      return NextResponse.json(data);
+    }
+
+    const startOfDay = new Date(targetDate);
+    startOfDay.setHours(0, 0, 0, 0);
+
+    const endOfDay = new Date(targetDate);
+    endOfDay.setHours(23, 59, 59, 999);
+
+    const activePlan = await prisma.studyPlan.findFirst({
+      where: {
+        userId: backend.userId,
+        isActive: true,
+      },
+      orderBy: {
+        version: "desc",
+      },
+    });
+
+    if (!activePlan) {
+      return NextResponse.json({
+        tasks: [],
+        plan: null,
+      });
+    }
+
+    const tasks = await prisma.studyTask.findMany({
+      where: {
+        planId: activePlan.id,
+        date: {
+          gte: startOfDay,
+          lte: endOfDay,
+        },
+      },
+      orderBy: [
+        { completed: "asc" },
+        { createdAt: "asc" },
+      ],
+    });
+
+    return NextResponse.json({
+      tasks,
+      plan: {
+        id: activePlan.id,
+        version: activePlan.version,
+        summary: activePlan.summary,
+      },
+    });
+  } catch (error) {
+    console.error("Error fetching study tasks:", error);
+
+    return NextResponse.json(
+      { error: "Failed to fetch study tasks" },
+      { status: 500 }
+    );
+  }
+}
+
+/**
+ * MIGRATION BOUNDARY NOTE:
+ * Task completion in PATCH /api/tasks performs atomic multi-table side effects:
+ * - updating Topic.status (COMPLETED, WEAK, or PENDING)
+ * - scheduling next spaced repetition reviews via triggerSpacedRepetitionOnCompletion
+ * - awarding XP and checking achievements via addXpAndCheckAchievements
+ *
+ * Because Firebase SQL Connect does not provide transactional parity across
+ * spaced-repetition schedules, topic status transitions, and user gamification XP,
+ * task completion mutations remain strictly on Prisma and are NOT migrated partially.
+ */
 export async function PATCH(request: Request) {
   try {
     const { user } = await getAuthenticatedUser(request);
@@ -21,14 +118,16 @@ export async function PATCH(request: Request) {
       );
     }
 
-    // Verify task ownership through StudyPlan
     const task = await prisma.studyTask.findUnique({
       where: { id },
       include: { plan: true },
     });
 
     if (!task || task.plan.userId !== user.id) {
-      return NextResponse.json({ error: "Task not found" }, { status: 404 });
+      return NextResponse.json(
+        { error: "Task not found" },
+        { status: 404 }
+      );
     }
 
     const wasAlreadyCompleted = task.completed;
@@ -37,7 +136,11 @@ export async function PATCH(request: Request) {
       where: { id },
       data: {
         completed,
-        completedAt: completed ? (wasAlreadyCompleted ? task.completedAt : new Date()) : null,
+        completedAt: completed
+          ? wasAlreadyCompleted
+            ? task.completedAt
+            : new Date()
+          : null,
         actualMinutes: completed
           ? task.actualMinutes > 0
             ? task.actualMinutes
@@ -46,7 +149,6 @@ export async function PATCH(request: Request) {
       },
     });
 
-    // If newly completed and associated with a topic, sync topic status and trigger spaced repetition
     if (task.topicId) {
       const topic = await prisma.topic.findUnique({
         where: { id: task.topicId },
@@ -64,13 +166,17 @@ export async function PATCH(request: Request) {
           data: { status: nextStatus },
         });
 
-        // Trigger spaced repetition ONLY on initial completion (not repeated requests)
         if (completed && !wasAlreadyCompleted) {
           await triggerSpacedRepetitionOnCompletion({
             userId: user.id,
             taskId: task.id,
           });
-          await addXpAndCheckAchievements(user.id, 50, "TASK_COMPLETED").catch(() => {});
+
+          await addXpAndCheckAchievements(
+            user.id,
+            50,
+            "TASK_COMPLETED"
+          ).catch(() => {});
         }
       }
     }
@@ -78,6 +184,7 @@ export async function PATCH(request: Request) {
     return NextResponse.json(updatedTask);
   } catch (error) {
     console.error("Error updating study task completion:", error);
+
     return NextResponse.json(
       { error: "Failed to update study task" },
       { status: 500 }

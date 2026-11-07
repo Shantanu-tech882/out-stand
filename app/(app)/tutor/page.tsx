@@ -1,23 +1,25 @@
+import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { createClient } from "@/lib/supabase/server";
+import { getAuthenticatedUser } from "@/lib/firebase/auth-helper";
 import { getUserSubscription } from "@/lib/ai/subscription-engine";
 import { TutorClient } from "./tutor-client";
 
 export default async function TutorPage() {
-  const supabase = createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { user } = await getAuthenticatedUser();
 
-  const subjects = user
-    ? await prisma.subject.findMany({
-        where: { userId: user.id },
-        include: { topics: true },
-        orderBy: { name: "asc" },
-      })
-    : [];
+  if (!user) {
+    redirect("/login");
+  }
 
-  const subscription = user ? await getUserSubscription(user.id) : null;
+  const subjects = await prisma.subject.findMany({
+    where: { userId: user.id },
+    include: { topics: true },
+    orderBy: { name: "asc" },
+  });
+
+  const subscription = await getUserSubscription(user.id, user.email, {
+    isEmailVerified: user.emailVerified,
+  });
 
   return <TutorClient initialSubjects={subjects} initialSubscription={subscription} />;
 }

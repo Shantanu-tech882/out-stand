@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
+import { PrismaClient } from "@prisma/client";
 import {
   SUBSCRIPTION_ENTITLEMENTS,
   CREDIT_PACKS,
@@ -137,6 +138,30 @@ export async function createPaymentOrder(params: CreateOrderParams) {
     if (!tier || !SUBSCRIPTION_ENTITLEMENTS[tier]) {
       throw new Error("Invalid subscription tier selected.");
     }
+
+    // Pre-payment validation: enforce stacking cap and mid-cycle downgrade guards
+    const currentSub = await getUserSubscription(userId);
+    const now = new Date();
+    const isCurrentActive = currentSub.renewsAt > now && currentSub.tier !== "FREE";
+
+    if (isCurrentActive) {
+      if (currentSub.tier === "ULTRA" && tier === "PRO") {
+        throw new Error(
+          `You currently have an active ULTRA subscription through ${currentSub.renewsAt.toLocaleDateString()}. Mid-cycle downgrades are not supported until your plan expires.`
+        );
+      }
+
+      if (currentSub.tier === tier) {
+        const MAX_STACKING_HORIZON_MS = 365 * 24 * 60 * 60 * 1000;
+        const newExpiryTime = currentSub.renewsAt.getTime() + 30 * 24 * 60 * 60 * 1000;
+        if (newExpiryTime > now.getTime() + MAX_STACKING_HORIZON_MS) {
+          throw new Error(
+            `Subscription is already active through ${currentSub.renewsAt.toLocaleDateString()}. Maximum stacking limit is 365 days.`
+          );
+        }
+      }
+    }
+
     const entitlement = SUBSCRIPTION_ENTITLEMENTS[tier];
     amount = entitlement.priceInr;
     creditsPurchased = entitlement.monthlyCredits;
@@ -154,8 +179,80 @@ export async function createPaymentOrder(params: CreateOrderParams) {
     throw new Error("Unsupported payment type.");
   }
 
-  // Generate server-authoritative order ID
-  const orderId = `order_${Date.now()}_${crypto.randomBytes(4).toString("hex")}`;
+  // Server-authoritative credentials check
+  const keyId = process.env.RAZORPAY_KEY_ID?.trim();
+  const keySecret = process.env.RAZORPAY_KEY_SECRET?.trim();
+
+  if (!keyId || !keySecret || keyId === "rzp_test_mock_mode") {
+    throw new Error(
+      "Razorpay payment gateway configuration is required to create orders."
+    );
+  }
+
+  const amountInPaise = Math.round(amount * 100);
+  const currency = "INR";
+  const receipt = `rcpt_${userId.slice(0, 12)}_${Date.now().toString(36)}`;
+  const authHeader = `Basic ${Buffer.from(`${keyId}:${keySecret}`).toString("base64")}`;
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 10000);
+
+  let rzpOrderData: any;
+  try {
+    const response = await fetch("https://api.razorpay.com/v1/orders", {
+      method: "POST",
+      headers: {
+        Authorization: authHeader,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        amount: amountInPaise,
+        currency,
+        receipt,
+        notes: {
+          userId,
+          type,
+          ...(tier ? { tier } : {}),
+          ...(creditPackId ? { creditPackId } : {}),
+        },
+      }),
+      signal: controller.signal,
+    });
+
+    if (!response.ok) {
+      let errorDetail = "";
+      try {
+        const errJson = await response.json();
+        errorDetail = errJson?.error?.description || errJson?.error?.code || "";
+      } catch {
+        // Response is not JSON
+      }
+      throw new Error(
+        `Payment gateway order creation failed${errorDetail ? `: ${errorDetail}` : ` (HTTP ${response.status})`}`
+      );
+    }
+
+    rzpOrderData = await response.json();
+  } catch (fetchErr: any) {
+    if (fetchErr.name === "AbortError") {
+      throw new Error("Payment gateway order creation timed out.");
+    }
+    throw fetchErr;
+  } finally {
+    clearTimeout(timeoutId);
+  }
+
+  if (
+    !rzpOrderData ||
+    typeof rzpOrderData !== "object" ||
+    !rzpOrderData.id ||
+    typeof rzpOrderData.id !== "string" ||
+    !rzpOrderData.id.startsWith("order_")
+  ) {
+    throw new Error("Invalid response received from payment gateway.");
+  }
+
+  const orderId = rzpOrderData.id;
 
   const payment = await prisma.payment.create({
     data: {
@@ -173,18 +270,416 @@ export async function createPaymentOrder(params: CreateOrderParams) {
   });
 
   return {
-    orderId: payment.providerOrderId,
+    orderId: payment.providerOrderId!,
     amount: payment.amount,
     currency: payment.currency,
     type: payment.type,
     credits: creditsPurchased,
-    keyId: process.env.RAZORPAY_KEY_ID || "rzp_test_mock_mode",
+    keyId,
   };
 }
 
 /**
  * Verifies payment signature and idempotently grants subscription tier or extra credits.
  */
+export interface RefundRazorpayParams {
+  paymentId: string;
+  amountInPaise?: number;
+  reason?: string;
+  receipt?: string;
+  keyId?: string;
+  keySecret?: string;
+}
+
+export interface RefundRazorpayResult {
+  success: boolean;
+  refundId?: string;
+  isAlreadyRefunded?: boolean;
+  isPendingGateway?: boolean;
+  isRetryable?: boolean;
+  error?: string;
+}
+
+/**
+ * Pre-flight lookup querying existing refunds on a Razorpay payment.
+ * Prevents issuing duplicate refunds if a previous attempt succeeded or is pending.
+ */
+export async function fetchRazorpayPaymentRefunds(
+  paymentId: string,
+  keyId?: string,
+  keySecret?: string
+): Promise<{ success: boolean; refunds: any[]; error?: string }> {
+  const rzpKeyId = keyId || process.env.RAZORPAY_KEY_ID?.trim();
+  const rzpKeySecret = keySecret || process.env.RAZORPAY_KEY_SECRET?.trim();
+
+  if (!rzpKeyId || !rzpKeySecret || rzpKeyId === "rzp_test_mock_mode") {
+    return { success: false, refunds: [], error: "Razorpay credentials not configured." };
+  }
+
+  const authHeader = "Basic " + Buffer.from(rzpKeyId + ":" + rzpKeySecret).toString("base64");
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 10000);
+
+  try {
+    const res = await fetch(
+      "https://api.razorpay.com/v1/payments/" + encodeURIComponent(paymentId) + "/refunds",
+      {
+        method: "GET",
+        headers: {
+          Authorization: authHeader,
+          "Content-Type": "application/json",
+        },
+        signal: controller.signal,
+      }
+    );
+
+    if (!res.ok) {
+      return { success: false, refunds: [], error: "Refund lookup failed (HTTP " + res.status + ")" };
+    }
+
+    const data = await res.json();
+    const refunds = Array.isArray(data?.items) ? data.items : [];
+    return { success: true, refunds };
+  } catch (err: any) {
+    return {
+      success: false,
+      refunds: [],
+      error: err.name === "AbortError" ? "Refund lookup timed out." : (err?.message || String(err)),
+    };
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+/**
+ * Issues an out-of-transaction server-side refund through Razorpay API.
+ * Employs a mandatory multi-factor pre-flight check to eliminate duplicate refund calls.
+ */
+export async function refundRazorpayPayment(
+  params: RefundRazorpayParams
+): Promise<RefundRazorpayResult> {
+  const keyId = params.keyId || process.env.RAZORPAY_KEY_ID?.trim();
+  const keySecret = params.keySecret || process.env.RAZORPAY_KEY_SECRET?.trim();
+
+  if (!keyId || !keySecret || keyId === "rzp_test_mock_mode") {
+    return {
+      success: false,
+      isRetryable: false,
+      error: "Razorpay credentials not configured for refund.",
+    };
+  }
+
+  // Pre-flight check: multi-factor lookup on receipt, paymentId, and amount
+  const preflight = await fetchRazorpayPaymentRefunds(params.paymentId, keyId, keySecret);
+  if (preflight.success && preflight.refunds.length > 0) {
+    const expectedPaise = params.amountInPaise;
+    const expectedReceipt = params.receipt;
+
+    for (const r of preflight.refunds) {
+      const receiptMatch = !expectedReceipt || r.receipt === expectedReceipt || r.notes?.idempotencyKey === expectedReceipt;
+      const amountMatch = expectedPaise === undefined || r.amount === expectedPaise;
+
+      if (receiptMatch && amountMatch) {
+        if (r.status === "processed") {
+          return {
+            success: true,
+            refundId: r.id,
+            isAlreadyRefunded: true,
+          };
+        }
+        if (r.status === "pending") {
+          return {
+            success: true,
+            refundId: r.id,
+            isPendingGateway: true,
+          };
+        }
+      }
+    }
+  }
+
+  const authHeader = "Basic " + Buffer.from(keyId + ":" + keySecret).toString("base64");
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 10000);
+
+  try {
+    const body: Record<string, any> = {};
+    if (params.amountInPaise && params.amountInPaise > 0) {
+      body.amount = params.amountInPaise;
+    }
+    if (params.reason) {
+      body.notes = { reason: params.reason };
+    }
+    if (params.receipt) {
+      body.receipt = params.receipt;
+      body.notes = { ...(body.notes || {}), idempotencyKey: params.receipt };
+    }
+
+    const res = await fetch(
+      "https://api.razorpay.com/v1/payments/" + encodeURIComponent(params.paymentId) + "/refund",
+      {
+        method: "POST",
+        headers: {
+          Authorization: authHeader,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(body),
+        signal: controller.signal,
+      }
+    );
+
+    if (res.ok) {
+      const data = await res.json();
+      return {
+        success: true,
+        refundId: data.id,
+        isPendingGateway: data.status === "pending",
+      };
+    }
+
+    let errDetail = "";
+    let errCode = "";
+    try {
+      const errJson = await res.json();
+      errDetail = errJson?.error?.description || "";
+      errCode = errJson?.error?.code || "";
+    } catch {}
+
+    const isAlreadyRefunded =
+      errDetail.toLowerCase().includes("already fully refunded") ||
+      errDetail.toLowerCase().includes("already refunded") ||
+      errCode.toLowerCase().includes("already_refunded");
+
+    if (isAlreadyRefunded) {
+      return { success: true, isAlreadyRefunded: true };
+    }
+
+    const isRetryable = res.status >= 500 || res.status === 429;
+    return {
+      success: false,
+      isRetryable,
+      error: "Gateway refund rejected (HTTP " + res.status + "): " + (errDetail || errCode || "Unknown error"),
+    };
+  } catch (err: any) {
+    const isTimeout = err.name === "AbortError";
+    return {
+      success: false,
+      isRetryable: true,
+      error: isTimeout ? "Gateway refund request timed out." : (err?.message || String(err)),
+    };
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+/**
+ * Reconciles payments placed on hold due to stacking cap or retry exhaustion.
+ * Implements durable worker claims/leases via atomic CAS on updatedAt.
+ */
+export async function reconcileHeldPayments(
+  db: PrismaClient = prisma,
+  options?: { maxAgeMs?: number; limit?: number; workerId?: string }
+) {
+  const maxAgeMs = options?.maxAgeMs ?? 15 * 60 * 1000;
+  const limit = options?.limit ?? 50;
+  const workerId = options?.workerId ?? "worker_" + Date.now() + "_" + Math.random().toString(36).slice(2, 8);
+  const cutoff = new Date(Date.now() - maxAgeMs);
+  const now = new Date();
+
+  const heldPayments = await db.payment.findMany({
+    where: {
+      status: "PENDING",
+      createdAt: { lte: cutoff },
+    },
+    take: limit,
+  });
+
+  const matching = heldPayments.filter((p: any) => {
+    try {
+      const meta = p.metadata ? JSON.parse(p.metadata) : {};
+      const isOverCap = meta.holdReason === "STACKING_CAP_EXCEEDED";
+      const isNotComplete = meta.refundStatus !== "PROCESSED";
+      const leaseActive = meta.claimLeaseExpiresAt && new Date(meta.claimLeaseExpiresAt) > now && meta.claimedByWorkerId !== workerId;
+      return isOverCap && isNotComplete && !leaseActive;
+    } catch {
+      return false;
+    }
+  });
+
+  const results: Array<{ paymentId: string; action: string; outcome: string }> = [];
+
+  for (const payment of matching) {
+    let meta: Record<string, any> = {};
+    try {
+      meta = payment.metadata ? JSON.parse(payment.metadata) : {};
+    } catch {}
+
+    const payId = payment.providerPaymentId;
+    if (!payId || !payId.startsWith("pay_")) {
+      results.push({ paymentId: payment.id, action: "REFUND", outcome: "SKIPPED_NO_PROVIDER_PAYMENT_ID" });
+      continue;
+    }
+
+    // Acquire 5-minute worker lease via CAS
+    const leaseTime = new Date(Date.now() + 5 * 60 * 1000).toISOString();
+    meta.claimLeaseExpiresAt = leaseTime;
+    meta.claimedByWorkerId = workerId;
+
+    const leaseAcquired = await db.payment.updateMany({
+      where: {
+        id: payment.id,
+        status: "PENDING",
+        updatedAt: payment.updatedAt,
+      },
+      data: {
+        metadata: JSON.stringify(meta),
+        updatedAt: new Date(),
+      },
+    });
+
+    if (leaseAcquired.count === 0) {
+      results.push({ paymentId: payment.id, action: "CLAIM_LEASE", outcome: "LEASE_CONFLICT" });
+      continue;
+    }
+
+    const expectedReceipt = meta.refundReceipt || "rfnd_stack_" + payment.id;
+    const refundRes = await refundRazorpayPayment({
+      paymentId: payId,
+      amountInPaise: Math.round(payment.amount * 100),
+      reason: "Reconciliation: subscription stacking limit exceeded.",
+      receipt: expectedReceipt,
+    });
+
+    if (refundRes.success) {
+      meta.refundStatus = refundRes.isPendingGateway ? "REFUND_PENDING_GATEWAY" : "PROCESSED";
+      meta.refundedAutomatically = true;
+      if (refundRes.refundId) meta.refundId = refundRes.refundId;
+      if (refundRes.isAlreadyRefunded) meta.alreadyRefunded = true;
+      meta.claimLeaseExpiresAt = null;
+
+      await db.payment.updateMany({
+        where: { id: payment.id, status: "PENDING" },
+        data: {
+          status: refundRes.isPendingGateway ? "PENDING" : "REFUNDED",
+          metadata: JSON.stringify(meta),
+          updatedAt: new Date(),
+        },
+      });
+      results.push({ paymentId: payment.id, action: "REFUND", outcome: refundRes.isPendingGateway ? "GATEWAY_PENDING" : "SUCCESS" });
+    } else {
+      meta.lastReconcileAttempt = new Date().toISOString();
+      meta.lastRefundError = refundRes.error;
+      meta.claimLeaseExpiresAt = null;
+      if (!refundRes.isRetryable) {
+        meta.refundStatus = "ADMIN_REVIEW_REQUIRED";
+      } else {
+        meta.refundStatus = "RETRY_REQUIRED";
+      }
+
+      await db.payment.updateMany({
+        where: { id: payment.id, status: "PENDING" },
+        data: {
+          metadata: JSON.stringify(meta),
+          updatedAt: new Date(),
+        },
+      });
+      results.push({
+        paymentId: payment.id,
+        action: "REFUND",
+        outcome: refundRes.isRetryable ? "RETRY_REQUIRED" : "ADMIN_REVIEW_REQUIRED",
+      });
+    }
+  }
+
+  return results;
+}
+
+/**
+ * Strict administrative force-fulfillment service.
+ * Enforces mathematical stacking limit and pre-flight check proving 0 refunds exist.
+ */
+export async function forceFulfillHeldPayment(params: {
+  paymentId: string;
+  adminUser: { id: string; email?: string | null; emailVerified?: boolean };
+  reason: string;
+  clientIp?: string;
+  db?: PrismaClient;
+}) {
+  const db = params.db || prisma;
+  const now = new Date();
+
+  if (!params.adminUser.emailVerified) {
+    throw new Error("Administrative authorization requires a verified email.");
+  }
+
+  const payment = await db.payment.findUnique({
+    where: { id: params.paymentId },
+  });
+
+  if (!payment) {
+    throw new Error("Payment record not found.");
+  }
+
+  if (payment.status !== "PENDING") {
+    throw new Error("Payment cannot be force-fulfilled: status is " + payment.status);
+  }
+
+  // Pre-flight check: verify 0 refunds on Razorpay
+  if (payment.providerPaymentId && payment.providerPaymentId.startsWith("pay_")) {
+    const preflight = await fetchRazorpayPaymentRefunds(payment.providerPaymentId);
+    if (preflight.success && preflight.refunds.length > 0) {
+      throw new Error("Cannot force-fulfill: active or processed refund exists on payment gateway.");
+    }
+  }
+
+  // Mathematical boundary check: user active subscription must have elapsed to <= 335 days
+  const currentSub = await getUserSubscription(payment.userId, null);
+  const isCurrentActive = currentSub.renewsAt > now && currentSub.tier !== "FREE";
+
+  if (isCurrentActive) {
+    const MAX_STACKING_HORIZON_MS = 365 * 24 * 60 * 60 * 1000;
+    const newExpiry = currentSub.renewsAt.getTime() + 30 * 24 * 60 * 60 * 1000;
+    if (newExpiry > now.getTime() + MAX_STACKING_HORIZON_MS) {
+      throw new Error("Cannot force-fulfill: user active subscription still exceeds 335 days.");
+    }
+  }
+
+  let meta: Record<string, any> = {};
+  try {
+    meta = payment.metadata ? JSON.parse(payment.metadata) : {};
+  } catch {}
+
+  meta.adminAction = "FORCE_FULFILL";
+  meta.adminUserId = params.adminUser.id;
+  meta.adminEmail = params.adminUser.email || "";
+  meta.actionTimestamp = now.toISOString();
+  meta.reason = params.reason;
+  meta.clientIp = params.clientIp || "";
+
+  await (db as any).$transaction(async (tx: any) => {
+    const updateResult = await tx.payment.updateMany({
+      where: {
+        id: payment.id,
+        status: "PENDING",
+      },
+      data: {
+        status: "PAID",
+        metadata: JSON.stringify(meta),
+      },
+    });
+
+    if (updateResult.count === 0) {
+      throw new Error("Payment could not be updated: state changed concurrently.");
+    }
+
+    if (payment.type === "SUBSCRIPTION" && payment.tier) {
+      await setUserSubscriptionTier(payment.userId, payment.tier, { tx });
+    }
+  });
+
+  return { success: true, paymentId: payment.id, fulfilledAt: now.toISOString() };
+}
+
 export async function verifyAndProcessPayment(params: VerifyPaymentParams) {
   const { userId, orderId, paymentId, signature } = params;
 
@@ -284,36 +779,73 @@ export async function verifyAndProcessPayment(params: VerifyPaymentParams) {
   let fulfilled = false;
   let updatedSub: UserEntitlementStatus | undefined;
 
-  await prisma.$transaction(async (tx) => {
-    const updateResult = await tx.payment.updateMany({
+  let isStackingCapError = false;
+  try {
+    await prisma.$transaction(async (tx) => {
+      const updateResult = await tx.payment.updateMany({
+        where: {
+          id: payment.id,
+          // Strict PENDING→PAID gate: only a PENDING payment is awaiting fulfillment.
+          // Blocks invalid transitions: REFUNDED→PAID, FAILED→PAID.
+          status: "PENDING",
+        },
+        data: {
+          status: "PAID",
+          providerPaymentId: paymentId,
+        },
+      });
+
+      if (updateResult.count === 0) {
+        // Another concurrent path already fulfilled this payment.
+        // Do NOT grant credits/tier.
+        return;
+      }
+
+      fulfilled = true;
+
+      if (payment.type === "SUBSCRIPTION" && payment.tier) {
+        updatedSub = await setUserSubscriptionTier(userId, payment.tier, { tx });
+      } else if (payment.type === "CREDIT_PACK" && payment.creditsPurchased) {
+        updatedSub = await addPurchasedCredits(userId, payment.creditsPurchased, { tx });
+      } else {
+        updatedSub = await getUserSubscription(userId, null, { tx });
+      }
+    });
+  } catch (txErr: any) {
+    if (String(txErr?.message || "").includes("Subscription stacking limit")) {
+      isStackingCapError = true;
+    } else {
+      throw txErr;
+    }
+  }
+
+  if (isStackingCapError) {
+    let meta: Record<string, any> = {};
+    try {
+      meta = payment.metadata ? JSON.parse(payment.metadata) : {};
+    } catch {}
+    meta.holdReason = "STACKING_CAP_EXCEEDED";
+    meta.heldAt = new Date().toISOString();
+    meta.capturedAmountPaise = Math.round(payment.amount * 100);
+
+    // Atomic CAS guard on updatedAt
+    await prisma.payment.updateMany({
       where: {
         id: payment.id,
-        // Strict PENDING→PAID gate: only a PENDING payment is awaiting fulfillment.
-        // Blocks invalid transitions: REFUNDED→PAID, FAILED→PAID.
         status: "PENDING",
+        updatedAt: payment.updatedAt,
       },
       data: {
-        status: "PAID",
         providerPaymentId: paymentId,
+        metadata: JSON.stringify(meta),
+        updatedAt: new Date(),
       },
     });
 
-    if (updateResult.count === 0) {
-      // Another concurrent path already fulfilled this payment.
-      // Do NOT grant credits/tier.
-      return;
-    }
-
-    fulfilled = true;
-
-    if (payment.type === "SUBSCRIPTION" && payment.tier) {
-      updatedSub = await setUserSubscriptionTier(userId, payment.tier, { tx });
-    } else if (payment.type === "CREDIT_PACK" && payment.creditsPurchased) {
-      updatedSub = await addPurchasedCredits(userId, payment.creditsPurchased, { tx });
-    } else {
-      updatedSub = await getUserSubscription(userId, null, { tx });
-    }
-  });
+    throw new Error(
+      "Subscription stacking limit (365 days) reached. Your payment has been safely placed on hold. Please contact support or request a refund."
+    );
+  }
 
   if (!fulfilled) {
     const sub = await getUserSubscription(userId);

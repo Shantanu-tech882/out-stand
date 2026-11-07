@@ -48,10 +48,22 @@ export function getFirebaseAdminConfig(): FirebaseAdminConfig {
   };
 }
 
+let customTokenVerifier: ((token: string, checkRevoked?: boolean) => Promise<DecodedIdToken>) | null = null;
+let customCookieVerifier: ((cookie: string, checkRevoked?: boolean) => Promise<DecodedIdToken>) | null = null;
+
+export function __setTestTokenVerifier(fn: typeof customTokenVerifier) {
+  customTokenVerifier = fn;
+}
+
+export function __setTestCookieVerifier(fn: typeof customCookieVerifier) {
+  customCookieVerifier = fn;
+}
+
 /**
  * Returns true if all required Firebase Admin environment credentials are set.
  */
 export function isFirebaseAdminConfigured(): boolean {
+  if (customTokenVerifier || customCookieVerifier) return true;
   const config = getFirebaseAdminConfig();
   return Boolean(config.projectId && config.clientEmail && config.privateKey);
 }
@@ -106,6 +118,9 @@ export async function verifyIdToken(
   idToken: string,
   checkRevoked = false
 ): Promise<DecodedIdToken> {
+  if (customTokenVerifier) {
+    return customTokenVerifier(idToken, checkRevoked);
+  }
   const auth = getAdminAuth();
   return auth.verifyIdToken(idToken, checkRevoked);
 }
@@ -121,6 +136,9 @@ export async function verifySessionCookie(
   sessionCookie: string,
   checkRevoked = false
 ): Promise<DecodedIdToken> {
+  if (customCookieVerifier) {
+    return customCookieVerifier(sessionCookie, checkRevoked);
+  }
   const auth = getAdminAuth();
   return auth.verifySessionCookie(sessionCookie, checkRevoked);
 }

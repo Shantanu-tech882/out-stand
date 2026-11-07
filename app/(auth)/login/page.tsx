@@ -14,11 +14,13 @@ import { signInWithEmailAndPassword } from "firebase/auth";
 import { loginSchema, type LoginInput, APP_NAME, APP_TAGLINE } from "@smartstudy/shared";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { GoogleAuthSection } from "@/components/auth/google-auth-button";
 
 export default function LoginPage() {
   const router = useRouter();
   const [authError, setAuthError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
 
   const {
     register,
@@ -31,36 +33,44 @@ export default function LoginPage() {
   const onSubmit = async (data: LoginInput) => {
     setAuthError(null);
     setLoading(true);
+    console.log("[LOGIN DEBUG] onSubmit started with email:", data.email);
+    console.log("[LOGIN DEBUG] isFirebaseClientConfigured:", isFirebaseClientConfigured());
 
     try {
       // 1. Primary path: Firebase Authentication
       if (isFirebaseClientConfigured()) {
         try {
           const auth = getFirebaseAuth();
+          console.log("[LOGIN DEBUG] calling signInWithEmailAndPassword");
           const userCredential = await signInWithEmailAndPassword(
             auth,
             data.email,
             data.password
           );
+          console.log("[LOGIN DEBUG] signInWithEmailAndPassword succeeded, user:", userCredential.user.uid);
 
           // Exchange ID token for secure HttpOnly __session cookie
           const idToken = await userCredential.user.getIdToken();
+          console.log("[LOGIN DEBUG] got idToken, fetching /api/auth/session");
           const sessionRes = await fetch("/api/auth/session", {
             method: "POST",
             headers: {
               Authorization: `Bearer ${idToken}`,
             },
           });
+          console.log("[LOGIN DEBUG] sessionRes status:", sessionRes.status);
 
           if (!sessionRes.ok) {
             const errData = await sessionRes.json().catch(() => ({}));
             throw new Error(errData.error || "Failed to establish secure session");
           }
 
+          console.log("[LOGIN DEBUG] Navigating to /dashboard");
           router.push("/dashboard");
           router.refresh();
           return;
         } catch (firebaseErr: unknown) {
+          console.error("[LOGIN DEBUG] Caught in Firebase block:", firebaseErr);
           const errCode = (firebaseErr as { code?: string })?.code;
 
           // If credential is unknown to Firebase, attempt Supabase compatibility fallback
@@ -68,6 +78,8 @@ export default function LoginPage() {
             errCode === "auth/user-not-found" ||
             errCode === "auth/invalid-credential" ||
             errCode === "auth/wrong-password";
+
+          console.log("[LOGIN DEBUG] isUnknownAccount:", isUnknownAccount, "code:", errCode);
 
           if (!isUnknownAccount) {
             // Definite Firebase error (e.g. rate-limit, network)
@@ -80,11 +92,13 @@ export default function LoginPage() {
       }
 
       // 2. Compatibility path: Supabase Authentication
+      console.log("[LOGIN DEBUG] Entering Supabase compatibility path");
       const supabase = createSupabaseClient();
       const { error } = await supabase.auth.signInWithPassword({
         email: data.email,
         password: data.password,
       });
+      console.log("[LOGIN DEBUG] Supabase signIn returned error:", error);
 
       if (error) {
         setAuthError(error.message);
@@ -94,7 +108,8 @@ export default function LoginPage() {
 
       router.push("/dashboard");
       router.refresh();
-    } catch {
+    } catch (unexpectedErr) {
+      console.error("[LOGIN DEBUG] Caught in outer unexpected block:", unexpectedErr);
       setAuthError("An unexpected error occurred. Please try again.");
       setLoading(false);
     }
@@ -130,6 +145,13 @@ export default function LoginPage() {
               {authError}
             </div>
           )}
+
+          <GoogleAuthSection
+            onAuthError={setAuthError}
+            disabled={loading}
+            onLoadingChange={setGoogleLoading}
+            mode="login"
+          />
 
           <form
             onSubmit={(e) => {
@@ -190,7 +212,7 @@ export default function LoginPage() {
 
             <Button
               type="submit"
-              disabled={loading}
+              disabled={loading || googleLoading}
               className="w-full h-12 text-label-md mt-6"
             >
               {loading ? "Signing in..." : "Sign In"}

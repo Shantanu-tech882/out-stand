@@ -1,182 +1,463 @@
-/**
- * app/index.tsx
- *
- * Authenticated Home / Dashboard placeholder for SmartStudy Mobile Foundation.
- * Includes development-only diagnostics to verify:
- * 1. Supabase Bearer Auth
- * 2. GET /api/subjects connectivity
- * 3. @smartstudy/shared contract resolution
- */
-
-import React, { useState } from "react";
+﻿import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  View,
+  ActivityIndicator,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
   Text,
   TouchableOpacity,
-  ScrollView,
-  ActivityIndicator,
-  StyleSheet,
-  Platform,
+  View,
 } from "react-native";
 import { useAuth } from "../hooks/useAuth";
 import { subjectService } from "../services/subject-service";
-import { getApiBaseUrl } from "../lib/api/client";
+import { taskService, type StudyTask } from "../services/task-service";
 import {
-  XP_REWARDS,
-  calculateNextReviewDate,
-  type PriorityLevel,
-} from "@smartstudy/shared";
+  analyticsService,
+  type Analytics,
+} from "../services/analytics-service";
+import { gamificationService } from "../services/gamification-service";
 import { colors, spacing, borderRadius, typography } from "../constants/theme";
 import type { SubjectItem } from "../types";
 
-export default function HomeScreen() {
-  const { user, session, isLoading, signOut } = useAuth();
-  const [isVerifyingApi, setIsVerifyingApi] = useState(false);
-  const [apiResult, setApiResult] = useState<{
-    success: boolean;
-    data?: SubjectItem[];
-    error?: string;
-    timestamp?: string;
-  } | null>(null);
+function getGreeting() {
+  const hour = new Date().getHours();
 
-  // If session is still loading or unauthenticated (redirecting), render loading spinner
-  if (isLoading || !user) {
+  if (hour < 12) return "Good morning";
+  if (hour < 18) return "Good afternoon";
+  return "Good evening";
+}
+
+function formatExamDate(date: string) {
+  const parsed = new Date(date);
+
+  if (Number.isNaN(parsed.getTime())) {
+    return "Exam date unavailable";
+  }
+
+  return parsed.toLocaleDateString(undefined, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+function formatMinutes(minutes: number) {
+  if (minutes < 60) {
+    return `${minutes} min`;
+  }
+
+  const hours = Math.floor(minutes / 60);
+  const remaining = minutes % 60;
+
+  return remaining > 0
+    ? `${hours}h ${remaining}m`
+    : `${hours}h`;
+}
+
+function priorityLabel(priority: string) {
+  return priority.charAt(0) + priority.slice(1).toLowerCase();
+}
+
+export default function HomeScreen() {
+  const { user, isLoading: authLoading, signOut } = useAuth();
+
+  const [subjects, setSubjects] = useState<SubjectItem[]>([]);
+  const [tasks, setTasks] = useState<StudyTask[]>([]);
+  const [analytics, setAnalytics] = useState<Analytics | null>(null);
+  const [xp, setXp] = useState(0);
+  const [level, setLevel] = useState(1);
+  const [streakDays, setStreakDays] = useState(0);
+
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [updatingTaskId, setUpdatingTaskId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadDashboard = useCallback(async () => {
+    setError(null);
+
+    const today = new Date().toISOString().split("T")[0];
+
+    const results = await Promise.allSettled([
+      subjectService.getSubjects(),
+      taskService.getTasks(today),
+      analyticsService.getAnalytics(),
+      gamificationService.getGamification(),
+    ]);
+
+    const [subjectsResult, tasksResult, analyticsResult, gamificationResult] =
+      results;
+
+    if (subjectsResult.status === "fulfilled") {
+      setSubjects(subjectsResult.value);
+    }
+
+    if (tasksResult.status === "fulfilled") {
+      setTasks(tasksResult.value.tasks);
+    }
+
+    if (analyticsResult.status === "fulfilled") {
+      setAnalytics(analyticsResult.value);
+    }
+
+    if (gamificationResult.status === "fulfilled") {
+      setXp(gamificationResult.value.profile.xp);
+      setLevel(gamificationResult.value.profile.level);
+      setStreakDays(gamificationResult.value.profile.streakDays);
+    }
+
+    const failed = results.filter((result) => result.status === "rejected");
+
+    if (failed.length === results.length) {
+      setError("Unable to load your study dashboard.");
+    } else if (failed.length > 0) {
+      setError("Some dashboard data could not be loaded.");
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!authLoading && user) {
+      setLoading(true);
+
+      loadDashboard().finally(() => {
+        setLoading(false);
+      });
+    }
+  }, [authLoading, user, loadDashboard]);
+
+  const handleRefresh = useCallback(async () => {
+    setRefreshing(true);
+
+    try {
+      await loadDashboard();
+    } finally {
+      setRefreshing(false);
+    }
+  }, [loadDashboard]);
+
+  const handleTaskToggle = async (task: StudyTask) => {
+    if (updatingTaskId) return;
+
+    setUpdatingTaskId(task.id);
+
+    const nextCompleted = !task.completed;
+
+    setTasks((current) =>
+      current.map((item) =>
+        item.id === task.id
+          ? { ...item, completed: nextCompleted }
+          : item
+      )
+    );
+
+    try {
+      const updatedTask = await taskService.setCompleted(
+        task.id,
+        nextCompleted
+      );
+
+      setTasks((current) =>
+        current.map((item) =>
+          item.id === task.id ? updatedTask : item
+        )
+      );
+
+      await loadDashboard();
+    } catch {
+      setTasks((current) =>
+        current.map((item) =>
+          item.id === task.id
+            ? { ...item, completed: task.completed }
+            : item
+        )
+      );
+
+      setError("Could not update that task.");
+    } finally {
+      setUpdatingTaskId(null);
+    }
+  };
+
+  const completedTasks = useMemo(
+    () => tasks.filter((task) => task.completed).length,
+    [tasks]
+  );
+
+  const totalTaskMinutes = useMemo(
+    () =>
+      tasks.reduce(
+        (total, task) => total + task.durationMinutes,
+        0
+      ),
+    [tasks]
+  );
+
+  if (authLoading || loading || !user) {
     return (
       <View style={styles.loadingContainer}>
         <ActivityIndicator size="large" color={colors.primary} />
+        <Text style={styles.loadingText}>Loading your study space...</Text>
       </View>
     );
   }
 
-  // Demonstrate shared package utility usage
-  const nextReviewDemo = calculateNextReviewDate(new Date(), 2);
-  const samplePriority: PriorityLevel = "HIGH";
-
-  const handleTestApi = async () => {
-    setIsVerifyingApi(true);
-    setApiResult(null);
-
-    try {
-      const subjects = await subjectService.getSubjects();
-      setApiResult({
-        success: true,
-        data: subjects,
-        timestamp: new Date().toLocaleTimeString(),
-      });
-    } catch (err: unknown) {
-      setApiResult({
-        success: false,
-        error: err instanceof Error ? err.message : "API request failed.",
-        timestamp: new Date().toLocaleTimeString(),
-      });
-    } finally {
-      setIsVerifyingApi(false);
-    }
-  };
+  const firstName =
+    user.displayName?.trim()?.split(/\s+/)[0] ||
+    user.email?.split("@")[0] ||
+    "Student";
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      {/* User Header */}
-      <View style={styles.userCard}>
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={styles.content}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={handleRefresh}
+          tintColor={colors.primary}
+        />
+      }
+      showsVerticalScrollIndicator={false}
+    >
+      <View style={styles.header}>
+        <View style={styles.headerText}>
+          <Text style={styles.greeting}>{getGreeting()},</Text>
+          <Text style={styles.name}>{firstName} 👋</Text>
+          <Text style={styles.subtitle}>Ready to study?</Text>
+        </View>
+
         <View style={styles.avatar}>
           <Text style={styles.avatarText}>
-            {user?.email?.charAt(0).toUpperCase() || "S"}
+            {firstName.charAt(0).toUpperCase()}
           </Text>
         </View>
-        <View style={styles.userInfo}>
-          <Text style={styles.greeting}>Welcome back,</Text>
-          <Text style={styles.userEmail}>{user?.email || "Student"}</Text>
-          <Text style={styles.userId}>UID: {user?.id?.slice(0, 16)}...</Text>
-        </View>
-        <TouchableOpacity
-          style={styles.signOutButton}
-          onPress={signOut}
-          activeOpacity={0.7}
-        >
-          <Text style={styles.signOutText}>Sign Out</Text>
-        </TouchableOpacity>
       </View>
 
-      {/* Production Placeholder Notice */}
-      <View style={styles.placeholderCard}>
-        <Text style={styles.cardHeader}>Mobile App Foundation Active</Text>
-        <Text style={styles.bodyText}>
-          Phase 3 mobile foundation is online. Full student screens (Notes, Quizzes,
-          Flashcards, AI Tutor) will be populated in subsequent phases.
-        </Text>
-      </View>
-
-      {/* Development-Only Verification Section */}
-      {__DEV__ && (
-        <View style={styles.devCard}>
-          <View style={styles.devHeaderRow}>
-            <Text style={styles.devBadge}>DEV DIAGNOSTICS</Text>
-            <Text style={styles.devSub}>Phase 4 Mobile Verification</Text>
-          </View>
-
-          {/* Config & Shared Verification */}
-          <View style={styles.diagGroup}>
-            <Text style={styles.diagLabel}>API Base URL:</Text>
-            <Text style={styles.diagValue}>{getApiBaseUrl()}</Text>
-          </View>
-
-          <View style={styles.diagGroup}>
-            <Text style={styles.diagLabel}>Bearer Auth Token (Firebase):</Text>
-            <Text style={styles.diagValue}>
-              {session?.access_token ? "Bearer Token Present (Ready)" : "No Token"}
-            </Text>
-          </View>
-
-          <View style={styles.diagGroup}>
-            <Text style={styles.diagLabel}>@smartstudy/shared Contracts:</Text>
-            <Text style={styles.diagValue}>
-              Priority: {samplePriority} | Focus XP: {XP_REWARDS.FOCUS_SESSION} |
-              Next Review: {nextReviewDemo ? nextReviewDemo.toISOString().split("T")[0] : "N/A"}
-            </Text>
-          </View>
-
-          {/* Test GET /api/subjects action */}
+      {error && (
+        <View style={styles.errorCard}>
+          <Text style={styles.errorTitle}>Some data needs attention</Text>
+          <Text style={styles.errorText}>{error}</Text>
           <TouchableOpacity
-            style={[styles.testButton, isVerifyingApi && styles.buttonDisabled]}
-            onPress={handleTestApi}
-            disabled={isVerifyingApi}
+            style={styles.retryButton}
+            onPress={handleRefresh}
             activeOpacity={0.8}
           >
-            {isVerifyingApi ? (
-              <ActivityIndicator color={colors.textPrimary} size="small" />
-            ) : (
-              <Text style={styles.testButtonText}>
-                Verify API: GET /api/subjects
-              </Text>
-            )}
+            <Text style={styles.retryText}>Retry</Text>
           </TouchableOpacity>
-
-          {/* API Verification Result */}
-          {apiResult && (
-            <View
-              style={[
-                styles.resultBox,
-                apiResult.success ? styles.resultSuccess : styles.resultError,
-              ]}
-            >
-              <Text style={styles.resultTitle}>
-                {apiResult.success
-                  ? `Success (${apiResult.timestamp})`
-                  : `Failed (${apiResult.timestamp})`}
-              </Text>
-              {apiResult.success ? (
-                <Text style={styles.resultBody}>
-                  Subjects loaded: {apiResult.data?.length ?? 0}
-                  {"\n"}
-                  {JSON.stringify(apiResult.data?.slice(0, 2), null, 2)}
-                </Text>
-              ) : (
-                <Text style={styles.resultBody}>{apiResult.error}</Text>
-              )}
-            </View>
-          )}
         </View>
       )}
+
+      <View style={styles.statsCard}>
+        <View style={styles.stat}>
+          <Text style={styles.statIcon}>🔥</Text>
+          <Text style={styles.statValue}>{streakDays}</Text>
+          <Text style={styles.statLabel}>Day streak</Text>
+        </View>
+
+        <View style={styles.statDivider} />
+
+        <View style={styles.stat}>
+          <Text style={styles.statIcon}>⭐</Text>
+          <Text style={styles.statValue}>{xp}</Text>
+          <Text style={styles.statLabel}>XP</Text>
+        </View>
+
+        <View style={styles.statDivider} />
+
+        <View style={styles.stat}>
+          <Text style={styles.statIcon}>◈</Text>
+          <Text style={styles.statValue}>{level}</Text>
+          <Text style={styles.statLabel}>Level</Text>
+        </View>
+      </View>
+
+      <View style={styles.sectionHeader}>
+        <View>
+          <Text style={styles.sectionTitle}>Today&apos;s Study</Text>
+          <Text style={styles.sectionSubtitle}>
+            {completedTasks}/{tasks.length} tasks completed
+          </Text>
+        </View>
+
+        {totalTaskMinutes > 0 && (
+          <Text style={styles.minutesText}>
+            {formatMinutes(totalTaskMinutes)}
+          </Text>
+        )}
+      </View>
+
+      {tasks.length === 0 ? (
+        <View style={styles.emptyCard}>
+          <Text style={styles.emptyIcon}>📚</Text>
+          <Text style={styles.emptyTitle}>No tasks for today</Text>
+          <Text style={styles.emptyText}>
+            Your AI study plan will appear here when tasks are scheduled.
+          </Text>
+        </View>
+      ) : (
+        <View style={styles.tasksCard}>
+          {tasks.map((task, index) => (
+            <React.Fragment key={task.id}>
+              <TouchableOpacity
+                style={styles.taskRow}
+                onPress={() => handleTaskToggle(task)}
+                activeOpacity={0.75}
+                disabled={updatingTaskId === task.id}
+              >
+                <View
+                  style={[
+                    styles.checkbox,
+                    task.completed && styles.checkboxCompleted,
+                  ]}
+                >
+                  {task.completed && (
+                    <Text style={styles.checkmark}>✓</Text>
+                  )}
+                </View>
+
+                <View style={styles.taskContent}>
+                  <Text
+                    style={[
+                      styles.taskTitle,
+                      task.completed && styles.taskCompleted,
+                    ]}
+                  >
+                    {task.title}
+                  </Text>
+
+                  <Text style={styles.taskMeta}>
+                    {task.subjectName} · {task.durationMinutes} min
+                  </Text>
+                </View>
+
+                <View style={styles.priority}>
+                  <Text style={styles.priorityText}>
+                    {priorityLabel(task.priority)}
+                  </Text>
+                </View>
+              </TouchableOpacity>
+
+              {index < tasks.length - 1 && (
+                <View style={styles.taskDivider} />
+              )}
+            </React.Fragment>
+          ))}
+        </View>
+      )}
+
+      {analytics && (
+        <>
+          <View style={styles.sectionHeader}>
+            <View>
+              <Text style={styles.sectionTitle}>Your Progress</Text>
+              <Text style={styles.sectionSubtitle}>
+                Last 30 days
+              </Text>
+            </View>
+          </View>
+
+          <View style={styles.progressCard}>
+            <View style={styles.progressMetric}>
+              <Text style={styles.progressValue}>
+                {analytics.consistencyScorePercent}%
+              </Text>
+              <Text style={styles.progressLabel}>Consistency</Text>
+            </View>
+
+            <View style={styles.progressMetric}>
+              <Text style={styles.progressValue}>
+                {formatMinutes(analytics.weeklyActualMinutes)}
+              </Text>
+              <Text style={styles.progressLabel}>This week</Text>
+            </View>
+
+            <View style={styles.progressMetric}>
+              <Text style={styles.progressValue}>
+                {analytics.weakTopics.length}
+              </Text>
+              <Text style={styles.progressLabel}>Weak topics</Text>
+            </View>
+          </View>
+        </>
+      )}
+
+      <View style={styles.sectionHeader}>
+        <View>
+          <Text style={styles.sectionTitle}>Your Subjects</Text>
+          <Text style={styles.sectionSubtitle}>
+            {subjects.length} active subject{subjects.length === 1 ? "" : "s"}
+          </Text>
+        </View>
+      </View>
+
+      {subjects.length === 0 ? (
+        <View style={styles.emptyCard}>
+          <Text style={styles.emptyIcon}>🎓</Text>
+          <Text style={styles.emptyTitle}>No subjects yet</Text>
+          <Text style={styles.emptyText}>
+            Add your subjects and topics to start building your study plan.
+          </Text>
+        </View>
+      ) : (
+        subjects.map((subject) => {
+          const analyticsSubject = analytics?.subjectAnalytics.find(
+            (item) => item.id === subject.id
+          );
+
+          const topicCount =
+            analyticsSubject?.totalTopics ??
+            subject.topicsCount ??
+            subject.topics?.length ??
+            0;
+
+          const completion =
+            analyticsSubject?.completionPercent ?? 0;
+
+          return (
+            <View key={subject.id} style={styles.subjectCard}>
+              <View style={styles.subjectTop}>
+                <View style={styles.subjectIcon}>
+                  <Text style={styles.subjectIconText}>
+                    {subject.name.charAt(0).toUpperCase()}
+                  </Text>
+                </View>
+
+                <View style={styles.subjectInfo}>
+                  <Text style={styles.subjectName}>{subject.name}</Text>
+                  <Text style={styles.subjectMeta}>
+                    {topicCount} topic{topicCount === 1 ? "" : "s"}
+                  </Text>
+                </View>
+
+                <Text style={styles.completionText}>
+                  {completion}%
+                </Text>
+              </View>
+
+              <View style={styles.progressTrack}>
+                <View
+                  style={[
+                    styles.progressFill,
+                    { width: `${Math.min(100, completion)}%` },
+                  ]}
+                />
+              </View>
+
+              <Text style={styles.examText}>
+                Exam: {formatExamDate(subject.examDate)}
+              </Text>
+            </View>
+          );
+        })
+      )}
+
+      <TouchableOpacity
+        style={styles.signOutButton}
+        onPress={signOut}
+        activeOpacity={0.8}
+      >
+        <Text style={styles.signOutText}>Sign Out</Text>
+      </TouchableOpacity>
     </ScrollView>
   );
 }
@@ -187,160 +468,378 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
     justifyContent: "center",
     alignItems: "center",
+    padding: spacing.xl,
   },
+
+  loadingText: {
+    ...typography.bodySmall,
+    marginTop: spacing.md,
+  },
+
   container: {
     flex: 1,
     backgroundColor: colors.background,
   },
+
   content: {
     padding: spacing.md,
+    paddingTop: spacing.lg,
+    paddingBottom: spacing.xxl,
   },
-  userCard: {
+
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginBottom: spacing.lg,
+  },
+
+  headerText: {
+    flex: 1,
+  },
+
+  greeting: {
+    ...typography.body,
+    color: colors.textSecondary,
+  },
+
+  name: {
+    ...typography.heading1,
+    marginTop: 2,
+  },
+
+  subtitle: {
+    ...typography.bodySmall,
+    marginTop: 2,
+  },
+
+  avatar: {
+    width: 50,
+    height: 50,
+    borderRadius: borderRadius.full,
+    backgroundColor: colors.primarySubtle,
+    borderWidth: 1,
+    borderColor: colors.primary,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+
+  avatarText: {
+    color: colors.primary,
+    fontSize: 20,
+    fontWeight: "700",
+  },
+
+  errorCard: {
+    backgroundColor: colors.errorSubtle,
+    borderColor: colors.error,
+    borderWidth: 1,
+    borderRadius: borderRadius.md,
+    padding: spacing.md,
+    marginBottom: spacing.md,
+  },
+
+  errorTitle: {
+    color: colors.textPrimary,
+    fontSize: 14,
+    fontWeight: "700",
+    marginBottom: spacing.xs,
+  },
+
+  errorText: {
+    ...typography.bodySmall,
+    color: colors.textSecondary,
+  },
+
+  retryButton: {
+    alignSelf: "flex-start",
+    marginTop: spacing.sm,
+    backgroundColor: colors.error,
+    borderRadius: borderRadius.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+  },
+
+  retryText: {
+    color: colors.textPrimary,
+    fontSize: 13,
+    fontWeight: "600",
+  },
+
+  statsCard: {
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: colors.surfaceCard,
     borderColor: colors.border,
     borderWidth: 1,
     borderRadius: borderRadius.lg,
-    padding: spacing.md,
-    marginBottom: spacing.md,
+    paddingVertical: spacing.md,
+    marginBottom: spacing.xl,
   },
-  avatar: {
-    width: 44,
-    height: 44,
-    borderRadius: borderRadius.full,
-    backgroundColor: colors.primarySubtle,
-    borderColor: colors.primary,
+
+  stat: {
+    flex: 1,
+    alignItems: "center",
+  },
+
+  statIcon: {
+    fontSize: 18,
+    marginBottom: 2,
+  },
+
+  statValue: {
+    color: colors.textPrimary,
+    fontSize: 19,
+    fontWeight: "700",
+  },
+
+  statLabel: {
+    ...typography.bodySmall,
+    fontSize: 11,
+    marginTop: 1,
+  },
+
+  statDivider: {
+    width: 1,
+    height: 38,
+    backgroundColor: colors.border,
+  },
+
+  sectionHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "flex-end",
+    marginBottom: spacing.sm,
+  },
+
+  sectionTitle: {
+    ...typography.heading2,
+    fontSize: 19,
+  },
+
+  sectionSubtitle: {
+    ...typography.bodySmall,
+    marginTop: 2,
+  },
+
+  minutesText: {
+    color: colors.primary,
+    fontSize: 13,
+    fontWeight: "600",
+  },
+
+  tasksCard: {
+    backgroundColor: colors.surfaceCard,
+    borderColor: colors.border,
     borderWidth: 1,
+    borderRadius: borderRadius.lg,
+    paddingHorizontal: spacing.md,
+    marginBottom: spacing.xl,
+  },
+
+  taskRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: spacing.md,
+  },
+
+  checkbox: {
+    width: 23,
+    height: 23,
+    borderRadius: borderRadius.sm,
+    borderWidth: 1.5,
+    borderColor: colors.textMuted,
     alignItems: "center",
     justifyContent: "center",
     marginRight: spacing.md,
   },
-  avatarText: {
-    color: colors.primary,
-    fontWeight: "700",
-    fontSize: 18,
+
+  checkboxCompleted: {
+    backgroundColor: colors.success,
+    borderColor: colors.success,
   },
-  userInfo: {
+
+  checkmark: {
+    color: colors.background,
+    fontSize: 15,
+    fontWeight: "800",
+  },
+
+  taskContent: {
     flex: 1,
+    paddingRight: spacing.sm,
   },
-  greeting: {
-    ...typography.bodySmall,
-  },
-  userEmail: {
-    ...typography.heading3,
-    fontSize: 16,
-  },
-  userId: {
-    ...typography.bodySmall,
-    color: colors.textMuted,
-    fontSize: 11,
-  },
-  signOutButton: {
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xs,
-    borderRadius: borderRadius.sm,
-    backgroundColor: colors.surfaceCardHover,
-  },
-  signOutText: {
-    ...typography.bodySmall,
-    color: colors.error,
+
+  taskTitle: {
+    color: colors.textPrimary,
+    fontSize: 15,
     fontWeight: "600",
   },
-  placeholderCard: {
+
+  taskCompleted: {
+    color: colors.textMuted,
+    textDecorationLine: "line-through",
+  },
+
+  taskMeta: {
+    ...typography.bodySmall,
+    marginTop: 3,
+  },
+
+  priority: {
+    backgroundColor: colors.primarySubtle,
+    borderRadius: borderRadius.sm,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 4,
+  },
+
+  priorityText: {
+    color: colors.primary,
+    fontSize: 10,
+    fontWeight: "700",
+  },
+
+  taskDivider: {
+    height: 1,
+    backgroundColor: colors.borderSubtle,
+  },
+
+  emptyCard: {
     backgroundColor: colors.surfaceCard,
     borderColor: colors.border,
     borderWidth: 1,
-    borderRadius: borderRadius.md,
-    padding: spacing.md,
-    marginBottom: spacing.md,
-  },
-  cardHeader: {
-    ...typography.heading3,
-    marginBottom: spacing.xs,
-  },
-  bodyText: {
-    ...typography.body,
-    color: colors.textSecondary,
-  },
-  devCard: {
-    backgroundColor: colors.surface,
-    borderColor: colors.borderSubtle,
-    borderWidth: 1,
-    borderRadius: borderRadius.md,
-    padding: spacing.md,
-  },
-  devHeaderRow: {
-    flexDirection: "row",
+    borderRadius: borderRadius.lg,
+    padding: spacing.xl,
     alignItems: "center",
-    marginBottom: spacing.md,
+    marginBottom: spacing.xl,
   },
-  devBadge: {
-    backgroundColor: colors.primarySubtle,
-    color: colors.primary,
-    fontSize: 11,
-    fontWeight: "700",
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
-    borderRadius: borderRadius.sm,
-    marginRight: spacing.sm,
-  },
-  devSub: {
-    ...typography.bodySmall,
-    color: colors.textMuted,
-  },
-  diagGroup: {
+
+  emptyIcon: {
+    fontSize: 30,
     marginBottom: spacing.sm,
   },
-  diagLabel: {
-    ...typography.bodySmall,
-    color: colors.textSecondary,
-    fontWeight: "600",
-  },
-  diagValue: {
-    ...typography.bodySmall,
+
+  emptyTitle: {
     color: colors.textPrimary,
-    fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace",
-    fontSize: 12,
+    fontSize: 16,
+    fontWeight: "700",
+    textAlign: "center",
   },
-  testButton: {
-    backgroundColor: colors.primary,
-    borderRadius: borderRadius.md,
-    paddingVertical: spacing.sm,
-    alignItems: "center",
-    justifyContent: "center",
-    marginTop: spacing.md,
+
+  emptyText: {
+    ...typography.bodySmall,
+    textAlign: "center",
+    marginTop: spacing.xs,
+    lineHeight: 19,
   },
-  testButtonText: {
-    ...typography.button,
-    fontSize: 14,
-  },
-  buttonDisabled: {
-    opacity: 0.6,
-  },
-  resultBox: {
-    marginTop: spacing.md,
-    padding: spacing.md,
-    borderRadius: borderRadius.md,
+
+  progressCard: {
+    flexDirection: "row",
+    backgroundColor: colors.surfaceCard,
+    borderColor: colors.border,
     borderWidth: 1,
+    borderRadius: borderRadius.lg,
+    paddingVertical: spacing.md,
+    marginBottom: spacing.xl,
   },
-  resultSuccess: {
-    backgroundColor: "rgba(16, 185, 129, 0.1)",
-    borderColor: colors.success,
+
+  progressMetric: {
+    flex: 1,
+    alignItems: "center",
   },
-  resultError: {
-    backgroundColor: colors.errorSubtle,
-    borderColor: colors.error,
-  },
-  resultTitle: {
-    fontWeight: "600",
-    fontSize: 13,
+
+  progressValue: {
     color: colors.textPrimary,
-    marginBottom: spacing.xs,
+    fontSize: 17,
+    fontWeight: "700",
   },
-  resultBody: {
-    fontSize: 12,
-    color: colors.textSecondary,
-    fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace",
+
+  progressLabel: {
+    ...typography.bodySmall,
+    fontSize: 11,
+    marginTop: 2,
+    textAlign: "center",
+  },
+
+  subjectCard: {
+    backgroundColor: colors.surfaceCard,
+    borderColor: colors.border,
+    borderWidth: 1,
+    borderRadius: borderRadius.lg,
+    padding: spacing.md,
+    marginBottom: spacing.sm,
+  },
+
+  subjectTop: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+
+  subjectIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: borderRadius.md,
+    backgroundColor: colors.accentSubtle,
+    justifyContent: "center",
+    alignItems: "center",
+    marginRight: spacing.sm,
+  },
+
+  subjectIconText: {
+    color: colors.accent,
+    fontSize: 16,
+    fontWeight: "700",
+  },
+
+  subjectInfo: {
+    flex: 1,
+  },
+
+  subjectName: {
+    color: colors.textPrimary,
+    fontSize: 15,
+    fontWeight: "600",
+  },
+
+  subjectMeta: {
+    ...typography.bodySmall,
+    marginTop: 2,
+  },
+
+  completionText: {
+    color: colors.primary,
+    fontSize: 13,
+    fontWeight: "700",
+  },
+
+  progressTrack: {
+    height: 5,
+    backgroundColor: colors.border,
+    borderRadius: borderRadius.full,
+    marginTop: spacing.md,
+    overflow: "hidden",
+  },
+
+  progressFill: {
+    height: "100%",
+    backgroundColor: colors.primary,
+    borderRadius: borderRadius.full,
+  },
+
+  examText: {
+    ...typography.bodySmall,
+    marginTop: spacing.sm,
+  },
+
+  signOutButton: {
+    alignSelf: "center",
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+    marginTop: spacing.md,
+  },
+
+  signOutText: {
+    color: colors.error,
+    fontSize: 14,
+    fontWeight: "600",
   },
 });

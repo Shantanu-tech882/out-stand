@@ -1,16 +1,13 @@
-import { createClient } from "@/lib/supabase/server";
+import { getAuthenticatedUser } from "@/lib/firebase/auth-helper";
 import { getUserSubscription } from "@/lib/ai/subscription-engine";
 import { SUBSCRIPTION_ENTITLEMENTS, CREDIT_PACKS } from "@/lib/ai/model-registry";
 import { PricingClient } from "./pricing-client";
 
 export default async function PricingPage() {
-  const supabase = createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { user } = await getAuthenticatedUser();
 
   const subscription = user
-    ? await getUserSubscription(user.id, user.email)
+    ? await getUserSubscription(user.id, user.email || null, { isEmailVerified: user.emailVerified })
     : null;
 
   return (

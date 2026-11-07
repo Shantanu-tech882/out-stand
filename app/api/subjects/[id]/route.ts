@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
-import { getAuthenticatedUser } from "@/lib/supabase/auth-helper";
+import {
+  deleteFirebaseSubjectForApi,
+  resolveSubjectApiBackend,
+  updateFirebaseSubjectForApi,
+} from "@/lib/firebase/subject-data";
 import { prisma } from "@/lib/prisma";
 
 export async function PATCH(
@@ -7,29 +11,46 @@ export async function PATCH(
   { params }: { params: { id: string } }
 ) {
   try {
-    const { user } = await getAuthenticatedUser(request);
+    const backend = await resolveSubjectApiBackend(request);
 
-    if (!user) {
+    if (backend.kind === "unauthorized") {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
     const { id } = params;
     const { name, examDate } = await request.json();
 
+    const updateData: Record<string, unknown> = {};
+    const firebaseUpdate: { name?: string; examDate?: Date } = {};
+    if (name && typeof name === "string" && name.trim()) {
+      const trimmedName = name.trim();
+      updateData.name = trimmedName;
+      firebaseUpdate.name = trimmedName;
+    }
+    if (examDate) {
+      const parsedExamDate = new Date(examDate);
+      updateData.examDate = parsedExamDate;
+      firebaseUpdate.examDate = parsedExamDate;
+    }
+
+    if (backend.kind === "firebase") {
+      const updated = await updateFirebaseSubjectForApi(
+        backend.context,
+        id,
+        firebaseUpdate
+      );
+      if (!updated) {
+        return NextResponse.json({ error: "Subject not found" }, { status: 404 });
+      }
+      return NextResponse.json(updated);
+    }
+
     const existing = await prisma.subject.findFirst({
-      where: { id, userId: user.id },
+      where: { id, userId: backend.userId },
     });
 
     if (!existing) {
       return NextResponse.json({ error: "Subject not found" }, { status: 404 });
-    }
-
-    const updateData: Record<string, unknown> = {};
-    if (name && typeof name === "string" && name.trim()) {
-      updateData.name = name.trim();
-    }
-    if (examDate) {
-      updateData.examDate = new Date(examDate);
     }
 
     const updated = await prisma.subject.update({
@@ -53,16 +74,24 @@ export async function DELETE(
   { params }: { params: { id: string } }
 ) {
   try {
-    const { user } = await getAuthenticatedUser(request);
+    const backend = await resolveSubjectApiBackend(request);
 
-    if (!user) {
+    if (backend.kind === "unauthorized") {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
     const { id } = params;
 
+    if (backend.kind === "firebase") {
+      const deleted = await deleteFirebaseSubjectForApi(backend.context, id);
+      if (!deleted) {
+        return NextResponse.json({ error: "Subject not found" }, { status: 404 });
+      }
+      return NextResponse.json({ success: true });
+    }
+
     const existing = await prisma.subject.findFirst({
-      where: { id, userId: user.id },
+      where: { id, userId: backend.userId },
     });
 
     if (!existing) {
