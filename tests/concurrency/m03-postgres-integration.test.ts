@@ -14,37 +14,16 @@ import {
   getUserSubscription,
   setUserSubscriptionTier,
   getBillingCycleBoundaries,
+  SUBSCRIPTION_ERROR_CODES,
 } from "../../lib/ai/subscription-engine";
-
-function getSafeTestDatabaseUrl(): string | null {
-  const url = process.env.TEST_DATABASE_URL;
-  if (!url) {
-    return null;
-  }
-
-  const isLocal = url.includes("localhost") || url.includes("127.0.0.1");
-  const isTest = url.includes("test") || url.includes("5433");
-  const isRemote =
-    url.includes("supabase.co") ||
-    url.includes("supabase.com") ||
-    url.includes("pooler") ||
-    url.includes("aws");
-
-  if (!isLocal || !isTest || isRemote) {
-    throw new Error(
-      `FATAL SAFETY VIOLATION: TEST_DATABASE_URL must point to a local test database. Rejected URL: ${url}`
-    );
-  }
-
-  return url;
-}
+import { getSafeTestDbUrlOrSkip } from "../helpers/test-db-guard";
 
 async function main() {
   console.log("=".repeat(80));
   console.log("SmartStudy AI — M-03 PostgreSQL Isolated Concurrency Test");
   console.log("=".repeat(80));
 
-  const testDbUrl = getSafeTestDatabaseUrl();
+  const testDbUrl = getSafeTestDbUrlOrSkip("m03-postgres-integration");
 
   if (!testDbUrl) {
     console.log(
@@ -73,26 +52,40 @@ async function main() {
 
     // 1. Initial creation race test under PostgreSQL
     console.log("TEST [PG-1. Initial subscription creation race handles concurrent inserts safely] ... ");
-    const [sub1, sub2] = await Promise.all([
-      setUserSubscriptionTier(userId, "PRO", { now: t0, tx: undefined }),
-      setUserSubscriptionTier(userId, "PRO", { now: t0, tx: undefined }),
+    const results = await Promise.allSettled([
+      setUserSubscriptionTier(userId, "PRO", { now: t0, dbClient: testPrisma }),
+      setUserSubscriptionTier(userId, "PRO", { now: t0, dbClient: testPrisma }),
     ]);
-    assert.equal(sub1.tier, "PRO");
-    assert.equal(sub2.tier, "PRO");
+    const fulfilled = results.filter((r) => r.status === "fulfilled");
+    assert.ok(fulfilled.length >= 1, "At least one initial creation must succeed");
     const count = await testPrisma.userSubscription.count({ where: { userId } });
     assert.equal(count, 1);
+    const subRecord = await testPrisma.userSubscription.findUnique({ where: { userId } });
+    assert.equal(subRecord?.tier, "PRO");
+    const expectedExpiry = new Date(t0.getTime() + 30 * 24 * 60 * 60 * 1000);
+    assert.equal(subRecord?.renewsAt.getTime(), expectedExpiry.getTime());
     console.log("PASSED");
 
-    // 2. OCC under real PostgreSQL multi-promise load
-    console.log("TEST [PG-2. Real PostgreSQL OCC increments versions across concurrent renewals] ... ");
-    await Promise.all([
-      setUserSubscriptionTier(userId, "PRO", { now: t0 }),
-      setUserSubscriptionTier(userId, "PRO", { now: t0 }),
+    // 2. Strict rejection of concurrent renewals under PostgreSQL
+    console.log("TEST [PG-2. Real PostgreSQL strict single-active policy rejects concurrent renewals] ... ");
+    const renewalResults = await Promise.allSettled([
+      setUserSubscriptionTier(userId, "PRO", { now: t0, dbClient: testPrisma }),
+      setUserSubscriptionTier(userId, "PRO", { now: t0, dbClient: testPrisma }),
     ]);
-    const subAfter = await getUserSubscription(userId, null, { now: t0 });
-    // Initial 30 + renewal 1 (+30) + renewal 2 (+30) = 90 days total
-    assert.equal(subAfter.renewsAt.getTime(), t0.getTime() + 90 * 24 * 60 * 60 * 1000);
-    assert.ok(subAfter.version >= 3);
+
+    // Both calls must be rejected because subscription is already active with typed error code
+    for (const res of renewalResults) {
+      assert.equal(res.status, "rejected");
+      assert.equal(
+        (res as PromiseRejectedResult).reason?.code,
+        SUBSCRIPTION_ERROR_CODES.ACTIVE_SUBSCRIPTION_EXISTS
+      );
+    }
+
+    const subAfter = await getUserSubscription(userId, null, { now: t0, dbClient: testPrisma });
+    // Duration remains strictly 30 days (t0 + 30d), NOT 60 or 90 days!
+    assert.equal(subAfter.renewsAt.getTime(), expectedExpiry.getTime());
+    assert.equal(subAfter.tier, "PRO");
     console.log("PASSED");
 
     // Cleanup

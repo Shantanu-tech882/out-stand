@@ -14,13 +14,32 @@ export default async function BillingPage() {
   }
 
   const [subscription, paymentHistory, usageSummary] = await Promise.all([
-    getUserSubscription(user.id, user.email || null, { isEmailVerified: user.emailVerified }),
-    getUserPaymentHistory(user.id),
+    getUserSubscription(user.id, user.email || null, { isEmailVerified: user.emailVerified }).catch((err) => {
+      console.warn("[Billing] Non-fatal error loading subscription:", err);
+      return {
+        tier: "FREE" as const,
+        monthlyCredits: 100,
+        extraCredits: 0,
+        pendingCredits: 0,
+        creditsUsed: 0,
+        creditsRemaining: 100,
+        billingCycleStart: new Date(),
+        billingCycleEnd: new Date(Date.now() + 30 * 86400000),
+        renewsAt: new Date(Date.now() + 30 * 86400000),
+        activePaymentId: null,
+        version: 1,
+        isAdmin: false,
+      };
+    }),
+    getUserPaymentHistory(user.id).catch((err) => {
+      console.warn("[Billing] Non-fatal error loading payment history:", err);
+      return [];
+    }),
     prisma.aIUsageLog.aggregate({
       where: { userId: user.id, status: "SUCCESS" },
       _sum: { creditsUsed: true },
       _count: { id: true },
-    }),
+    }).catch(() => ({ _sum: { creditsUsed: 0 }, _count: { id: 0 } })),
   ]);
 
   return (

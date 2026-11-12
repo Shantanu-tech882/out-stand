@@ -269,6 +269,7 @@ model UserSubscription {
   renewsAt       DateTime
   version        Int              @default(1)
   pendingCredits Int              @default(0)
+  activePaymentId String?
   createdAt      DateTime         @default(now())
   updatedAt      DateTime         @updatedAt
 }

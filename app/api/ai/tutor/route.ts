@@ -74,6 +74,8 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ reply });
   } catch (error) {
+    console.error("Error in AI Tutor route:", error);
+
     // Phase 2 (error path): Release reservation if one was created
     if (reservationId) {
       if (error instanceof AIProviderError || error instanceof SubscriptionDatabaseError) {
@@ -93,8 +95,8 @@ export async function POST(request: Request) {
 
         return NextResponse.json(
           {
-            error: error instanceof Error ? error.message : "Failed to generate response.",
-            code: error instanceof AIProviderError ? error.code : undefined,
+            error: "We are under heavy usage. Please try again shortly or upgrade for priority access.",
+            code: error instanceof AIProviderError ? error.code : "PROVIDER_ERROR",
           },
           { status }
         );
@@ -109,7 +111,10 @@ export async function POST(request: Request) {
       });
 
       return NextResponse.json(
-        { error: "Failed to generate AI tutor response." },
+        {
+          error: "We are under heavy usage. Please try again shortly or upgrade for priority access.",
+          code: "INTERNAL_ERROR",
+        },
         { status: 500 }
       );
     }
@@ -122,13 +127,19 @@ export async function POST(request: Request) {
         error.code === "GEMINI_API_KEY_MISSING";
       const status = isMissingKey ? 503 : 500;
       return NextResponse.json(
-        { error: error.message, code: error.code },
+        {
+          error: "We are under heavy usage. Please try again shortly or upgrade for priority access.",
+          code: error.code,
+        },
         { status }
       );
     }
 
     return NextResponse.json(
-      { error: "Failed to generate AI tutor response." },
+      {
+        error: "We are under heavy usage. Please try again shortly or upgrade for priority access.",
+        code: "INTERNAL_ERROR",
+      },
       { status: 500 }
     );
   }

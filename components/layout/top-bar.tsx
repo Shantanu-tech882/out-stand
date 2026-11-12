@@ -14,6 +14,13 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { usePwa } from "@/components/providers/pwa-provider";
 import { useUserData } from "@/components/providers/user-data-provider";
+import { UserAvatar } from "@/components/ui/user-avatar";
+import { AvatarPickerModal } from "@/components/ui/avatar-picker-modal";
+import {
+  getStoredAvatar,
+  getStoredAvatarSync,
+  subscribeToAvatarUpdates,
+} from "@/lib/avatar-storage";
 
 export function TopBar() {
   const router = useRouter();
@@ -21,7 +28,10 @@ export function TopBar() {
   const { subscription, profile } = useUserData();
   const [showNotifications, setShowNotifications] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
+  const [showAvatarModal, setShowAvatarModal] = useState(false);
+  const [avatar, setAvatar] = useState<string | null>(() => getStoredAvatarSync());
   const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [userId, setUserId] = useState<string | null>(null);
 
   const notifRef = useRef<HTMLDivElement>(null);
   const profileRef = useRef<HTMLDivElement>(null);
@@ -38,8 +48,12 @@ export function TopBar() {
     if (isFirebaseClientConfigured()) {
       try {
         const auth = getFirebaseAuth();
-        if (auth.currentUser?.email) {
-          setUserEmail(auth.currentUser.email);
+        if (auth.currentUser) {
+          if (auth.currentUser.email) setUserEmail(auth.currentUser.email);
+          setUserId(auth.currentUser.uid);
+          getStoredAvatar(auth.currentUser.uid).then((stored) => {
+            if (stored) setAvatar(stored);
+          });
           return;
         }
       } catch {}
@@ -50,9 +64,22 @@ export function TopBar() {
     supabase.auth.getUser().then(({ data }) => {
       if (data.user) {
         setUserEmail(data.user.email || null);
+        setUserId(data.user.id);
+        getStoredAvatar(data.user.id).then((stored) => {
+          if (stored) setAvatar(stored);
+        });
       }
     });
   }, []);
+
+  useEffect(() => {
+    // Subscribe to live avatar changes across tabs/components
+    const unsubscribe = subscribeToAvatarUpdates((newAvatar) => {
+      setAvatar(newAvatar);
+    }, userId);
+
+    return () => unsubscribe();
+  }, [userId]);
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -152,24 +179,43 @@ export function TopBar() {
                 setShowProfileMenu(!showProfileMenu);
                 setShowNotifications(false);
               }}
-              className="text-muted-foreground hover:text-foreground transition-colors p-1"
+              className="w-9 h-9 rounded-full border border-border bg-surface-2 flex items-center justify-center hover:ring-2 hover:ring-primary/50 transition-all overflow-hidden p-0"
               aria-label="Profile menu"
             >
-              <span className="material-symbols-outlined text-2xl">
-                account_circle
-              </span>
+              <UserAvatar avatar={avatar} name={userName} size="sm" />
             </button>
 
             {showProfileMenu && (
               <Card className="absolute right-0 mt-2 w-64 p-4 shadow-xl z-50 border-border bg-card space-y-3">
-                <div className="pb-2 border-b border-border">
-                  <p className="text-label-md font-bold text-foreground truncate">
-                    {userName || "Student"}
-                  </p>
-                  <p className="text-label-sm text-muted-foreground truncate">
-                    {userEmail || "Signed in"}
-                  </p>
+                <div className="pb-3 border-b border-border flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-full overflow-hidden border border-border shrink-0">
+                    <UserAvatar avatar={avatar} name={userName} size="md" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-label-md font-bold text-foreground truncate">
+                      {userName || "Student"}
+                    </p>
+                    <p className="text-label-sm text-muted-foreground truncate">
+                      {userEmail || "Signed in"}
+                    </p>
+                  </div>
                 </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAvatarModal(true);
+                    setShowProfileMenu(false);
+                  }}
+                  className="w-full flex items-center justify-between text-body-sm text-foreground bg-surface-1 hover:bg-surface-2 border border-border/60 px-3 py-2 rounded-lg transition-colors group"
+                >
+                  <div className="flex items-center gap-2">
+                    <span className="material-symbols-outlined text-primary text-lg">face</span>
+                    <span className="font-semibold text-xs">Change Avatar</span>
+                  </div>
+                  <span className="text-[10px] text-muted-foreground group-hover:text-foreground transition-colors font-medium">Edit</span>
+                </button>
+
                 <Link
                   href="/billing"
                   onClick={() => setShowProfileMenu(false)}
@@ -198,14 +244,14 @@ export function TopBar() {
                   <span className="material-symbols-outlined text-lg">
                     settings
                   </span>
-                  Settings & Appearance
+                  Settings & Preferences
                 </Link>
                 <div className="pt-2 border-t border-border">
                   <Button
                     variant="destructive"
                     size="sm"
                     onClick={handleSignOut}
-                    className="w-full justify-start gap-2"
+                    className="w-full justify-start gap-2 bg-red-600 hover:bg-red-700 text-white font-semibold transition-colors shadow-sm"
                   >
                     <span className="material-symbols-outlined text-lg">
                       logout
@@ -318,22 +364,43 @@ export function TopBar() {
                 setShowProfileMenu(!showProfileMenu);
                 setShowNotifications(false);
               }}
-              className="w-10 h-10 rounded-full border border-border bg-accent flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors overflow-hidden"
+              className="w-10 h-10 rounded-full border border-border bg-surface-2 flex items-center justify-center hover:ring-2 hover:ring-primary/50 transition-all overflow-hidden p-0 shadow-sm"
               aria-label="User profile"
             >
-              <span className="material-symbols-outlined">account_circle</span>
+              <UserAvatar avatar={avatar} name={userName} size="md" />
             </button>
 
             {showProfileMenu && (
               <Card className="absolute right-0 mt-2 w-64 p-4 shadow-xl z-50 border-border bg-card space-y-3">
-                <div className="pb-2 border-b border-border">
-                  <p className="text-label-md font-bold text-foreground truncate">
-                    {userName || "Student"}
-                  </p>
-                  <p className="text-label-sm text-muted-foreground truncate">
-                    {userEmail || "Signed in"}
-                  </p>
+                <div className="pb-3 border-b border-border flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-full overflow-hidden border border-border shrink-0">
+                    <UserAvatar avatar={avatar} name={userName} size="md" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-label-md font-bold text-foreground truncate">
+                      {userName || "Student"}
+                    </p>
+                    <p className="text-label-sm text-muted-foreground truncate">
+                      {userEmail || "Signed in"}
+                    </p>
+                  </div>
                 </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAvatarModal(true);
+                    setShowProfileMenu(false);
+                  }}
+                  className="w-full flex items-center justify-between text-body-sm text-foreground bg-surface-1 hover:bg-surface-2 border border-border/60 px-3 py-2 rounded-lg transition-colors group"
+                >
+                  <div className="flex items-center gap-2">
+                    <span className="material-symbols-outlined text-primary text-lg">face</span>
+                    <span className="font-semibold text-xs">Change Avatar</span>
+                  </div>
+                  <span className="text-[10px] text-muted-foreground group-hover:text-foreground transition-colors font-medium">Edit</span>
+                </button>
+
                 <Link
                   href="/billing"
                   onClick={() => setShowProfileMenu(false)}
@@ -369,7 +436,7 @@ export function TopBar() {
                     variant="destructive"
                     size="sm"
                     onClick={handleSignOut}
-                    className="w-full justify-start gap-2"
+                    className="w-full justify-start gap-2 bg-red-600 hover:bg-red-700 text-white font-semibold transition-colors shadow-sm"
                   >
                     <span className="material-symbols-outlined text-lg">
                       logout
@@ -382,6 +449,16 @@ export function TopBar() {
           </div>
         </div>
       </header>
+
+      {/* Avatar Picker Modal */}
+      <AvatarPickerModal
+        isOpen={showAvatarModal}
+        onClose={() => setShowAvatarModal(false)}
+        currentAvatar={avatar}
+        userName={userName}
+        userId={userId}
+        onAvatarSaved={(newAvatar) => setAvatar(newAvatar)}
+      />
     </>
   );
 }

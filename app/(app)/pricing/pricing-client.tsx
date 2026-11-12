@@ -35,8 +35,23 @@ export function PricingClient({
 
   const activeTier = currentSub?.tier || "FREE";
 
+  const isPaidActive = Boolean(
+    currentSub &&
+    currentSub.tier !== "FREE" &&
+    currentSub.renewsAt &&
+    new Date(currentSub.renewsAt).getTime() > Date.now()
+  );
+
+  const expirationDate = currentSub?.renewsAt
+    ? new Date(currentSub.renewsAt).toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+      })
+    : null;
+
   const handleSubscribe = async (tier: SubscriptionTier) => {
-    if (tier === activeTier) return;
+    if (isPaidActive || tier === "FREE" || tier === activeTier) return;
     setProcessingKey(`tier-${tier}`);
     setErrorMsg(null);
     setSuccessMsg(null);
@@ -51,7 +66,7 @@ export function PricingClient({
 
       const orderData = await orderRes.json();
       if (!orderRes.ok) {
-        throw new Error(orderData.error || "Failed to initiate subscription upgrade.");
+        throw new Error(orderData.error || "Failed to initiate subscription.");
       }
 
       // 2. Open Razorpay Checkout modal
@@ -61,7 +76,7 @@ export function PricingClient({
         currency: orderData.currency,
         keyId: orderData.keyId,
         name: "SmartStudy AI",
-        description: `Upgrade to ${tier} Plan`,
+        description: `Subscribe to ${tier} Plan`,
         userName: profile?.name || undefined,
       });
 
@@ -83,10 +98,10 @@ export function PricingClient({
 
       setCurrentSub(verifyData.subscription);
       await refreshSubscription();
-      setSuccessMsg(`Successfully upgraded to ${tier} Plan! Your account has received ${entitlements[tier].monthlyCredits} credits.`);
+      setSuccessMsg(`Successfully subscribed to ${tier} Plan! Your account has received ${entitlements[tier].monthlyCredits} credits.`);
       router.refresh();
     } catch (err: any) {
-      setErrorMsg(err.message || "Failed to process plan upgrade.");
+      setErrorMsg(err.message || "Failed to process plan subscription.");
     } finally {
       setProcessingKey(null);
     }
@@ -195,6 +210,31 @@ export function PricingClient({
           </p>
         </div>
 
+        {/* Informational Policy Banners */}
+        {isPaidActive && (
+          <Card className="p-4 mb-6 bg-primary/10 border-primary/30 flex items-center gap-3">
+            <span className="material-symbols-outlined text-primary text-xl">info</span>
+            <div className="text-body-sm text-foreground">
+              <span className="font-semibold">Active Plan: {activeTier}</span>
+              <span className="text-muted-foreground ml-1.5">
+                (Valid through {expirationDate}). Subscriptions cannot be renewed, stacked, upgraded, or downgraded until your current plan expires.
+              </span>
+            </div>
+          </Card>
+        )}
+
+        {!isPaidActive && currentSub && currentSub.tier !== "FREE" && (
+          <Card className="p-4 mb-6 bg-amber-500/10 border-amber-500/30 flex items-center gap-3">
+            <span className="material-symbols-outlined text-amber-500 text-xl">history</span>
+            <div className="text-body-sm text-foreground">
+              <span className="font-semibold">Your previous {currentSub.tier} subscription has expired.</span>
+              <span className="text-muted-foreground ml-1.5">
+                You may now choose and subscribe to any plan below.
+              </span>
+            </div>
+          </Card>
+        )}
+
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           {(["FREE", "PRO", "ULTRA"] as SubscriptionTier[]).map((tier) => {
             const plan = entitlements[tier];
@@ -230,12 +270,20 @@ export function PricingClient({
                     {plan.description}
                   </p>
 
-                  <div className="flex items-baseline gap-1 mb-6 pb-6 border-b border-border">
+                  <div className="flex items-baseline gap-1 mb-2">
                     <span className="text-[36px] font-bold text-foreground">
                       {plan.priceInr === 0 ? "₹0" : `₹${plan.priceInr}`}
                     </span>
                     <span className="text-label-sm text-muted-foreground">/ month</span>
                   </div>
+
+                  {isCurrent && isPaidActive && expirationDate ? (
+                    <p className="text-xs text-primary font-medium mb-4">
+                      Expires on {expirationDate}
+                    </p>
+                  ) : (
+                    <div className="mb-4" />
+                  )}
 
                   {/* Feature Checklist */}
                   <ul className="space-y-3 mb-6">
@@ -253,17 +301,19 @@ export function PricingClient({
                 <div className="pt-4 border-t border-border/50">
                   <Button
                     onClick={() => handleSubscribe(tier)}
-                    disabled={isCurrent || processingKey === `tier-${tier}`}
-                    variant={isCurrent ? "secondary" : isFeatured ? "primary" : "secondary"}
+                    disabled={isPaidActive || isCurrent || tier === "FREE" || processingKey === `tier-${tier}`}
+                    variant={isCurrent ? "secondary" : isFeatured && !isPaidActive ? "primary" : "secondary"}
                     className="w-full"
                   >
                     {isCurrent
-                      ? "Active Plan"
+                      ? "Current Plan"
+                      : isPaidActive
+                      ? "Plan Locked"
                       : processingKey === `tier-${tier}`
                       ? "Processing..."
                       : tier === "FREE"
-                      ? "Downgrade to Free"
-                      : `Upgrade to ${tier}`}
+                      ? "Default Plan"
+                      : `Subscribe to ${tier}`}
                   </Button>
                 </div>
               </Card>

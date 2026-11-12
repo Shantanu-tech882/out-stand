@@ -12,7 +12,7 @@ import type { AIPlanResponse } from "../../validations/ai-plan";
 export class NvidiaNimProvider implements AIProvider {
   private modelName: string;
 
-  constructor(modelName = "meta/llama-3.1-70b-instruct") {
+  constructor(modelName = "nvidia/llama-3.1-nemotron-70b-instruct") {
     this.modelName = modelName;
   }
 
@@ -54,7 +54,8 @@ export class NvidiaNimProvider implements AIProvider {
 
       if (!res.ok) {
         const errText = await res.text();
-        throw new Error(`NVIDIA NIM API status ${res.status}: ${errText}`);
+        console.error(`[NVIDIA NIM Error] HTTP ${res.status}: ${errText}`);
+        throw new Error(`NVIDIA NIM API status ${res.status}`);
       }
 
       const data = await res.json();
@@ -65,8 +66,9 @@ export class NvidiaNimProvider implements AIProvider {
       return text.trim();
     } catch (err: unknown) {
       if (err instanceof AIProviderError) throw err;
+      console.error("[NVIDIA NIM Exception]", err);
       throw new AIProviderError(
-        `NVIDIA NIM Request Failed: ${err instanceof Error ? err.message : "Network failure"}`,
+        "We are under heavy usage. Please try again shortly or upgrade for priority access.",
         "API_REQUEST_FAILED"
       );
     }

@@ -158,16 +158,28 @@ export async function getFirebaseIdToken(forceRefresh = false): Promise<string |
     }
     const auth = getFirebaseMobileAuth();
 
-    // If currentUser is not yet populated, await authStateReady() if available
+    // If currentUser is not yet populated, await authStateReady() with 3s timeout
     if (!auth.currentUser && typeof auth.authStateReady === "function") {
-      await auth.authStateReady();
+      await Promise.race([
+        auth.authStateReady(),
+        new Promise((resolve) => setTimeout(resolve, 3000)),
+      ]);
     }
 
     const currentUser = auth.currentUser;
     if (!currentUser) {
       return null;
     }
-    return await currentUser.getIdToken(forceRefresh);
+
+    // Retrieve ID token with a 5s safety timeout
+    const token = await Promise.race([
+      currentUser.getIdToken(forceRefresh),
+      new Promise<null>((_, reject) =>
+        setTimeout(() => reject(new Error("ID token retrieval timed out")), 5000)
+      ),
+    ]);
+
+    return token;
   } catch (error) {
     console.warn("[Firebase Mobile] Failed to retrieve ID token:", error);
     return null;

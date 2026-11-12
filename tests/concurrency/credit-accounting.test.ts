@@ -1,3 +1,4 @@
+import { enforceSafeTestDatabase } from "../helpers/test-db-guard";
 import { prisma } from "../../lib/prisma";
 import {
   validateAndReserveCredit,
@@ -67,6 +68,7 @@ function assert(condition: boolean, message: string) {
 
 async function main() {
   console.log("=== STARTING ATOMIC CREDIT ACCOUNTING CONCURRENCY & INTEGRITY TEST SUITE ===\n");
+  enforceSafeTestDatabase("credit-accounting");
 
   try {
     // -------------------------------------------------------------

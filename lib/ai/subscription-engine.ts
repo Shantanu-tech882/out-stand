@@ -3,11 +3,24 @@ import { Prisma, PrismaClient, SubscriptionTier } from "@prisma/client";
 import { SUBSCRIPTION_ENTITLEMENTS } from "./model-registry";
 import { isFirebaseAdminConfigured, getFirebaseUser } from "@/lib/firebase/admin";
 
+export const SUBSCRIPTION_ERROR_CODES = {
+  DATABASE_UNAVAILABLE: "DATABASE_UNAVAILABLE",
+  ACTIVE_SUBSCRIPTION_EXISTS: "ACTIVE_SUBSCRIPTION_EXISTS",
+} as const;
+
+export type SubscriptionErrorCode =
+  (typeof SUBSCRIPTION_ERROR_CODES)[keyof typeof SUBSCRIPTION_ERROR_CODES];
+
 export class SubscriptionDatabaseError extends Error {
-  public readonly code = "DATABASE_UNAVAILABLE";
-  constructor(message: string, public readonly cause?: unknown) {
+  public readonly code: string;
+  constructor(
+    message: string,
+    public readonly cause?: unknown,
+    code: string = SUBSCRIPTION_ERROR_CODES.DATABASE_UNAVAILABLE
+  ) {
     super(message);
     this.name = "SubscriptionDatabaseError";
+    this.code = code;
   }
 }
 
@@ -21,6 +34,7 @@ export interface UserEntitlementStatus {
   billingCycleStart: Date;
   billingCycleEnd: Date;
   renewsAt: Date;
+  activePaymentId?: string | null;
   version: number;
   isAdmin?: boolean;
 }
@@ -30,6 +44,7 @@ export type DbClientOrTx = PrismaClient | Prisma.TransactionClient;
 export interface GetUserSubscriptionOptions {
   now?: Date;
   tx?: Prisma.TransactionClient;
+  dbClient?: DbClientOrTx;
   isEmailVerified?: boolean;
   checkFreshness?: boolean;
   fetchFreshUserRecord?: (uid: string) => Promise<{ email?: string | null; emailVerified?: boolean } | null>;
@@ -195,7 +210,7 @@ export async function getUserSubscription(
   options?: GetUserSubscriptionOptions
 ): Promise<UserEntitlementStatus> {
   const now = options?.now ?? new Date();
-  const db = options?.tx ?? prisma;
+  const db = options?.tx ?? options?.dbClient ?? prisma;
 
   let isAdmin = false;
   // 1. Authoritative UID match (does not rely on mutable email or claims)
@@ -283,6 +298,7 @@ export async function getUserSubscription(
             tier: "FREE",
             monthlyCredits: SUBSCRIPTION_ENTITLEMENTS.FREE.monthlyCredits,
             renewsAt: new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000),
+            activePaymentId: null,
             version: { increment: 1 },
           },
         });
@@ -291,6 +307,7 @@ export async function getUserSubscription(
           sub.tier = "FREE";
           sub.monthlyCredits = SUBSCRIPTION_ENTITLEMENTS.FREE.monthlyCredits;
           sub.renewsAt = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+          sub.activePaymentId = null;
           sub.version += 1;
         } else {
           // Concurrent renewal committed! Re-fetch authoritative fresh record
@@ -347,6 +364,7 @@ export async function getUserSubscription(
         billingCycleStart: cycleStart,
         billingCycleEnd: cycleEnd,
         renewsAt: sub.renewsAt,
+        activePaymentId: sub.activePaymentId,
         version: sub.version,
         isAdmin: true,
       };
@@ -362,6 +380,7 @@ export async function getUserSubscription(
       billingCycleStart: cycleStart,
       billingCycleEnd: cycleEnd,
       renewsAt: sub.renewsAt,
+      activePaymentId: sub.activePaymentId,
       version: sub.version,
       isAdmin: false,
     };
@@ -386,9 +405,10 @@ export async function addPurchasedCredits(
   options?: {
     now?: Date;
     tx?: Prisma.TransactionClient;
+    dbClient?: DbClientOrTx;
   }
 ): Promise<UserEntitlementStatus> {
-  const db = options?.tx ?? prisma;
+  const db = options?.tx ?? options?.dbClient ?? prisma;
   const now = options?.now ?? new Date();
   const defaultRenewsAt = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
 
@@ -449,9 +469,10 @@ export async function removePurchasedCredits(
   creditsToRemove: number,
   options?: {
     tx?: Prisma.TransactionClient;
+    dbClient?: DbClientOrTx;
   }
 ): Promise<UserEntitlementStatus> {
-  const db = options?.tx ?? prisma;
+  const db = options?.tx ?? options?.dbClient ?? prisma;
 
   try {
     const MAX_RETRIES = 10;
@@ -521,9 +542,10 @@ export async function downgradeSubscriptionToFree(
   userId: string,
   options?: {
     tx?: Prisma.TransactionClient;
+    dbClient?: DbClientOrTx;
   }
 ): Promise<UserEntitlementStatus> {
-  const db = options?.tx ?? prisma;
+  const db = options?.tx ?? options?.dbClient ?? prisma;
 
   try {
     await db.userSubscription.update({
@@ -531,6 +553,7 @@ export async function downgradeSubscriptionToFree(
       data: {
         tier: "FREE",
         monthlyCredits: SUBSCRIPTION_ENTITLEMENTS.FREE.monthlyCredits,
+        activePaymentId: null,
         version: { increment: 1 },
       },
     });
@@ -546,15 +569,15 @@ export async function downgradeSubscriptionToFree(
 }
 
 /**
- * Safely set or renew subscription tier for testing, admin, or payment fulfillment.
- * Supports:
+ * Safely set subscription tier for testing, admin, or payment fulfillment.
+ * Strict Single-Active Subscription Policy:
  * - Brand new subscription creation (race-safe)
- * - Expiration re-activation starting fresh from `now`
- * - Same-tier renewal / extension stacking 30 days onto existing active expiry (capped at 365d)
- * - Tier upgrades (e.g. PRO -> ULTRA) starting fresh higher tier from `now` (Policy 1A)
- * - Mid-cycle downgrade prevention (e.g. ULTRA -> PRO) while higher tier is active
+ * - Expiration re-activation starting fresh 30-day window from `now`
+ * - Strict single-active subscription enforcement: active paid subscriptions cannot be renewed, stacked, upgraded, or downgraded
+ * - Tracks originating payment ID in `activePaymentId` during activation
+ * - Explicit reset to FREE clears `activePaymentId` to null
  * - Concurrency safety via optimistic concurrency control (OCC) against record version
- * Fail closed: Throws SubscriptionDatabaseError if database operation fails.
+ * Fail closed: Throws SubscriptionDatabaseError if database operation fails or policy violated.
  */
 export async function setUserSubscriptionTier(
   userId: string,
@@ -562,13 +585,14 @@ export async function setUserSubscriptionTier(
   options?: {
     now?: Date;
     tx?: Prisma.TransactionClient;
+    dbClient?: DbClientOrTx;
+    paymentId?: string | null;
   }
 ): Promise<UserEntitlementStatus> {
-  const db = options?.tx ?? prisma;
+  const db = options?.tx ?? options?.dbClient ?? prisma;
   const now = options?.now ?? new Date();
   const entitlement = SUBSCRIPTION_ENTITLEMENTS[tier] || SUBSCRIPTION_ENTITLEMENTS.FREE;
   const defaultRenewsAt = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
-  const MAX_STACKING_HORIZON_MS = 365 * 24 * 60 * 60 * 1000;
 
   try {
     const MAX_RETRIES = options?.tx ? 1 : 5;
@@ -590,6 +614,7 @@ export async function setUserSubscriptionTier(
               monthlyCredits: entitlement.monthlyCredits,
               extraCredits: 0,
               pendingCredits: 0,
+              activePaymentId: tier === "FREE" ? null : (options?.paymentId ?? null),
               version: 1,
               renewsAt: defaultRenewsAt,
             },
@@ -617,6 +642,7 @@ export async function setUserSubscriptionTier(
         let targetTier: SubscriptionTier = tier;
         let targetRenewsAt: Date;
         let targetMonthlyCredits: number = entitlement.monthlyCredits;
+        let targetActivePaymentId: string | null = null;
 
         const isCurrentActive = currentSub.renewsAt > now;
         const isCurrentPaid = currentSub.tier !== "FREE";
@@ -626,38 +652,20 @@ export async function setUserSubscriptionTier(
           targetRenewsAt = defaultRenewsAt;
           targetTier = "FREE";
           targetMonthlyCredits = SUBSCRIPTION_ENTITLEMENTS.FREE.monthlyCredits;
-        } else if (!isCurrentActive || !isCurrentPaid) {
+          targetActivePaymentId = null;
+        } else if (isCurrentActive && isCurrentPaid) {
+          // Strict policy: active paid subscription cannot be renewed, stacked, upgraded, or downgraded
+          throw new SubscriptionDatabaseError(
+            `User '${userId}' already has an active ${currentSub.tier} subscription through ${currentSub.renewsAt.toISOString()}. Subscriptions cannot be renewed, stacked, upgraded, or downgraded while active.`,
+            undefined,
+            SUBSCRIPTION_ERROR_CODES.ACTIVE_SUBSCRIPTION_EXISTS
+          );
+        } else {
           // Expired subscription or user was on FREE: start fresh 30-day paid cycle from `now`
           targetRenewsAt = defaultRenewsAt;
           targetTier = tier;
           targetMonthlyCredits = entitlement.monthlyCredits;
-        } else if (currentSub.tier === tier) {
-          // Same-tier renewal / extension: stack 30 days onto existing active expiration date
-          const stackedTime = currentSub.renewsAt.getTime() + 30 * 24 * 60 * 60 * 1000;
-          const maxAllowedTime = now.getTime() + MAX_STACKING_HORIZON_MS;
-          if (stackedTime > maxAllowedTime) {
-            throw new SubscriptionDatabaseError(
-              "Subscription stacking limit (365 days) reached. Extension cannot be processed without truncating paid access."
-            );
-          }
-          targetRenewsAt = new Date(stackedTime);
-          targetTier = tier;
-          targetMonthlyCredits = entitlement.monthlyCredits;
-        } else if (tier === "ULTRA" && currentSub.tier === "PRO") {
-          // Immediate upgrade from PRO to ULTRA: starts fresh 30-day ULTRA cycle from `now` (Policy 1A)
-          targetRenewsAt = defaultRenewsAt;
-          targetTier = "ULTRA";
-          targetMonthlyCredits = entitlement.monthlyCredits;
-        } else if (tier === "PRO" && currentSub.tier === "ULTRA") {
-          // Active ULTRA attempting downgrade to PRO mid-cycle:
-          // Protect active ULTRA privileges until expiration date
-          targetRenewsAt = currentSub.renewsAt;
-          targetTier = "ULTRA";
-          targetMonthlyCredits = currentSub.monthlyCredits;
-        } else {
-          targetRenewsAt = defaultRenewsAt;
-          targetTier = tier;
-          targetMonthlyCredits = entitlement.monthlyCredits;
+          targetActivePaymentId = options?.paymentId ?? null;
         }
 
         // Atomic OCC update checking record version
@@ -670,6 +678,7 @@ export async function setUserSubscriptionTier(
             tier: targetTier,
             monthlyCredits: targetMonthlyCredits,
             renewsAt: targetRenewsAt,
+            activePaymentId: targetActivePaymentId,
             version: { increment: 1 },
           },
         });

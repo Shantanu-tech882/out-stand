@@ -1,3 +1,4 @@
+import { enforceSafeTestDatabase } from "../helpers/test-db-guard";
 import { prisma } from "../../lib/prisma";
 import { reconcileStaleReservations, validateAndReserveCredit, settleCreditReservation, releaseCreditReservation } from "../../lib/ai/credit-engine";
 import { getUserSubscription, setUserSubscriptionTier } from "../../lib/ai/subscription-engine";
@@ -51,6 +52,7 @@ async function forceReservationDate(resId: string, backDateMs: number) {
 
 async function main() {
   console.log("=== STARTING H-03 STALE RESERVATION WATCHDOG TEST SUITE ===\n");
+  enforceSafeTestDatabase("h03-stale-reservation-watchdog");
 
   try {
     // 1. stale reservation gets reclaimed

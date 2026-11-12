@@ -14,6 +14,13 @@ import { PageHeader } from "@/components/layout/page-header";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { AdjustScheduleModal } from "@/components/study/adjust-schedule-modal";
+import { UserAvatar } from "@/components/ui/user-avatar";
+import { AvatarPickerModal } from "@/components/ui/avatar-picker-modal";
+import {
+  getStoredAvatar,
+  getStoredAvatarSync,
+  subscribeToAvatarUpdates,
+} from "@/lib/avatar-storage";
 
 export default function SettingsPage() {
   const router = useRouter();
@@ -21,7 +28,10 @@ export default function SettingsPage() {
   const [mounted, setMounted] = useState(false);
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [userName, setUserName] = useState<string | null>(null);
+  const [userId, setUserId] = useState<string | null>(null);
   const [university, setUniversity] = useState<string | null>(null);
+  const [avatar, setAvatar] = useState<string | null>(() => getStoredAvatarSync());
+  const [isAvatarModalOpen, setIsAvatarModalOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [isScheduleModalOpen, setIsScheduleModalOpen] = useState(false);
 
@@ -32,8 +42,12 @@ export default function SettingsPage() {
     if (isFirebaseClientConfigured()) {
       try {
         const auth = getFirebaseAuth();
-        if (auth.currentUser?.email) {
-          setUserEmail(auth.currentUser.email);
+        if (auth.currentUser) {
+          if (auth.currentUser.email) setUserEmail(auth.currentUser.email);
+          setUserId(auth.currentUser.uid);
+          getStoredAvatar(auth.currentUser.uid).then((stored) => {
+            if (stored) setAvatar(stored);
+          });
         }
       } catch {}
     }
@@ -43,6 +57,10 @@ export default function SettingsPage() {
     supabase.auth.getUser().then(({ data }) => {
       if (data.user) {
         setUserEmail((prev) => prev || data.user.email || null);
+        setUserId((prev) => prev || data.user.id);
+        getStoredAvatar(data.user.id).then((stored) => {
+          if (stored) setAvatar(stored);
+        });
       }
     });
 
@@ -56,6 +74,14 @@ export default function SettingsPage() {
       })
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    const unsubscribe = subscribeToAvatarUpdates((newAvatar) => {
+      setAvatar(newAvatar);
+    }, userId);
+
+    return () => unsubscribe();
+  }, [userId]);
 
   const handleSignOut = async () => {
     setLoggingOut(true);
@@ -180,10 +206,37 @@ export default function SettingsPage() {
         </Card>
 
         {/* Account Info & Profile */}
-        <Card className="p-6 border-border bg-card space-y-4">
-          <h3 className="text-label-md font-bold text-foreground mb-1">
-            Account Profile
-          </h3>
+        <Card className="p-6 border-border bg-card space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border">
+            <div className="flex items-center gap-4">
+              <UserAvatar avatar={avatar} name={userName} size="xl" />
+              <div>
+                <h3 className="text-label-md font-bold text-foreground">
+                  {userName || "Student"}
+                </h3>
+                <p className="text-body-sm text-muted-foreground">
+                  {userEmail || "Signed in"}
+                </p>
+                <p className="text-xs text-primary font-medium mt-0.5">
+                  {avatar?.startsWith("preset:")
+                    ? "Curated Preset Avatar"
+                    : avatar?.startsWith("data:")
+                    ? "Custom Uploaded Photo"
+                    : "Default Initial Avatar"}
+                </p>
+              </div>
+            </div>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setIsAvatarModalOpen(true)}
+              className="gap-1.5 shrink-0"
+            >
+              <span className="material-symbols-outlined text-base">face</span>
+              <span>Change Avatar</span>
+            </Button>
+          </div>
+
           <div className="space-y-2 text-body-sm">
             <div className="flex justify-between py-2 border-b border-border/50">
               <span className="text-muted-foreground">Full Name:</span>
@@ -216,7 +269,7 @@ export default function SettingsPage() {
               size="sm"
               onClick={handleSignOut}
               disabled={loggingOut}
-              className="flex items-center gap-1"
+              className="flex items-center gap-1 bg-red-600 hover:bg-red-700 text-white font-medium transition-colors shadow-sm"
             >
               <span className="material-symbols-outlined text-base">logout</span>
               {loggingOut ? "Signing out..." : "Sign Out"}
@@ -239,6 +292,16 @@ export default function SettingsPage() {
       <AdjustScheduleModal
         isOpen={isScheduleModalOpen}
         onClose={() => setIsScheduleModalOpen(false)}
+      />
+
+      {/* Avatar Picker Modal */}
+      <AvatarPickerModal
+        isOpen={isAvatarModalOpen}
+        onClose={() => setIsAvatarModalOpen(false)}
+        currentAvatar={avatar}
+        userName={userName}
+        userId={userId}
+        onAvatarSaved={(newAvatar) => setAvatar(newAvatar)}
       />
     </>
   );

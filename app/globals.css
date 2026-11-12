@@ -86,9 +86,9 @@
     --accent: #1A1F29;
     --accent-foreground: #F5F7FA;
 
-    --destructive: #FFB4AB;
-    --destructive-foreground: #690005;
-    --destructive-container: #93000A;
+    --destructive: #DC2626;
+    --destructive-foreground: #FFFFFF;
+    --destructive-container: #7F1D1D;
 
     --success: #4ADE80;
     --success-foreground: #052E16;

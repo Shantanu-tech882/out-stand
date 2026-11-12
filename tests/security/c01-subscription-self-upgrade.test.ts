@@ -10,6 +10,7 @@
  *   - GET /api/user/subscription remains available for legitimate status retrieval
  */
 
+import { enforceSafeTestDatabase } from "../helpers/test-db-guard";
 import { prisma } from "../../lib/prisma";
 import {
   getUserSubscription,
@@ -62,6 +63,7 @@ function assert(condition: boolean, message: string) {
 
 async function main() {
   console.log("=== C-01 SECURITY TEST: Subscription Self-Upgrade Prevention ===\n");
+  enforceSafeTestDatabase("c01-subscription-self-upgrade");
 
   try {
     // ---------------------------------------------------------------

@@ -58,8 +58,7 @@ export const SUBSCRIPTION_ENTITLEMENTS: Record<
     description: "Everyday essentials for foundational coursework",
     features: [
       "100 AI Credits / month",
-      "Access to SmartStudy Fast (NVIDIA NIM)",
-      "Access to SmartStudy Flash (Gemini 1.5)",
+      "Access to Fast model",
       "Interactive AI Study Tutor",
       "Flashcards & Spaced Repetition",
       "Practice Quiz Generator",
@@ -74,7 +73,7 @@ export const SUBSCRIPTION_ENTITLEMENTS: Record<
     description: "Deep academic breakdowns & accelerated revision",
     features: [
       "1,000 AI Credits / month",
-      "Access to SmartStudy Advanced (Llama 70B)",
+      "Access to Advance model",
       "All Free features included",
       "Higher rate limits & priority response",
       "Complex exam synthesis & breakdown",
@@ -89,7 +88,7 @@ export const SUBSCRIPTION_ENTITLEMENTS: Record<
     description: "State-of-the-art reasoning for demanding college syllabi",
     features: [
       "5,000 AI Credits / month",
-      "Access to SmartStudy Reasoning (Claude 3.5 Sonnet)",
+      "Access to Advance Thinking Model",
       "All Pro & Free models unlocked",
       "Maximum context depth & formulaic derivations",
       "Unlimited test generation capacity",

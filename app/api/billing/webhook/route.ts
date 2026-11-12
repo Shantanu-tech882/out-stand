@@ -7,6 +7,7 @@ import {
   addPurchasedCredits,
   removePurchasedCredits,
   downgradeSubscriptionToFree,
+  SUBSCRIPTION_ERROR_CODES,
 } from "@/lib/ai/subscription-engine";
 
 export const dynamic = "force-dynamic";
@@ -420,14 +421,18 @@ export async function POST(request: Request) {
           if (updateResult.count > 0) {
             // Fulfill subscription or credit pack inside the exact same transaction
             if (payment.type === "SUBSCRIPTION" && payment.tier) {
-              await setUserSubscriptionTier(payment.userId, payment.tier, { tx });
+              await setUserSubscriptionTier(payment.userId, payment.tier, { tx, paymentId: payment.id });
             } else if (payment.type === "CREDIT_PACK" && payment.creditsPurchased) {
               await addPurchasedCredits(payment.userId, payment.creditsPurchased, { tx });
             }
           }
         });
       } catch (fulfillmentErr: any) {
-        if (String(fulfillmentErr?.message || "").includes("Subscription stacking limit")) {
+        // Authoritative typed error code check (no fragile message string matching)
+        const isConflictCode =
+          fulfillmentErr?.code === SUBSCRIPTION_ERROR_CODES.ACTIVE_SUBSCRIPTION_EXISTS;
+
+        if (isConflictCode) {
           isStackingCapError = true;
         } else {
           throw fulfillmentErr;
@@ -443,11 +448,11 @@ export async function POST(request: Request) {
 
         const nowIso = new Date().toISOString();
         const workerId = "webhook_" + Date.now();
-        meta.holdReason = "STACKING_CAP_EXCEEDED";
+        meta.holdReason = "ACTIVE_SUBSCRIPTION_EXISTS";
         meta.heldAt = meta.heldAt || nowIso;
         meta.capturedAmountPaise = expectedAmountPaise;
         meta.refundStatus = meta.refundStatus || "HOLD_ACQUIRED";
-        meta.refundReceipt = "rfnd_stack_" + payment.id;
+        meta.refundReceipt = meta.refundReceipt || "rfnd_active_" + payment.id;
         meta.claimLeaseExpiresAt = new Date(Date.now() + 5 * 60 * 1000).toISOString();
         meta.claimedByWorkerId = workerId;
 
@@ -480,8 +485,8 @@ export async function POST(request: Request) {
           refundResult = await refundRazorpayPayment({
             paymentId: rzpPaymentId,
             amountInPaise: expectedAmountPaise,
-            reason: "Subscription stacking limit (365 days) exceeded. Automatic refund.",
-            receipt: "rfnd_stack_" + payment.id,
+            reason: "Active subscription already exists. Automatic refund.",
+            receipt: meta.refundReceipt,
           });
         }
 
@@ -515,13 +520,13 @@ export async function POST(request: Request) {
             success: true,
             event,
             held: true,
-            holdReason: "STACKING_CAP_EXCEEDED",
+            holdReason: "ACTIVE_SUBSCRIPTION_EXISTS",
             refunded: !refundResult.isPendingGateway,
             gatewayPending: refundResult.isPendingGateway,
             ...(refundResult.refundId ? { refundId: refundResult.refundId } : {}),
             note: refundResult.isPendingGateway
-              ? "Subscription stacking limit exceeded. Refund submitted and pending gateway settlement."
-              : "Subscription stacking limit exceeded. Payment refunded automatically.",
+              ? "Active subscription already exists. Refund submitted and pending gateway settlement."
+              : "Active subscription already exists. Payment refunded automatically.",
           });
         }
 
@@ -539,7 +544,7 @@ export async function POST(request: Request) {
 
           return NextResponse.json(
             {
-              error: "Stacking cap exceeded; gateway refund temporarily unavailable. Retryable.",
+              error: "Active subscription exists; gateway refund temporarily unavailable. Retryable.",
               retryable: true,
             },
             { status: 503 }
@@ -567,17 +572,17 @@ export async function POST(request: Request) {
         }
 
         console.warn(
-          "[Webhook] Stacking cap exceeded for payment " + payment.id + ". Refund requires admin review: " + refundResult.error
+          "[Webhook] Active subscription exists for payment " + payment.id + ". Refund requires admin review: " + refundResult.error
         );
 
         return NextResponse.json({
           success: true,
           event,
           held: true,
-          holdReason: "STACKING_CAP_EXCEEDED",
+          holdReason: "ACTIVE_SUBSCRIPTION_EXISTS",
           refunded: false,
           adminReviewRequired: true,
-          note: "Subscription stacking limit exceeded. Payment held on account for administrative review.",
+          note: "Active subscription already exists. Payment held on account for administrative review.",
         });
       }
     } else if (event === "payment.failed") {
@@ -701,7 +706,18 @@ export async function POST(request: Request) {
               { tx }
             );
           } else if (payment.type === "SUBSCRIPTION" && payment.tier) {
-            await downgradeSubscriptionToFree(payment.userId, { tx });
+            // Strict historical refund guard: only revoke if this payment activated the current subscription
+            const currentSub = await tx.userSubscription.findUnique({
+              where: { userId: payment.userId },
+            });
+
+            if (currentSub && currentSub.activePaymentId === payment.id) {
+              await downgradeSubscriptionToFree(payment.userId, { tx });
+            } else {
+              console.log(
+                `[Webhook] Historical or inactive subscription payment ${payment.id} refunded. Current subscription for user ${payment.userId} (activePaymentId: ${currentSub?.activePaymentId}) remains untouched.`
+              );
+            }
           }
           return;
         }

@@ -9,8 +9,8 @@ export function getAIProvider(modelId?: string): AIProvider {
 
   if (modelDef.provider === "NVIDIA_NIM") {
     const nimModel = modelDef.id === "smartstudy-fast"
-      ? "meta/llama-3.1-8b-instruct"
-      : "meta/llama-3.1-70b-instruct";
+      ? "nvidia/llama-3.1-nemotron-70b-instruct"
+      : "nvidia/llama-3.1-nemotron-70b-instruct";
     return new NvidiaNimProvider(nimModel);
   }
 

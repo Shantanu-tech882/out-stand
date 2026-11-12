@@ -1,10 +1,59 @@
 import { NextResponse } from "next/server";
 import {
   deleteFirebaseSubjectForApi,
+  getFirebaseSubjectForApi,
   resolveSubjectApiBackend,
   updateFirebaseSubjectForApi,
 } from "@/lib/firebase/subject-data";
 import { prisma } from "@/lib/prisma";
+
+export async function GET(
+  request: Request,
+  { params }: { params: { id: string } }
+) {
+  try {
+    const backend = await resolveSubjectApiBackend(request);
+
+    if (backend.kind === "unauthorized") {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const { id } = params;
+
+    if (!id || typeof id !== "string") {
+      return NextResponse.json({ error: "Invalid subject ID" }, { status: 400 });
+    }
+
+    if (backend.kind === "firebase") {
+      const subject = await getFirebaseSubjectForApi(backend.context, id);
+      if (!subject) {
+        return NextResponse.json({ error: "Subject not found" }, { status: 404 });
+      }
+      return NextResponse.json(subject);
+    }
+
+    const subject = await prisma.subject.findFirst({
+      where: { id, userId: backend.userId },
+      include: {
+        topics: {
+          orderBy: { createdAt: "asc" },
+        },
+      },
+    });
+
+    if (!subject) {
+      return NextResponse.json({ error: "Subject not found" }, { status: 404 });
+    }
+
+    return NextResponse.json(subject);
+  } catch (error) {
+    console.error("Error fetching subject:", error);
+    return NextResponse.json(
+      { error: "Failed to fetch subject" },
+      { status: 500 }
+    );
+  }
+}
 
 export async function PATCH(
   request: Request,

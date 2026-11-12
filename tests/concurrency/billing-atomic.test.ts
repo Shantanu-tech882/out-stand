@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import { enforceSafeTestDatabase } from "../helpers/test-db-guard";
 import { prisma } from "../../lib/prisma";
 import { verifyAndProcessPayment } from "../../lib/billing/payment-service";
 import {
@@ -30,11 +31,13 @@ async function cleanupTestData() {
     await prisma.payment.deleteMany({
       where: { id: { in: context.paymentIds } },
     });
+    context.paymentIds = [];
   }
   if (context.userIds.length > 0) {
     await prisma.userSubscription.deleteMany({
       where: { userId: { in: context.userIds } },
     });
+    context.userIds = [];
   }
 }
 
@@ -94,6 +97,7 @@ function restoreFetch() {
 
 async function main() {
   console.log("=== STARTING ATOMIC BILLING & CONCURRENCY TEST SUITE ===\n");
+  enforceSafeTestDatabase("billing-atomic");
 
   const secret = "test_razorpay_secret_key_123456789";
   process.env.RAZORPAY_KEY_SECRET = secret;

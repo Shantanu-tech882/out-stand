@@ -15,6 +15,7 @@
  */
 
 import assert from "node:assert/strict";
+import { enforceSafeTestDatabase } from "../helpers/test-db-guard";
 import { prisma } from "../../lib/prisma";
 import { createPaymentOrder } from "../../lib/billing/payment-service";
 import { getUserSubscription } from "../../lib/ai/subscription-engine";
@@ -76,6 +77,7 @@ async function runTest(name: string, fn: () => Promise<void>) {
 
 async function main() {
   console.log("=== SEC-03: GENUINE RAZORPAY ORDER CREATION SECURITY TESTS ===\n");
+  enforceSafeTestDatabase("sec03-order-creation");
 
   const testKeyId = "rzp_test_sec03_key";
   const testKeySecret = "test_sec03_secret_123456789";

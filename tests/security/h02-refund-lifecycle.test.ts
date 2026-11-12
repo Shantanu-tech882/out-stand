@@ -13,6 +13,7 @@
  */
 
 import crypto from "crypto";
+import { enforceSafeTestDatabase } from "../helpers/test-db-guard";
 import { prisma } from "../../lib/prisma";
 import {
   getUserSubscription,
@@ -43,11 +44,13 @@ async function cleanupTestData() {
     await prisma.payment.deleteMany({
       where: { id: { in: context.paymentIds } },
     });
+    context.paymentIds = [];
   }
   if (context.userIds.length > 0) {
     await prisma.userSubscription.deleteMany({
       where: { userId: { in: context.userIds } },
     });
+    context.userIds = [];
   }
 }
 
@@ -99,7 +102,11 @@ async function simulateRefundWebhook(paymentDbId: string) {
       if (payment.type === "CREDIT_PACK" && payment.creditsPurchased) {
         await removePurchasedCredits(payment.userId, payment.creditsPurchased, { tx });
       } else if (payment.type === "SUBSCRIPTION" && payment.tier) {
-        await downgradeSubscriptionToFree(payment.userId, { tx });
+        // Authoritative Phase 5 Guard: Only revoke if refunded payment matches active subscription's activePaymentId
+        const currentSub = await getUserSubscription(payment.userId, null, { tx });
+        if (currentSub.activePaymentId === payment.id) {
+          await downgradeSubscriptionToFree(payment.userId, { tx });
+        }
       }
       return;
     }
@@ -145,7 +152,7 @@ async function simulateFulfillment(paymentDbId: string) {
     if (payment.type === "CREDIT_PACK" && payment.creditsPurchased) {
       await addPurchasedCredits(payment.userId, payment.creditsPurchased, { tx });
     } else if (payment.type === "SUBSCRIPTION" && payment.tier) {
-      await setUserSubscriptionTier(payment.userId, payment.tier, { tx });
+      await setUserSubscriptionTier(payment.userId, payment.tier, { tx, paymentId: payment.id });
     }
   });
 
@@ -154,6 +161,7 @@ async function simulateFulfillment(paymentDbId: string) {
 
 async function main() {
   console.log("=== H-02 SECURITY TEST: Refund & Dispute Lifecycle ===\n");
+  enforceSafeTestDatabase("h02-refund-lifecycle");
 
   try {
     // ---------------------------------------------------------------
@@ -206,11 +214,6 @@ async function main() {
     await runTest("2. Full refund of PAID subscription downgrades to FREE and marks REFUNDED", async () => {
       const userId = createTestUserId("sub_refund");
 
-      // Set user to PRO tier (simulating prior fulfillment)
-      await setUserSubscriptionTier(userId, "PRO");
-      const preSub = await getUserSubscription(userId);
-      assert(preSub.tier === "PRO", `Pre-refund tier should be PRO, got ${preSub.tier}`);
-
       const orderId = `order_h02_${Date.now()}_2`;
       const payment = await prisma.payment.create({
         data: {
@@ -228,6 +231,12 @@ async function main() {
       });
       context.paymentIds.push(payment.id);
 
+      // Set user to PRO tier linked directly to the payment ID
+      await setUserSubscriptionTier(userId, "PRO", { paymentId: payment.id });
+      const preSub = await getUserSubscription(userId);
+      assert(preSub.tier === "PRO", `Pre-refund tier should be PRO, got ${preSub.tier}`);
+      assert(preSub.activePaymentId === payment.id, "activePaymentId must match payment.id");
+
       // Process refund
       const result = await simulateRefundWebhook(payment.id);
       assert(result.refunded === true, "Expected refund to succeed");
@@ -237,9 +246,10 @@ async function main() {
       const paymentDb = await prisma.payment.findUnique({ where: { id: payment.id } });
       assert(paymentDb?.status === "REFUNDED", `Expected status REFUNDED, got ${paymentDb?.status}`);
 
-      // Verify tier was downgraded
+      // Verify tier was downgraded and activePaymentId cleared
       const postSub = await getUserSubscription(userId);
       assert(postSub.tier === "FREE", `Expected FREE tier after refund, got ${postSub.tier}`);
+      assert(postSub.activePaymentId === null, "activePaymentId must be cleared to null after refund downgrade");
     });
 
     // ---------------------------------------------------------------
@@ -548,6 +558,69 @@ async function main() {
       const postSub = await getUserSubscription(userId);
       assert(postSub.tier === "FREE", `Expected FREE tier after downgrade, got ${postSub.tier}`);
       assert(postSub.monthlyCredits === 100, `Expected 100 monthlyCredits for FREE tier, got ${postSub.monthlyCredits}`);
+    });
+
+    // ---------------------------------------------------------------
+    // SCENARIO 8: Refund of an older payment does not revoke newer active subscription
+    // ---------------------------------------------------------------
+    await runTest("8. Refund of older payment does not revoke newer subscription linked to different payment", async () => {
+      const userId = createTestUserId("hist_sub_refund");
+
+      // 1. Create older historical payment
+      const oldPayment = await prisma.payment.create({
+        data: {
+          userId,
+          provider: "RAZORPAY",
+          providerOrderId: `order_h02_old_${Date.now()}`,
+          amount: 499,
+          currency: "INR",
+          type: "SUBSCRIPTION",
+          tier: "PRO",
+          creditsPurchased: 0,
+          status: "PAID",
+          providerPaymentId: `pay_h02_old_${Date.now()}`,
+        },
+      });
+      context.paymentIds.push(oldPayment.id);
+
+      // 2. Create newer payment and activate subscription with newPayment.id
+      const newPayment = await prisma.payment.create({
+        data: {
+          userId,
+          provider: "RAZORPAY",
+          providerOrderId: `order_h02_new_${Date.now()}`,
+          amount: 499,
+          currency: "INR",
+          type: "SUBSCRIPTION",
+          tier: "PRO",
+          creditsPurchased: 0,
+          status: "PAID",
+          providerPaymentId: `pay_h02_new_${Date.now()}`,
+        },
+      });
+      context.paymentIds.push(newPayment.id);
+
+      await setUserSubscriptionTier(userId, "PRO", { paymentId: newPayment.id });
+      const currentSub = await getUserSubscription(userId);
+      assert(currentSub.tier === "PRO", "Current tier must be PRO");
+      assert(currentSub.activePaymentId === newPayment.id, "activePaymentId must match newPayment.id");
+
+      // 3. Process refund for the older payment
+      const result = await simulateRefundWebhook(oldPayment.id);
+      assert(result.refunded === true, "Older payment refund should succeed");
+
+      // 4. Verify old payment status updated to REFUNDED
+      const oldDbPayment = await prisma.payment.findUnique({ where: { id: oldPayment.id } });
+      assert(oldDbPayment?.status === "REFUNDED", "Old payment status must be REFUNDED");
+
+      // 5. Invariant: Newer active subscription must remain PRO and still linked to newPayment
+      const subAfterOldRefund = await getUserSubscription(userId);
+      assert(subAfterOldRefund.tier === "PRO", "Current subscription tier must remain PRO");
+      assert(subAfterOldRefund.activePaymentId === newPayment.id, "activePaymentId must still be newPayment.id");
+
+      // 6. Invariant: Newer payment record status must strictly remain PAID
+      const newDbPayment = await prisma.payment.findUnique({ where: { id: newPayment.id } });
+      assert(newDbPayment?.status === "PAID", "Newer payment status must remain PAID");
     });
 
     console.log("\n=== ALL H-02 REFUND & DISPUTE LIFECYCLE TESTS PASSED ===");

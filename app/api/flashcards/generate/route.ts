@@ -37,23 +37,39 @@ export async function POST(request: Request) {
 
     userId = user.id;
     const body = await request.json();
-    const { title, subjectId, topicId, noteId, count = 5, modelId: requestedModelId } = body;
+    const { title, subjectId, topicId, noteId, count = 5, modelId: requestedModelId, deckId } = body;
     if (requestedModelId) modelId = requestedModelId;
+
+    let targetDeck: { id: string; title: string; subjectId: string | null; topicId: string | null } | null = null;
+    if (deckId && typeof deckId === "string" && deckId.trim()) {
+      targetDeck = await prisma.flashcardDeck.findFirst({
+        where: { id: deckId.trim(), userId: user.id },
+      });
+      if (!targetDeck) {
+        return NextResponse.json(
+          { error: "Flashcard deck not found or access denied." },
+          { status: 404 }
+        );
+      }
+    }
+
+    const effectiveSubjectId = subjectId || targetDeck?.subjectId || undefined;
+    const effectiveTopicId = topicId || targetDeck?.topicId || undefined;
 
     let subjectName = "";
     let topicName = "";
     let noteContent = "";
 
-    if (subjectId) {
+    if (effectiveSubjectId) {
       const s = await prisma.subject.findFirst({
-        where: { id: subjectId, userId: user.id },
+        where: { id: effectiveSubjectId, userId: user.id },
       });
       if (s) subjectName = s.name;
     }
 
-    if (topicId) {
+    if (effectiveTopicId) {
       const t = await prisma.topic.findFirst({
-        where: { id: topicId, subject: { userId: user.id } },
+        where: { id: effectiveTopicId, subject: { userId: user.id } },
       });
       if (t) topicName = t.name;
     }
@@ -66,6 +82,7 @@ export async function POST(request: Request) {
     }
 
     const deckTitle =
+      targetDeck?.title ||
       title ||
       (topicName ? `${topicName} Deck` : subjectName ? `${subjectName} Deck` : "Revision Deck");
 
@@ -89,25 +106,46 @@ export async function POST(request: Request) {
       count,
     });
 
-    const deck = await prisma.flashcardDeck.create({
-      data: {
-        userId: user.id,
-        subjectId: subjectId || null,
-        topicId: topicId || null,
-        title: deckTitle,
-        cards: {
-          create: cardsData.map((c) => ({
-            topicId: topicId || null,
-            front: c.front,
-            back: c.back,
-            reviewStage: 0,
-          })),
+    let deck;
+    if (targetDeck) {
+      // Add cards to existing deck without overwriting previous cards
+      await prisma.flashcard.createMany({
+        data: cardsData.map((c) => ({
+          deckId: targetDeck!.id,
+          topicId: effectiveTopicId || null,
+          front: c.front,
+          back: c.back,
+          reviewStage: 0,
+        })),
+      });
+
+      deck = await prisma.flashcardDeck.findUnique({
+        where: { id: targetDeck.id },
+        include: {
+          cards: { orderBy: { createdAt: "asc" } },
         },
-      },
-      include: {
-        cards: true,
-      },
-    });
+      });
+    } else {
+      deck = await prisma.flashcardDeck.create({
+        data: {
+          userId: user.id,
+          subjectId: effectiveSubjectId || null,
+          topicId: effectiveTopicId || null,
+          title: deckTitle,
+          cards: {
+            create: cardsData.map((c) => ({
+              topicId: effectiveTopicId || null,
+              front: c.front,
+              back: c.back,
+              reviewStage: 0,
+            })),
+          },
+        },
+        include: {
+          cards: true,
+        },
+      });
+    }
 
     // Phase 2: Settle reservation (PENDING → SETTLED, create linked AIUsageLog)
     await settleCreditReservation({

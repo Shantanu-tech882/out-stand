@@ -19,6 +19,7 @@
 
 import assert from "node:assert/strict";
 import crypto from "crypto";
+import { enforceSafeTestDatabase } from "../helpers/test-db-guard";
 import { prisma } from "../../lib/prisma";
 import { POST as webhookHandler } from "../../app/api/billing/webhook/route";
 import {
@@ -105,6 +106,7 @@ async function runTest(name: string, fn: () => Promise<void>) {
 
 async function main() {
   console.log("=== SEC-01: RAZORPAY WEBHOOK LIFECYCLE SECURITY TESTS ===\n");
+  enforceSafeTestDatabase("sec01-webhook-lifecycle");
 
   const testSecret = "test_sec01_webhook_signing_secret_98765";
   process.env.RAZORPAY_WEBHOOK_SECRET = testSecret;
@@ -562,7 +564,10 @@ async function main() {
         event: "payment.captured",
         payload: {
           payment: {
-            entity: { id: paymentId, order_id: orderId, amount: 4900 },
+            entity: {
+              id: paymentId, order_id: orderId, amount: 4900, currency: "INR",
+              status: "captured",
+            },
           },
         },
       };
@@ -634,8 +639,6 @@ async function main() {
     // -------------------------------------------------------------------------
     await runTest("11. Missing and malformed refund amounts never trigger automatic full revocation", async () => {
       const userId = createTestUserId("malformed_refund");
-      await setUserSubscriptionTier(userId, "PRO");
-
       const paymentId = `pay_malformed_${Date.now()}`;
       const payment = await prisma.payment.create({
         data: {
@@ -651,6 +654,9 @@ async function main() {
         },
       });
       context.paymentIds.push(payment.id);
+
+      // Associate the active subscription with the payment being tested
+      await setUserSubscriptionTier(userId, "PRO", { paymentId: payment.id });
 
       // Refund event with missing/null amount in refund entity and missing payment entity
       const payloadMalformed = {
@@ -681,8 +687,6 @@ async function main() {
     // -------------------------------------------------------------------------
     await runTest("12. Multiple partial refunds whose verified cumulative amount reaches full payment trigger full revocation", async () => {
       const userId = createTestUserId("multi_partial");
-      await setUserSubscriptionTier(userId, "PRO");
-
       const paymentId = `pay_multi_${Date.now()}`;
       const payment = await prisma.payment.create({
         data: {
@@ -698,6 +702,9 @@ async function main() {
         },
       });
       context.paymentIds.push(payment.id);
+
+      // Associate the active subscription with the payment being tested
+      await setUserSubscriptionTier(userId, "PRO", { paymentId: payment.id });
 
       // Partial Refund 1: ₹25 (2500 paise) of ₹50
       const payloadPartial1 = {

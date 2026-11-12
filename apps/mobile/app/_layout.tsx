@@ -1,12 +1,14 @@
 /**
  * app/_layout.tsx
  *
- * Root layout with AuthProvider and auth-state routing guard.
+ * Root layout with SafeAreaProvider, AuthProvider, auth-state routing guard,
+ * and root Stack navigator.
  */
 
 import React, { useEffect } from "react";
 import { Stack, useRouter, useSegments, useRootNavigationState } from "expo-router";
 import { StatusBar } from "expo-status-bar";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AuthProvider, useAuth } from "../hooks/useAuth";
 import { colors } from "../constants/theme";
 
@@ -39,8 +41,8 @@ function AuthRouteGuard() {
         // Redirect unauthenticated users to login
         router.replace("/(auth)/login");
       } else if (user && inAuthGroup) {
-        // Redirect authenticated users to home
-        router.replace("/");
+        // Redirect authenticated users to the tab dashboard
+        router.replace("/(tabs)");
       }
     }, 0);
 
@@ -52,30 +54,55 @@ function AuthRouteGuard() {
 
 export default function RootLayout() {
   return (
-    <AuthProvider>
-      <AuthRouteGuard />
-      <StatusBar style="light" />
-      <Stack
-        screenOptions={{
-          headerStyle: { backgroundColor: colors.surface },
-          headerTintColor: colors.textPrimary,
-          contentStyle: { backgroundColor: colors.background },
-        }}
-      >
-        <Stack.Screen
-          name="index"
-          options={{
-            title: "SmartStudy AI",
-            headerShown: true,
+    <SafeAreaProvider>
+      <AuthProvider>
+        <AuthRouteGuard />
+        <StatusBar style="light" />
+        <Stack
+          screenOptions={{
+            headerStyle: { backgroundColor: colors.surface },
+            headerTintColor: colors.textPrimary,
+            contentStyle: { backgroundColor: colors.background },
           }}
-        />
-        <Stack.Screen
-          name="(auth)"
-          options={{
-            headerShown: false,
-          }}
-        />
-      </Stack>
-    </AuthProvider>
+        >
+          <Stack.Screen
+            name="index"
+            options={{
+              headerShown: false,
+            }}
+          />
+          <Stack.Screen
+            name="(tabs)"
+            options={{
+              headerShown: false,
+            }}
+          />
+          <Stack.Screen
+            name="(auth)"
+            options={{
+              headerShown: false,
+            }}
+          />
+          <Stack.Screen
+            name="subjects/[id]"
+            options={{
+              headerShown: false,
+            }}
+          />
+          <Stack.Screen
+            name="flashcards/index"
+            options={{
+              headerShown: false,
+            }}
+          />
+          <Stack.Screen
+            name="flashcards/[id]"
+            options={{
+              headerShown: false,
+            }}
+          />
+        </Stack>
+      </AuthProvider>
+    </SafeAreaProvider>
   );
 }

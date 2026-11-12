@@ -35,6 +35,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Subject not found" }, { status: 404 });
     }
 
+    // Topic status mapping: PENDING ("In Progress"), WEAK ("Needs Review"), COMPLETED ("Completed")
     const topic = await prisma.topic.create({
       data: {
         subjectId,
@@ -81,6 +82,7 @@ export async function PATCH(request: Request) {
     if (confidence !== undefined) {
       updateData.confidence = confidence;
       if (status === undefined && existing.status !== "COMPLETED") {
+        // Topic status mapping: PENDING ("In Progress"), WEAK ("Needs Review"), COMPLETED ("Completed")
         updateData.status = confidence <= 2 ? "WEAK" : "PENDING";
       }
     }

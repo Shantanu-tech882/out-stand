@@ -20,7 +20,10 @@ export default async function DashboardPage() {
       calculateAdvancedAnalytics(user.id),
       generateSmartRecommendations(user.id),
       getOrCreateGamificationProfile(user.id),
-      getUserSubscription(user.id, user.email || null, { isEmailVerified: user.emailVerified }),
+      getUserSubscription(user.id, user.email || null, { isEmailVerified: user.emailVerified }).catch((err) => {
+        console.warn("[Dashboard] Non-fatal error loading subscription:", err);
+        return undefined;
+      }),
     ]);
 
   if (!metrics.onboardingCompleted) {

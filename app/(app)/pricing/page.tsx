@@ -7,7 +7,10 @@ export default async function PricingPage() {
   const { user } = await getAuthenticatedUser();
 
   const subscription = user
-    ? await getUserSubscription(user.id, user.email || null, { isEmailVerified: user.emailVerified })
+    ? await getUserSubscription(user.id, user.email || null, { isEmailVerified: user.emailVerified }).catch((err) => {
+        console.warn("[Pricing] Non-fatal error loading subscription:", err);
+        return null;
+      })
     : null;
 
   return (

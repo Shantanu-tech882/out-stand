@@ -1,0 +1,86 @@
+"use client";
+
+import { useMemo } from "react";
+import { AVATAR_PRESETS } from "@/lib/avatar-storage";
+
+interface UserAvatarProps {
+  avatar?: string | null;
+  name?: string | null;
+  size?: "sm" | "md" | "lg" | "xl" | "2xl";
+  className?: string;
+}
+
+const SIZE_CLASSES = {
+  sm: "w-8 h-8 text-xs",
+  md: "w-10 h-10 text-sm",
+  lg: "w-14 h-14 text-lg",
+  xl: "w-20 h-20 text-2xl",
+  "2xl": "w-24 h-24 text-3xl",
+};
+
+const ICON_SIZE_CLASSES = {
+  sm: "text-base",
+  md: "text-xl",
+  lg: "text-2xl",
+  xl: "text-4xl",
+  "2xl": "text-5xl",
+};
+
+export function UserAvatar({
+  avatar,
+  name,
+  size = "md",
+  className = "",
+}: UserAvatarProps) {
+  const sizeClass = SIZE_CLASSES[size] || SIZE_CLASSES.md;
+  const iconSizeClass = ICON_SIZE_CLASSES[size] || ICON_SIZE_CLASSES.md;
+
+  const initial = useMemo(() => {
+    if (!name || !name.trim()) return "S";
+    return name.trim().charAt(0).toUpperCase();
+  }, [name]);
+
+  const preset = useMemo(() => {
+    if (!avatar || !avatar.startsWith("preset:")) return null;
+    return AVATAR_PRESETS.find((p) => p.id === avatar) || AVATAR_PRESETS[0];
+  }, [avatar]);
+
+  // 1. Custom uploaded image (Data URL or web image URL)
+  if (avatar && (avatar.startsWith("data:") || avatar.startsWith("http") || avatar.startsWith("/"))) {
+    return (
+      <div
+        className={`relative rounded-full overflow-hidden shrink-0 flex items-center justify-center bg-surface-2 border border-border/80 shadow-inner ${sizeClass} ${className}`}
+      >
+        <img
+          src={avatar}
+          alt={name ? `${name}'s avatar` : "User avatar"}
+          className="w-full h-full object-cover"
+        />
+      </div>
+    );
+  }
+
+  // 2. Curated Preset Avatar
+  if (preset) {
+    return (
+      <div
+        className={`relative rounded-full overflow-hidden shrink-0 flex items-center justify-center bg-gradient-to-tr ${preset.gradient} text-white shadow-md border border-white/20 ${sizeClass} ${className}`}
+        title={preset.name}
+      >
+        <span className={`material-symbols-outlined select-none ${iconSizeClass}`}>
+          {preset.svgIcon}
+        </span>
+      </div>
+    );
+  }
+
+  // 3. Fallback Initial Avatar (Stylish gradient with user initial)
+  return (
+    <div
+      className={`relative rounded-full overflow-hidden shrink-0 flex items-center justify-center bg-gradient-to-br from-primary via-indigo-600 to-violet-700 text-white font-bold tracking-wider shadow-sm border border-white/10 ${sizeClass} ${className}`}
+    >
+      <span className="select-none">{initial}</span>
+    </div>
+  );
+}
+

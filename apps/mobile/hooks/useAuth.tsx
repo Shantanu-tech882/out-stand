@@ -116,6 +116,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               uid: firebaseUser.uid,
               email: firebaseUser.email,
               displayName: firebaseUser.displayName,
+              emailVerified: firebaseUser.emailVerified,
             };
 
             setUser(mappedUser);
@@ -131,6 +132,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 uid: firebaseUser.uid,
                 email: firebaseUser.email,
                 displayName: firebaseUser.displayName,
+                emailVerified: firebaseUser.emailVerified,
               };
               setUser(mappedUser);
             }

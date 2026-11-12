@@ -153,12 +153,10 @@ export function TutorClient({
 
       const data = await res.json();
       if (!res.ok) {
-        if (res.status === 403) {
-          setErrorMsg(data.error || "You've reached your AI limit or selected an unauthorized model. Upgrade to Pro for full access.");
-        } else if (res.status === 503) {
-          setErrorMsg(data.error || "AI provider temporarily unavailable. Please check API key setup.");
+        if (res.status === 403 && data.error && !data.error.includes("NVIDIA") && !data.error.includes("API status")) {
+          setErrorMsg(data.error);
         } else {
-          setErrorMsg(data.error || "Failed to communicate with AI Tutor.");
+          setErrorMsg("We are under heavy usage. Please try again shortly or upgrade for priority access.");
         }
         return;
       }
@@ -175,7 +173,7 @@ export function TutorClient({
       // Refresh credit count after success
       refreshSubscription();
     } catch {
-      setErrorMsg("An unexpected network error occurred while reaching the AI Tutor.");
+      setErrorMsg("We are under heavy usage. Please try again shortly or upgrade for priority access.");
     } finally {
       setLoading(false);
     }
@@ -314,11 +312,13 @@ export function TutorClient({
                 ? `Model '${currentModel.displayName}' requires a ${currentModel.requiredTier} subscription plan.`
                 : isCreditExhausted
                 ? "You've used all your Free AI credits."
+                : (errorMsg?.includes("NVIDIA") || errorMsg?.includes("API status") || errorMsg?.includes("Failed") || errorMsg?.includes("heavy usage"))
+                ? "We are under heavy usage. Please try again shortly or upgrade for priority access."
                 : errorMsg}
             </span>
           </div>
           <div className="flex items-center gap-2">
-            {(!isModelAuthorized || isCreditExhausted) && (
+            {!isModelAuthorized || isCreditExhausted ? (
               <>
                 <Link
                   href="/pricing"
@@ -333,9 +333,31 @@ export function TutorClient({
                   Buy Credits
                 </Link>
               </>
+            ) : (
+              <>
+                <Link
+                  href="/pricing"
+                  className="px-3 py-1 bg-primary text-primary-foreground text-xs font-bold rounded-lg hover:opacity-90 transition-opacity"
+                >
+                  Upgrade
+                </Link>
+                {errorMsg && (
+                  <button
+                    type="button"
+                    onClick={() => setErrorMsg(null)}
+                    className="text-xs underline hover:no-underline text-muted-foreground ml-2"
+                  >
+                    Dismiss
+                  </button>
+                )}
+              </>
             )}
-            {errorMsg && (
-              <button onClick={() => setErrorMsg(null)} className="text-xs underline hover:no-underline text-muted-foreground">
+            {(!isModelAuthorized || isCreditExhausted) && errorMsg && (
+              <button
+                type="button"
+                onClick={() => setErrorMsg(null)}
+                className="text-xs underline hover:no-underline text-muted-foreground ml-2"
+              >
                 Dismiss
               </button>
             )}

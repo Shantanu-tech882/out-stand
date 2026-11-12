@@ -15,10 +15,29 @@ export default async function TutorPage() {
     where: { userId: user.id },
     include: { topics: true },
     orderBy: { name: "asc" },
+  }).catch((err) => {
+    console.warn("[Tutor] Non-fatal error loading subjects:", err);
+    return [];
   });
 
   const subscription = await getUserSubscription(user.id, user.email, {
     isEmailVerified: user.emailVerified,
+  }).catch((err) => {
+    console.warn("[Tutor] Non-fatal error loading subscription:", err);
+    return {
+      tier: "FREE" as const,
+      monthlyCredits: 100,
+      extraCredits: 0,
+      pendingCredits: 0,
+      creditsUsed: 0,
+      creditsRemaining: 100,
+      billingCycleStart: new Date(),
+      billingCycleEnd: new Date(Date.now() + 30 * 86400000),
+      renewsAt: new Date(Date.now() + 30 * 86400000),
+      activePaymentId: null,
+      version: 1,
+      isAdmin: false,
+    };
   });
 
   return <TutorClient initialSubjects={subjects} initialSubscription={subscription} />;

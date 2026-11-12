@@ -11,6 +11,7 @@ import {
   setUserSubscriptionTier,
   addPurchasedCredits,
   UserEntitlementStatus,
+  SUBSCRIPTION_ERROR_CODES,
 } from "@/lib/ai/subscription-engine";
 
 export interface CreateOrderParams {
@@ -139,27 +140,15 @@ export async function createPaymentOrder(params: CreateOrderParams) {
       throw new Error("Invalid subscription tier selected.");
     }
 
-    // Pre-payment validation: enforce stacking cap and mid-cycle downgrade guards
+    // Pre-payment validation: strict single-active subscription enforcement
     const currentSub = await getUserSubscription(userId);
     const now = new Date();
     const isCurrentActive = currentSub.renewsAt > now && currentSub.tier !== "FREE";
 
     if (isCurrentActive) {
-      if (currentSub.tier === "ULTRA" && tier === "PRO") {
-        throw new Error(
-          `You currently have an active ULTRA subscription through ${currentSub.renewsAt.toLocaleDateString()}. Mid-cycle downgrades are not supported until your plan expires.`
-        );
-      }
-
-      if (currentSub.tier === tier) {
-        const MAX_STACKING_HORIZON_MS = 365 * 24 * 60 * 60 * 1000;
-        const newExpiryTime = currentSub.renewsAt.getTime() + 30 * 24 * 60 * 60 * 1000;
-        if (newExpiryTime > now.getTime() + MAX_STACKING_HORIZON_MS) {
-          throw new Error(
-            `Subscription is already active through ${currentSub.renewsAt.toLocaleDateString()}. Maximum stacking limit is 365 days.`
-          );
-        }
-      }
+      throw new Error(
+        `You currently have an active ${currentSub.tier} subscription through ${currentSub.renewsAt.toLocaleDateString()}. Subscriptions cannot be renewed, stacked, upgraded, or downgraded until your current plan expires.`
+      );
     }
 
     const entitlement = SUBSCRIPTION_ENTITLEMENTS[tier];
@@ -443,7 +432,7 @@ export async function refundRazorpayPayment(
       const errJson = await res.json();
       errDetail = errJson?.error?.description || "";
       errCode = errJson?.error?.code || "";
-    } catch {}
+    } catch { }
 
     const isAlreadyRefunded =
       errDetail.toLowerCase().includes("already fully refunded") ||
@@ -497,10 +486,10 @@ export async function reconcileHeldPayments(
   const matching = heldPayments.filter((p: any) => {
     try {
       const meta = p.metadata ? JSON.parse(p.metadata) : {};
-      const isOverCap = meta.holdReason === "STACKING_CAP_EXCEEDED";
-      const isNotComplete = meta.refundStatus !== "PROCESSED";
+      const isHeld = meta.holdReason === "STACKING_CAP_EXCEEDED" || meta.holdReason === "ACTIVE_SUBSCRIPTION_EXISTS";
+      const isExcluded = meta.refundStatus === "PROCESSED" || meta.refundStatus === "ADMIN_REVIEW_REQUIRED";
       const leaseActive = meta.claimLeaseExpiresAt && new Date(meta.claimLeaseExpiresAt) > now && meta.claimedByWorkerId !== workerId;
-      return isOverCap && isNotComplete && !leaseActive;
+      return isHeld && !isExcluded && !leaseActive;
     } catch {
       return false;
     }
@@ -512,7 +501,7 @@ export async function reconcileHeldPayments(
     let meta: Record<string, any> = {};
     try {
       meta = payment.metadata ? JSON.parse(payment.metadata) : {};
-    } catch {}
+    } catch { }
 
     const payId = payment.providerPaymentId;
     if (!payId || !payId.startsWith("pay_")) {
@@ -542,11 +531,15 @@ export async function reconcileHeldPayments(
       continue;
     }
 
-    const expectedReceipt = meta.refundReceipt || "rfnd_stack_" + payment.id;
+    const defaultReceipt = meta.holdReason === "ACTIVE_SUBSCRIPTION_EXISTS" ? "rfnd_active_" + payment.id : "rfnd_stack_" + payment.id;
+    const expectedReceipt = meta.refundReceipt || defaultReceipt;
+    const refundReason = meta.holdReason === "ACTIVE_SUBSCRIPTION_EXISTS"
+      ? "Reconciliation: active subscription already exists."
+      : "Reconciliation: subscription stacking limit exceeded.";
     const refundRes = await refundRazorpayPayment({
       paymentId: payId,
       amountInPaise: Math.round(payment.amount * 100),
-      reason: "Reconciliation: subscription stacking limit exceeded.",
+      reason: refundReason,
       receipt: expectedReceipt,
     });
 
@@ -637,17 +630,15 @@ export async function forceFulfillHeldPayment(params: {
   const isCurrentActive = currentSub.renewsAt > now && currentSub.tier !== "FREE";
 
   if (isCurrentActive) {
-    const MAX_STACKING_HORIZON_MS = 365 * 24 * 60 * 60 * 1000;
-    const newExpiry = currentSub.renewsAt.getTime() + 30 * 24 * 60 * 60 * 1000;
-    if (newExpiry > now.getTime() + MAX_STACKING_HORIZON_MS) {
-      throw new Error("Cannot force-fulfill: user active subscription still exceeds 335 days.");
-    }
+    throw new Error(
+      `Cannot force-fulfill: user currently has an active ${currentSub.tier} subscription through ${currentSub.renewsAt.toLocaleDateString()}. Held payments can only be fulfilled after expiration or must be refunded.`
+    );
   }
 
   let meta: Record<string, any> = {};
   try {
     meta = payment.metadata ? JSON.parse(payment.metadata) : {};
-  } catch {}
+  } catch { }
 
   meta.adminAction = "FORCE_FULFILL";
   meta.adminUserId = params.adminUser.id;
@@ -673,7 +664,7 @@ export async function forceFulfillHeldPayment(params: {
     }
 
     if (payment.type === "SUBSCRIPTION" && payment.tier) {
-      await setUserSubscriptionTier(payment.userId, payment.tier, { tx });
+      await setUserSubscriptionTier(payment.userId, payment.tier, { tx, paymentId: payment.id });
     }
   });
 
@@ -804,7 +795,7 @@ export async function verifyAndProcessPayment(params: VerifyPaymentParams) {
       fulfilled = true;
 
       if (payment.type === "SUBSCRIPTION" && payment.tier) {
-        updatedSub = await setUserSubscriptionTier(userId, payment.tier, { tx });
+        updatedSub = await setUserSubscriptionTier(userId, payment.tier, { tx, paymentId: payment.id });
       } else if (payment.type === "CREDIT_PACK" && payment.creditsPurchased) {
         updatedSub = await addPurchasedCredits(userId, payment.creditsPurchased, { tx });
       } else {
@@ -812,7 +803,11 @@ export async function verifyAndProcessPayment(params: VerifyPaymentParams) {
       }
     });
   } catch (txErr: any) {
-    if (String(txErr?.message || "").includes("Subscription stacking limit")) {
+    // Authoritative typed error code check (no fragile message string matching)
+    const isConflictCode =
+      txErr?.code === SUBSCRIPTION_ERROR_CODES.ACTIVE_SUBSCRIPTION_EXISTS;
+
+    if (isConflictCode) {
       isStackingCapError = true;
     } else {
       throw txErr;
@@ -823,10 +818,13 @@ export async function verifyAndProcessPayment(params: VerifyPaymentParams) {
     let meta: Record<string, any> = {};
     try {
       meta = payment.metadata ? JSON.parse(payment.metadata) : {};
-    } catch {}
-    meta.holdReason = "STACKING_CAP_EXCEEDED";
-    meta.heldAt = new Date().toISOString();
+    } catch { }
+    const nowIso = new Date().toISOString();
+    meta.holdReason = "ACTIVE_SUBSCRIPTION_EXISTS";
+    meta.heldAt = meta.heldAt || nowIso;
     meta.capturedAmountPaise = Math.round(payment.amount * 100);
+    meta.refundStatus = meta.refundStatus || "HOLD_ACQUIRED";
+    meta.refundReceipt = meta.refundReceipt || "rfnd_active_" + payment.id;
 
     // Atomic CAS guard on updatedAt
     await prisma.payment.updateMany({
@@ -843,7 +841,7 @@ export async function verifyAndProcessPayment(params: VerifyPaymentParams) {
     });
 
     throw new Error(
-      "Subscription stacking limit (365 days) reached. Your payment has been safely placed on hold. Please contact support or request a refund."
+      "Active subscription already exists. Your payment has been safely placed on hold and queued for automatic refund. Please contact support if you need assistance."
     );
   }
 
