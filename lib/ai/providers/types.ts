@@ -24,6 +24,8 @@ export interface GeneratedFlashcard {
 }
 
 export class AIProviderError extends Error {
+  public status?: number;
+
   constructor(
     message: string,
     public code:
@@ -32,10 +34,12 @@ export class AIProviderError extends Error {
       | "GEMINI_API_KEY_MISSING"
       | "API_REQUEST_FAILED"
       | "JSON_PARSE_ERROR"
-      | "SCHEMA_VALIDATION_FAILED"
+      | "SCHEMA_VALIDATION_FAILED",
+    status?: number
   ) {
     super(message);
     this.name = "AIProviderError";
+    this.status = status;
   }
 }
 

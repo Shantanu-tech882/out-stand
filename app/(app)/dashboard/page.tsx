@@ -14,10 +14,15 @@ export default async function DashboardPage() {
     redirect("/login");
   }
 
+  const metricsPromise = calculateDailyMetrics(user.id);
+  const analyticsPromise = metricsPromise.then((m) =>
+    calculateAdvancedAnalytics(user.id, m)
+  );
+
   const [metrics, analytics, recommendations, gamification, subscription] =
     await Promise.all([
-      calculateDailyMetrics(user.id),
-      calculateAdvancedAnalytics(user.id),
+      metricsPromise,
+      analyticsPromise,
       generateSmartRecommendations(user.id),
       getOrCreateGamificationProfile(user.id),
       getUserSubscription(user.id, user.email || null, { isEmailVerified: user.emailVerified }).catch((err) => {

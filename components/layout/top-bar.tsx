@@ -29,7 +29,7 @@ export function TopBar() {
   const [showNotifications, setShowNotifications] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [showAvatarModal, setShowAvatarModal] = useState(false);
-  const [avatar, setAvatar] = useState<string | null>(() => getStoredAvatarSync());
+  const [avatar, setAvatar] = useState<string | null>(null);
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [userId, setUserId] = useState<string | null>(null);
 
@@ -39,6 +39,12 @@ export function TopBar() {
   const userName = profile?.name || null;
 
   const userCheckedRef = useRef(false);
+
+  useEffect(() => {
+    // Hydration-safe initial avatar load on client after mount
+    const storedSync = getStoredAvatarSync(userId);
+    if (storedSync) setAvatar(storedSync);
+  }, [userId]);
 
   useEffect(() => {
     if (userCheckedRef.current) return;
@@ -251,9 +257,9 @@ export function TopBar() {
                     variant="destructive"
                     size="sm"
                     onClick={handleSignOut}
-                    className="w-full justify-start gap-2 bg-red-600 hover:bg-red-700 text-white font-semibold transition-colors shadow-sm"
+                    className="w-full justify-start gap-2 !bg-[#DC2626] hover:!bg-[#B91C1C] !text-white font-semibold transition-colors shadow-sm"
                   >
-                    <span className="material-symbols-outlined text-lg">
+                    <span className="material-symbols-outlined text-lg !text-white">
                       logout
                     </span>
                     Sign Out
@@ -284,7 +290,7 @@ export function TopBar() {
               <span className={subscription.creditsRemaining === 0 ? "text-destructive font-bold" : "text-primary font-bold"}>
                 {subscription.creditsRemaining === 0 ? "⚠️" : "⚡"}
               </span>
-              <span>
+              <span suppressHydrationWarning>
                 {subscription.isAdmin
                   ? "Unlimited"
                   : `${subscription.creditsRemaining.toLocaleString()} / ${Math.max(
@@ -293,6 +299,7 @@ export function TopBar() {
                     ).toLocaleString()}`}
               </span>
               <span
+                suppressHydrationWarning
                 className={`text-[10px] px-1.5 py-0.5 rounded font-bold uppercase ${
                   subscription.creditsRemaining === 0
                     ? "bg-destructive text-destructive-foreground font-black"
@@ -436,9 +443,9 @@ export function TopBar() {
                     variant="destructive"
                     size="sm"
                     onClick={handleSignOut}
-                    className="w-full justify-start gap-2 bg-red-600 hover:bg-red-700 text-white font-semibold transition-colors shadow-sm"
+                    className="w-full justify-start gap-2 !bg-[#DC2626] hover:!bg-[#B91C1C] !text-white font-semibold transition-colors shadow-sm"
                   >
-                    <span className="material-symbols-outlined text-lg">
+                    <span className="material-symbols-outlined text-lg !text-white">
                       logout
                     </span>
                     Sign Out

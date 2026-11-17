@@ -208,7 +208,7 @@ export default async function AIUsagePage() {
               <tbody className="divide-y divide-border/40">
                 {logs.map((log) => (
                   <tr key={log.id} className="text-foreground">
-                    <td className="py-2.5 text-xs text-muted-foreground">
+                    <td suppressHydrationWarning className="py-2.5 text-xs text-muted-foreground">
                       {new Date(log.createdAt).toLocaleDateString()} {new Date(log.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                     </td>
                     <td className="py-2.5 font-medium">

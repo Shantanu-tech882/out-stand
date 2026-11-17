@@ -6,6 +6,7 @@
  */
 
 import { prisma } from "@/lib/db/prisma";
+import { formatAcademicName } from "@/lib/utils";
 
 export interface SmartRecommendation {
   id: string;
@@ -21,25 +22,54 @@ export async function generateSmartRecommendations(userId: string): Promise<Smar
   const recommendations: SmartRecommendation[] = [];
   const now = new Date();
 
-  // 1. Exam Proximity Check
-  const upcomingSubjects = await prisma.subject.findMany({
-    where: { userId },
-    orderBy: { examDate: "asc" },
-    include: { topics: true },
-  });
+  // Parallelize database queries for exam proximity, pending reviews, and weak topics
+  const [upcomingSubjects, pendingReviews, weakTopics] = await Promise.all([
+    prisma.subject.findMany({
+      where: { userId },
+      orderBy: { examDate: "asc" },
+      include: { topics: true },
+    }),
+    prisma.topic.count({
+      where: {
+        subject: { userId },
+        nextReviewAt: { lte: now },
+      },
+    }),
+    prisma.topic.findMany({
+      where: {
+        subject: { userId },
+        confidence: { lte: 2 },
+      },
+      include: { subject: true },
+      take: 1,
+    }),
+  ]);
 
+  // 1. Exam Proximity Check
   for (const subject of upcomingSubjects) {
     const diffMs = new Date(subject.examDate).getTime() - now.getTime();
     const daysUntil = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
 
     if (daysUntil <= 14 && daysUntil >= 0) {
-      const weakTopics = subject.topics.filter((t) => t.confidence <= 2 || t.status === "WEAK");
-      const weakName = weakTopics[0]?.name ? ` (Focus on "${weakTopics[0].name}")` : "";
+      const formattedSubject = formatAcademicName(subject.name);
+      const weakTopicsInSubject = subject.topics.filter((t) => t.confidence <= 2 || t.status === "WEAK");
+      const formattedDate = new Date(subject.examDate).toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+      });
+
+      let description = `Your ${formattedSubject} exam is approaching on ${formattedDate}.`;
+      if (weakTopicsInSubject.length > 0 && weakTopicsInSubject[0]?.name) {
+        const weakName = formatAcademicName(weakTopicsInSubject[0].name);
+        description = `Your ${formattedSubject} exam is approaching on ${formattedDate} — focus on "${weakName}".`;
+      }
+
       recommendations.push({
         id: `exam-${subject.id}`,
         type: "EXAM_WARNING",
-        title: `${subject.name} exam in ${daysUntil} day${daysUntil === 1 ? "" : "s"}!`,
-        description: `Your ${subject.name} exam is approaching on ${new Date(subject.examDate).toLocaleDateString()}.${weakName}`,
+        title: `${formattedSubject} exam in ${daysUntil} day${daysUntil === 1 ? "" : "s"}!`,
+        description,
         actionText: "Study Subject",
         actionHref: `/subjects/${subject.id}`,
         priority: daysUntil <= 7 ? "HIGH" : "MEDIUM",
@@ -48,13 +78,6 @@ export async function generateSmartRecommendations(userId: string): Promise<Smar
   }
 
   // 2. Pending Spaced Repetition Reviews
-  const pendingReviews = await prisma.topic.count({
-    where: {
-      subject: { userId },
-      nextReviewAt: { lte: now },
-    },
-  });
-
   if (pendingReviews > 0) {
     recommendations.push({
       id: "reviews-due",
@@ -68,22 +91,15 @@ export async function generateSmartRecommendations(userId: string): Promise<Smar
   }
 
   // 3. Lowest Confidence Topic
-  const weakTopics = await prisma.topic.findMany({
-    where: {
-      subject: { userId },
-      confidence: { lte: 2 },
-    },
-    include: { subject: true },
-    take: 1,
-  });
-
   if (weakTopics.length > 0) {
     const weak = weakTopics[0];
+    const formattedTopic = formatAcademicName(weak.name);
+    const formattedSubject = formatAcademicName(weak.subject.name);
     recommendations.push({
       id: `weak-${weak.id}`,
       type: "WEAK_TOPIC",
-      title: `Low Confidence Topic: "${weak.name}"`,
-      description: `Current confidence level is ${weak.confidence}/5 in ${weak.subject.name}. Target a focused review session.`,
+      title: `Low Confidence Topic: "${formattedTopic}"`,
+      description: `Current confidence level is ${weak.confidence}/5 in ${formattedSubject}. Target a focused review session.`,
       actionText: "Open AI Tutor",
       actionHref: `/tutor?subjectId=${weak.subjectId}&topicId=${weak.id}`,
       priority: "MEDIUM",

@@ -101,7 +101,7 @@ export function SubjectsClient({ initialSubjects }: SubjectsClientProps) {
                   <h3 className="text-headline-md font-bold text-foreground mb-1 z-10 group-hover:text-primary transition-colors">
                     {subject.name}
                   </h3>
-                  <div className="flex items-center text-muted-foreground text-body-sm mb-6 z-10">
+                  <div suppressHydrationWarning className="flex items-center text-muted-foreground text-body-sm mb-6 z-10">
                     <span className="material-symbols-outlined text-[16px] mr-1">
                       event
                     </span>

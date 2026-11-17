@@ -184,7 +184,7 @@ export function SubjectDetailClient({
           </h2>
           <p className="text-body-sm text-muted-foreground">
             Exam Date:{" "}
-            <span className="text-foreground font-semibold">
+            <span suppressHydrationWarning className="text-foreground font-semibold">
               {new Date(subjectExamDate).toLocaleDateString("en-US", {
                 day: "numeric",
                 month: "long",

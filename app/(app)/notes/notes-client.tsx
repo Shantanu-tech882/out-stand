@@ -401,7 +401,7 @@ export function NotesClient({
                   <p className="text-muted-foreground leading-relaxed">{summaryResult.summary}</p>
                 </div>
 
-                {summaryResult.keyConcepts.length > 0 && (
+                {(summaryResult.keyConcepts?.length ?? 0) > 0 && (
                   <div>
                     <h4 className="font-bold text-foreground mb-1 text-label-sm">Key Concepts</h4>
                     <ul className="list-disc list-inside space-y-1 text-muted-foreground">

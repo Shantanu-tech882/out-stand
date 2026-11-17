@@ -70,7 +70,7 @@ export function AIModelSelector({
         ) : (
           <span>
             Balance:{" "}
-            <strong className="text-foreground">
+            <strong suppressHydrationWarning className="text-foreground">
               {subscription?.isAdmin ? "Unlimited" : `${creditsRemaining.toLocaleString()} credits`}
             </strong>
           </span>

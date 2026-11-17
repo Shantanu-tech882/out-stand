@@ -64,9 +64,9 @@ export function AvatarPickerModal({
       return;
     }
 
-    // 2. Validate renderable image content
-    if (!file.type.startsWith("image/") && !file.name.match(/\.(png|jpe?g|webp|gif|svg|bmp|ico|avif|heic|tiff)$/i)) {
-      setUploadError("Please select a valid image file (PNG, JPG, WEBP, GIF, SVG, etc.).");
+    // 2. Validate renderable image content (strictly enforce image MIME type)
+    if (!file.type || !file.type.startsWith("image/")) {
+      setUploadError("Please select a valid image file (PNG, JPG, WEBP, GIF, SVG, AVIF).");
       return;
     }
 
@@ -264,7 +264,7 @@ export function AvatarPickerModal({
               <input
                 ref={fileInputRef}
                 type="file"
-                accept="image/*,.*"
+                accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/svg+xml"
                 onChange={handleFileInputChange}
                 className="hidden"
               />
@@ -290,7 +290,7 @@ export function AvatarPickerModal({
                     Click to browse or drag & drop image
                   </p>
                   <p className="text-xs text-muted-foreground mt-0.5">
-                    Supports all image formats (PNG, JPG, WEBP, GIF, SVG, AVIF)
+                    Supports all standard image formats (PNG, JPG, WEBP, GIF, SVG, AVIF)
                   </p>
                   <p className="text-[11px] font-semibold text-primary mt-1">
                     Maximum file size: 5MB

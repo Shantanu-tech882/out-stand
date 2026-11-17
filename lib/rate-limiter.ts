@@ -67,7 +67,7 @@ export class InMemoryRateLimiterStore implements RateLimiterStore {
   private lastPrune = Date.now();
   private readonly maxEntries: number;
 
-  constructor(maxEntries = 10_000) {
+  constructor(maxEntries = 5_000) {
     this.maxEntries = maxEntries;
   }
 
@@ -119,6 +119,20 @@ export class InMemoryRateLimiterStore implements RateLimiterStore {
     // Prune if store has more than half capacity or it has been over 30 seconds since last prune
     if (this.store.size > this.maxEntries / 2 || now - this.lastPrune > 30_000) {
       this.pruneExpired(now);
+    }
+
+    // Capacity cap: if still at or exceeding maxEntries, evict oldest entries (FIFO Map order) to prevent memory leaks
+    if (this.store.size >= this.maxEntries) {
+      const targetSize = Math.floor(this.maxEntries * 0.8);
+      const keysToDelete: string[] = [];
+      this.store.forEach((_, key) => {
+        if (this.store.size - keysToDelete.length > targetSize) {
+          keysToDelete.push(key);
+        }
+      });
+      for (let i = 0; i < keysToDelete.length; i++) {
+        this.store.delete(keysToDelete[i]);
+      }
     }
   }
 }
@@ -215,6 +229,14 @@ export class UpstashRedisRateLimiterStore implements RateLimiterStore {
 // Global default in-memory store for development/testing
 let activeStoreOverride: RateLimiterStore | null = null;
 const defaultMemoryStore = new InMemoryRateLimiterStore();
+let hasWarnedNoRedis = false;
+
+/**
+ * Test Hook: Resets the single warning flag for unconfigured Redis.
+ */
+export function __resetRateLimiterWarning(): void {
+  hasWarnedNoRedis = false;
+}
 
 /**
  * Test Hook: Injects or resets custom store override for deterministic tests.
@@ -333,18 +355,29 @@ export async function checkRateLimit(
   } else if (isProd) {
     const redisStore = new UpstashRedisRateLimiterStore();
     if (!redisStore.isConfigured()) {
-      console.error("[RATE-LIMITER] Redis is not configured in production. Failing closed.");
-      return {
-        allowed: false,
-        limit: policy.limit,
-        remaining: 0,
-        resetMs: Date.now() + policy.windowMs,
-        retryAfterSec: Math.ceil(policy.windowMs / 1000),
-        status: 503,
-        error: "Rate limit service temporarily unavailable.",
-      };
+      if (process.env.ENFORCE_REDIS_RATE_LIMIT === "true") {
+        console.error("[RATE-LIMITER] Redis is not configured in production. Failing closed.");
+        return {
+          allowed: false,
+          limit: policy.limit,
+          remaining: 0,
+          resetMs: Date.now() + policy.windowMs,
+          retryAfterSec: Math.ceil(policy.windowMs / 1000),
+          status: 503,
+          error: "Rate limit service temporarily unavailable.",
+        };
+      }
+
+      if (!hasWarnedNoRedis) {
+        console.warn(
+          "[RATE-LIMITER] Upstash Redis not configured. Falling back to in-memory rate limiter with 5,000 key cap."
+        );
+        hasWarnedNoRedis = true;
+      }
+      store = defaultMemoryStore;
+    } else {
+      store = redisStore;
     }
-    store = redisStore;
   } else {
     store = defaultMemoryStore;
   }

@@ -4,6 +4,7 @@ import {
   type PlanningContextInput,
 } from "./prompts";
 import { aiPlanSchema, type AIPlanResponse } from "../validations/ai-plan";
+import { getAIProvider } from "./providers/factory";
 
 export class AIPlanGenerationError extends Error {
   constructor(
@@ -26,6 +27,12 @@ export async function generateStudyPlanWithClaude(
   const apiKey = process.env.ANTHROPIC_API_KEY;
 
   if (!apiKey || !apiKey.trim()) {
+    // If Gemini or NVIDIA is configured, fall back via the unified provider factory
+    if (process.env.GEMINI_API_KEY?.trim() || process.env.NVIDIA_API_KEY?.trim()) {
+      const fallbackProvider = getAIProvider("smartstudy-reasoning");
+      return fallbackProvider.generateStudyPlan(context);
+    }
+
     throw new AIPlanGenerationError(
       "Anthropic API key is missing. Please configure ANTHROPIC_API_KEY in your server environment.",
       "ANTHROPIC_API_KEY_MISSING"

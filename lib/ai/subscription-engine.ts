@@ -132,31 +132,32 @@ export async function getCommittedUsageForCycle(
   dbClient: DbClientOrTx = prisma
 ): Promise<number> {
   try {
-    const reservedUsage = await dbClient.aIUsageLog.aggregate({
-      where: {
-        userId,
-        status: "SUCCESS",
-        reservationId: { not: null },
-        reservation: {
-          billingCycleStart: cycleStart,
-          billingCycleEnd: cycleEnd,
+    const [reservedUsage, legacyUsage] = await Promise.all([
+      dbClient.aIUsageLog.aggregate({
+        where: {
+          userId,
+          status: "SUCCESS",
+          reservationId: { not: null },
+          reservation: {
+            billingCycleStart: cycleStart,
+            billingCycleEnd: cycleEnd,
+          },
         },
-      },
-      _sum: { creditsUsed: true },
-    });
-
-    const legacyUsage = await dbClient.aIUsageLog.aggregate({
-      where: {
-        userId,
-        status: "SUCCESS",
-        reservationId: null,
-        createdAt: {
-          gte: cycleStart,
-          lt: cycleEnd,
+        _sum: { creditsUsed: true },
+      }),
+      dbClient.aIUsageLog.aggregate({
+        where: {
+          userId,
+          status: "SUCCESS",
+          reservationId: null,
+          createdAt: {
+            gte: cycleStart,
+            lt: cycleEnd,
+          },
         },
-      },
-      _sum: { creditsUsed: true },
-    });
+        _sum: { creditsUsed: true },
+      }),
+    ]);
 
     const reservedSum = reservedUsage._sum.creditsUsed || 0;
     const legacySum = legacyUsage._sum.creditsUsed || 0;
@@ -347,8 +348,10 @@ export async function getUserSubscription(
     }
 
     const { cycleStart, cycleEnd } = getBillingCycleBoundaries(sub.renewsAt, now);
-    const creditsUsed = await getCommittedUsageForCycle(userId, cycleStart, cycleEnd, db);
-    const activePending = await getActivePendingReservationsSum(userId, db);
+    const [creditsUsed, activePending] = await Promise.all([
+      getCommittedUsageForCycle(userId, cycleStart, cycleEnd, db),
+      getActivePendingReservationsSum(userId, db),
+    ]);
 
     const totalAllowed = sub.monthlyCredits + sub.extraCredits;
     const creditsRemaining = Math.max(0, totalAllowed - creditsUsed - activePending);

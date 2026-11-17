@@ -13,8 +13,10 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const sub = await getUserSubscription(user.id, user.email, { isEmailVerified: user.emailVerified });
-    const rawModels = await getActiveModels();
+    const [sub, rawModels] = await Promise.all([
+      getUserSubscription(user.id, user.email, { isEmailVerified: user.emailVerified }),
+      getActiveModels(),
+    ]);
     const models = rawModels.map((m) => ({
       ...m,
       isAuthorized: isTierAuthorized(sub.tier, m.requiredTier, sub.isAdmin),

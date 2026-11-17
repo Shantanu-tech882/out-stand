@@ -48,39 +48,44 @@ export function UserAvatar({
   // 1. Custom uploaded image (Data URL or web image URL)
   if (avatar && (avatar.startsWith("data:") || avatar.startsWith("http") || avatar.startsWith("/"))) {
     return (
-      <div
-        className={`relative rounded-full overflow-hidden shrink-0 flex items-center justify-center bg-surface-2 border border-border/80 shadow-inner ${sizeClass} ${className}`}
+      <span
+        suppressHydrationWarning
+        className={`relative rounded-full overflow-hidden shrink-0 inline-flex items-center justify-center bg-surface-2 border border-border/80 shadow-inner ${sizeClass} ${className}`}
       >
         <img
           src={avatar}
           alt={name ? `${name}'s avatar` : "User avatar"}
           className="w-full h-full object-cover"
         />
-      </div>
+      </span>
     );
   }
 
   // 2. Curated Preset Avatar
   if (preset) {
     return (
-      <div
-        className={`relative rounded-full overflow-hidden shrink-0 flex items-center justify-center bg-gradient-to-tr ${preset.gradient} text-white shadow-md border border-white/20 ${sizeClass} ${className}`}
+      <span
+        suppressHydrationWarning
+        className={`relative rounded-full overflow-hidden shrink-0 inline-flex items-center justify-center bg-gradient-to-tr ${preset.gradient} text-white shadow-md border border-white/20 ${sizeClass} ${className}`}
         title={preset.name}
       >
         <span className={`material-symbols-outlined select-none ${iconSizeClass}`}>
           {preset.svgIcon}
         </span>
-      </div>
+      </span>
     );
   }
 
   // 3. Fallback Initial Avatar (Stylish gradient with user initial)
   return (
-    <div
-      className={`relative rounded-full overflow-hidden shrink-0 flex items-center justify-center bg-gradient-to-br from-primary via-indigo-600 to-violet-700 text-white font-bold tracking-wider shadow-sm border border-white/10 ${sizeClass} ${className}`}
+    <span
+      suppressHydrationWarning
+      className={`relative rounded-full overflow-hidden shrink-0 inline-flex items-center justify-center bg-gradient-to-br from-primary via-indigo-600 to-violet-700 text-white font-bold tracking-wider shadow-sm border border-white/10 ${sizeClass} ${className}`}
     >
-      <span className="select-none">{initial}</span>
-    </div>
+      <span suppressHydrationWarning className="select-none">
+        {initial}
+      </span>
+    </span>
   );
 }
 

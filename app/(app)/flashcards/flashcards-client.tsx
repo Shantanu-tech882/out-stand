@@ -108,7 +108,8 @@ export function FlashcardsClient({
   const handleRating = async (rating: number) => {
     if (!activeDeck || reviewing) return;
 
-    const currentCard = activeDeck.cards[currentIndex];
+    const currentCard = activeDeck.cards?.[currentIndex];
+    if (!currentCard) return;
     setReviewing(true);
 
     try {
@@ -118,7 +119,7 @@ export function FlashcardsClient({
         body: JSON.stringify({ cardId: currentCard.id, rating }),
       });
 
-      if (currentIndex < activeDeck.cards.length - 1) {
+      if (currentIndex < (activeDeck.cards?.length ?? 0) - 1) {
         setCurrentIndex((prev) => prev + 1);
         setIsFlipped(false);
       } else {
@@ -146,12 +147,12 @@ export function FlashcardsClient({
       </PageHeader>
 
       {/* Active Deck Study View */}
-      {activeDeck && activeDeck.cards.length > 0 && (
+      {activeDeck && (activeDeck.cards?.length ?? 0) > 0 && (
         <Card className="p-6 mb-8 bg-card border-primary/30 shadow-xl max-w-xl mx-auto">
           <div className="flex justify-between items-center pb-3 border-b border-border mb-4">
             <div>
               <span className="text-label-sm text-primary font-bold uppercase tracking-wider block">
-                Flashcard Review ({currentIndex + 1}/{activeDeck.cards.length})
+                Flashcard Review ({currentIndex + 1}/{activeDeck.cards?.length ?? 0})
               </span>
               <h2 className="text-lg font-bold text-foreground">{activeDeck.title}</h2>
             </div>
@@ -171,8 +172,8 @@ export function FlashcardsClient({
 
             <p className="text-label-lg font-bold text-foreground leading-relaxed px-4">
               {isFlipped
-                ? activeDeck.cards[currentIndex].back
-                : activeDeck.cards[currentIndex].front}
+                ? activeDeck.cards?.[currentIndex]?.back
+                : activeDeck.cards?.[currentIndex]?.front}
             </p>
 
             <span className="text-xs text-primary font-medium absolute bottom-4 flex items-center gap-1">
@@ -253,7 +254,7 @@ export function FlashcardsClient({
               <div>
                 <h4 className="text-label-md font-bold text-foreground mb-1">{deck.title}</h4>
                 <p className="text-body-sm text-muted-foreground mb-4">
-                  {deck.cards.length} flashcards
+                  {deck.cards?.length ?? 0} flashcards
                 </p>
               </div>
 

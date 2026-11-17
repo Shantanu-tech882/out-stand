@@ -3,12 +3,7 @@ import { getAuthenticatedUser } from "@/lib/firebase/auth-helper";
 import { prisma } from "@/lib/prisma";
 import { calculateNextReviewDate } from "@/lib/spaced-repetition";
 import { addXpAndCheckAchievements } from "@/lib/gamification";
-
-/**
- * Cooldown threshold in milliseconds to classify rapid duplicate requests (e.g. double-tap,
- * network retry loops, concurrent submissions) as an idempotent replay.
- */
-export const REVIEW_IDEMPOTENCY_WINDOW_MS = 60 * 1000;
+import { REVIEW_IDEMPOTENCY_WINDOW_MS } from "@smartstudy/shared";
 
 export async function POST(request: Request) {
   try {
@@ -112,17 +107,25 @@ export async function POST(request: Request) {
           lastReviewedAt: now,
           nextReviewAt,
         },
-      }).catch(() => {});
+      }).catch((topicErr) => {
+        console.warn(`[FLASHCARD REVIEW] Failed to update topic ${card.topicId}:`, topicErr);
+      });
     }
 
     // Award Gamification XP for completing review (guaranteed idempotent: exactly once per review window)
-    await addXpAndCheckAchievements(user.id, 40, "REVIEW_COMPLETED");
+    let xpAwarded = 40;
+    try {
+      await addXpAndCheckAchievements(user.id, 40, "REVIEW_COMPLETED");
+    } catch (gamificationErr) {
+      console.warn(`[FLASHCARD REVIEW] Gamification award failed for user ${user.id}:`, gamificationErr);
+      xpAwarded = 0;
+    }
 
     return NextResponse.json({
       success: true,
       card: updatedCard || card,
       alreadyReviewed: false,
-      xpAwarded: 40,
+      xpAwarded,
     });
   } catch (error) {
     console.error("Error updating flashcard review:", error);

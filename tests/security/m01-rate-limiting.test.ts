@@ -282,8 +282,9 @@ async function main() {
       delete process.env.UPSTASH_REDIS_REST_TOKEN;
       __setRateLimiterStore(null);
 
-      // Case A: Redis unconfigured in production -> fail closed with 503
-      const unconfResult = await checkRateLimit("user:prod_user", { limit: 5, windowMs: 60_000 });
+      // Case A: Redis unconfigured in production with ENFORCE_REDIS_RATE_LIMIT -> fail closed with 503
+      process.env.ENFORCE_REDIS_RATE_LIMIT = "true";
+      const unconfResult = await checkRateLimit("user:prod_user_enforced", { limit: 5, windowMs: 60_000 });
       assert.strictEqual(unconfResult.allowed, false);
       assert.strictEqual(unconfResult.status, 503);
       assert.strictEqual(unconfResult.error, "Rate limit service temporarily unavailable.");
@@ -292,6 +293,12 @@ async function main() {
       assert.strictEqual(unconfResp.status, 503);
       const unconfJson = await unconfResp.json();
       assert.strictEqual(unconfJson.error, "Rate limit service temporarily unavailable.");
+      delete process.env.ENFORCE_REDIS_RATE_LIMIT;
+
+      // Case A2: Redis unconfigured in production without ENFORCE_REDIS_RATE_LIMIT -> fallback to in-memory store
+      const fallbackResult = await checkRateLimit("user:prod_user_fallback", { limit: 5, windowMs: 60_000 });
+      assert.strictEqual(fallbackResult.allowed, true, "Must fall back to in-memory store when Redis is unconfigured");
+      assert.strictEqual(fallbackResult.remaining, 4);
 
       // Case B: Redis throws runtime connection / network exception -> fail closed with 503
       const brokenStore: RateLimiterStore = {

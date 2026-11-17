@@ -154,7 +154,7 @@ export function BillingClient({
               </div>
               <div className="flex justify-between">
                 <span>Renews On:</span>
-                <span className="text-foreground font-medium">
+                <span suppressHydrationWarning className="text-foreground font-medium">
                   {new Date(sub.renewsAt).toLocaleDateString("en-US", {
                     month: "short",
                     day: "numeric",
@@ -303,7 +303,7 @@ export function BillingClient({
               <tbody className="divide-y divide-border/40">
                 {paymentHistory.map((p) => (
                   <tr key={p.id} className="text-foreground">
-                    <td className="py-3 text-xs text-muted-foreground">
+                    <td suppressHydrationWarning className="py-3 text-xs text-muted-foreground">
                       {new Date(p.createdAt).toLocaleDateString()}
                     </td>
                     <td className="py-3 font-medium">

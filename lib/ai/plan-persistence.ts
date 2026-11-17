@@ -18,10 +18,22 @@ export async function persistValidatedStudyPlan(
   });
   const validTopicIds = new Set(userTopics.map((t) => t.id));
 
-  // Prepare task creation payload
-  const taskCreateData = validatedPlan.tasks.map((task) => {
-    const isSubjectValid =
-      task.subjectId && validSubjectIds.has(task.subjectId);
+  // Prepare task creation payload, merging multiple same-day tasks for the same (date, subjectId, topicId)
+  const taskMap = new Map<string, {
+    subjectId: string | null;
+    topicId: string | null;
+    title: string;
+    subjectName: string;
+    date: Date;
+    durationMinutes: number;
+    priority: PriorityLevel;
+    taskType: "STUDY" | "REVIEW" | "PRACTICE" | "CRAM";
+    reason: string | null;
+    completed: boolean;
+  }>();
+
+  for (const task of validatedPlan.tasks) {
+    const isSubjectValid = task.subjectId && validSubjectIds.has(task.subjectId);
     const isTopicValid = task.topicId && validTopicIds.has(task.topicId);
 
     const priorityValue: PriorityLevel =
@@ -31,19 +43,32 @@ export async function persistValidatedStudyPlan(
         ? "REVIEW"
         : "MEDIUM";
 
-    return {
-      subjectId: isSubjectValid ? task.subjectId : null,
-      topicId: isTopicValid ? task.topicId : null,
-      title: task.title,
-      subjectName: task.subjectName,
-      date: new Date(task.date),
-      durationMinutes: task.durationMinutes || 30,
-      priority: priorityValue,
-      taskType: task.taskType || "STUDY",
-      reason: task.reason || null,
-      completed: false,
-    };
-  });
+    const dateKey = new Date(task.date).toISOString().split("T")[0];
+    const key = `${dateKey}_${isSubjectValid ? task.subjectId : task.subjectName}_${isTopicValid ? task.topicId : task.title}`;
+
+    const existing = taskMap.get(key);
+    if (existing) {
+      // Merge durationMinutes into a single row for that day
+      existing.durationMinutes += (task.durationMinutes || 30);
+      if (priorityValue === "HIGH") existing.priority = "HIGH";
+      if (!existing.reason && task.reason) existing.reason = task.reason;
+    } else {
+      taskMap.set(key, {
+        subjectId: isSubjectValid ? task.subjectId! : null,
+        topicId: isTopicValid ? task.topicId! : null,
+        title: task.title,
+        subjectName: task.subjectName,
+        date: new Date(task.date),
+        durationMinutes: task.durationMinutes || 30,
+        priority: priorityValue,
+        taskType: (task.taskType as any) || "STUDY",
+        reason: task.reason || null,
+        completed: false,
+      });
+    }
+  }
+
+  const taskCreateData = Array.from(taskMap.values());
 
   // 2. Perform atomic version increment & activation in a transaction
   return await prisma.$transaction(async (tx) => {

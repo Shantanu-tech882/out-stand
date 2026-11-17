@@ -55,7 +55,11 @@ export class NvidiaNimProvider implements AIProvider {
       if (!res.ok) {
         const errText = await res.text();
         console.error(`[NVIDIA NIM Error] HTTP ${res.status}: ${errText}`);
-        throw new Error(`NVIDIA NIM API status ${res.status}`);
+        throw new AIProviderError(
+          `[NVIDIA NIM Error] HTTP ${res.status}: ${errText}`,
+          "API_REQUEST_FAILED",
+          res.status
+        );
       }
 
       const data = await res.json();

@@ -97,7 +97,7 @@ export function Sidebar() {
             <span className="text-label-sm text-muted-foreground">
               Curriculum Progress
             </span>
-            <span className="text-label-sm font-semibold text-primary">
+            <span suppressHydrationWarning className="text-label-sm font-semibold text-primary">
               {completedTopics}/{totalTopics} topics
             </span>
           </div>
@@ -120,7 +120,7 @@ export function Sidebar() {
               >
                 menu_book
               </span>
-              <span className="text-label-sm font-semibold text-foreground">
+              <span suppressHydrationWarning className="text-label-sm font-semibold text-foreground">
                 {activeSubjectsCount} subjects
               </span>
             </div>

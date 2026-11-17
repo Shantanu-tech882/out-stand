@@ -7,7 +7,7 @@
  */
 
 import { prisma } from "@/lib/db/prisma";
-import { calculateDailyMetrics } from "@/lib/services/daily-metrics";
+import { calculateDailyMetrics, type DailyMetricsResult } from "@/lib/services/daily-metrics";
 
 export interface AnalyticsTrendPoint {
   date: string;
@@ -63,27 +63,24 @@ export interface AdvancedAnalyticsResult {
 }
 
 export async function calculateAdvancedAnalytics(
-  userId: string
+  userId: string,
+  existingBasicMetrics?: DailyMetricsResult
 ): Promise<AdvancedAnalyticsResult> {
-  // Fetch basic metrics for streak and active tasks
-  const basicMetrics = await calculateDailyMetrics(userId);
-
   const now = new Date();
-  const todayStr = now.toISOString().split("T")[0];
+  const thirtyDaysAgo = new Date(now.getTime() - 30 * 86400000);
 
-  // 1. Fetch user subjects and topics
-  const subjects = await prisma.subject.findMany({
+  // Parallelize basicMetrics (if not already provided) alongside subjects and 30-day tasks
+  const basicMetricsPromise: Promise<DailyMetricsResult> = existingBasicMetrics
+    ? Promise.resolve(existingBasicMetrics)
+    : calculateDailyMetrics(userId);
+  const subjectsPromise = prisma.subject.findMany({
     where: { userId },
     include: {
       topics: true,
     },
     orderBy: { examDate: "asc" },
   });
-
-  // 2. Fetch all completed and scheduled tasks across plans for the past 30 days
-  const thirtyDaysAgo = new Date(now.getTime() - 30 * 86400000);
-
-  const tasks30Days = await prisma.studyTask.findMany({
+  const tasks30DaysPromise = prisma.studyTask.findMany({
     where: {
       plan: { userId },
       date: { gte: thirtyDaysAgo },
@@ -99,6 +96,14 @@ export async function calculateAdvancedAnalytics(
       completedAt: true,
     },
   });
+
+  const [basicMetrics, subjects, tasks30Days] = await Promise.all([
+    basicMetricsPromise,
+    subjectsPromise,
+    tasks30DaysPromise,
+  ]);
+
+  const todayStr = now.toISOString().split("T")[0];
 
   // Calculate consistency score (last 30 days)
   const scheduledCount30 = tasks30Days.length;

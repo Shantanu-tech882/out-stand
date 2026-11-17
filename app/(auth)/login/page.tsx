@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useForm } from "react-hook-form";
@@ -22,6 +22,17 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
 
+  const videoRef = useRef<HTMLVideoElement>(null);
+
+  useEffect(() => {
+    router.prefetch("/dashboard");
+    if (videoRef.current) {
+      videoRef.current.defaultMuted = true;
+      videoRef.current.muted = true;
+      videoRef.current.play().catch(() => {});
+    }
+  }, [router]);
+
   const {
     register,
     handleSubmit,
@@ -33,72 +44,63 @@ export default function LoginPage() {
   const onSubmit = async (data: LoginInput) => {
     setAuthError(null);
     setLoading(true);
-    console.log("[LOGIN DEBUG] onSubmit started with email:", data.email);
-    console.log("[LOGIN DEBUG] isFirebaseClientConfigured:", isFirebaseClientConfigured());
 
     try {
       // 1. Primary path: Firebase Authentication
       if (isFirebaseClientConfigured()) {
         try {
           const auth = getFirebaseAuth();
-          console.log("[LOGIN DEBUG] calling signInWithEmailAndPassword");
           const userCredential = await signInWithEmailAndPassword(
             auth,
             data.email,
             data.password
           );
-          console.log("[LOGIN DEBUG] signInWithEmailAndPassword succeeded, user:", userCredential.user.uid);
 
           // Exchange ID token for secure HttpOnly __session cookie
           const idToken = await userCredential.user.getIdToken();
-          console.log("[LOGIN DEBUG] got idToken, fetching /api/auth/session");
           const sessionRes = await fetch("/api/auth/session", {
             method: "POST",
             headers: {
               Authorization: `Bearer ${idToken}`,
             },
           });
-          console.log("[LOGIN DEBUG] sessionRes status:", sessionRes.status);
 
           if (!sessionRes.ok) {
             const errData = await sessionRes.json().catch(() => ({}));
             throw new Error(errData.error || "Failed to establish secure session");
           }
 
-          console.log("[LOGIN DEBUG] Navigating to /dashboard");
-          router.push("/dashboard");
+          router.replace("/dashboard");
           router.refresh();
           return;
         } catch (firebaseErr: unknown) {
-          console.error("[LOGIN DEBUG] Caught in Firebase block:", firebaseErr);
           const errCode = (firebaseErr as { code?: string })?.code;
 
-          // If credential is unknown to Firebase, attempt Supabase compatibility fallback
-          const isUnknownAccount =
+          if (
             errCode === "auth/user-not-found" ||
             errCode === "auth/invalid-credential" ||
-            errCode === "auth/wrong-password";
-
-          console.log("[LOGIN DEBUG] isUnknownAccount:", isUnknownAccount, "code:", errCode);
-
-          if (!isUnknownAccount) {
-            // Definite Firebase error (e.g. rate-limit, network)
-            const message = (firebaseErr as Error)?.message || "Failed to sign in";
+            errCode === "auth/wrong-password"
+          ) {
+            setAuthError("Invalid email or password. Please check your credentials.");
+          } else if (errCode === "auth/too-many-requests") {
+            setAuthError("Too many failed attempts. Please try again later.");
+          } else if (errCode === "auth/user-disabled") {
+            setAuthError("This account has been disabled. Please contact support.");
+          } else {
+            const message = (firebaseErr as Error)?.message || "Failed to sign in. Please try again.";
             setAuthError(message);
-            setLoading(false);
-            return;
           }
+          setLoading(false);
+          return;
         }
       }
 
-      // 2. Compatibility path: Supabase Authentication
-      console.log("[LOGIN DEBUG] Entering Supabase compatibility path");
+      // 2. Compatibility path: Supabase Authentication (only if Firebase is not configured)
       const supabase = createSupabaseClient();
       const { error } = await supabase.auth.signInWithPassword({
         email: data.email,
         password: data.password,
       });
-      console.log("[LOGIN DEBUG] Supabase signIn returned error:", error);
 
       if (error) {
         setAuthError(error.message);
@@ -106,21 +108,35 @@ export default function LoginPage() {
         return;
       }
 
-      router.push("/dashboard");
+      router.replace("/dashboard");
       router.refresh();
     } catch (unexpectedErr) {
-      console.error("[LOGIN DEBUG] Caught in outer unexpected block:", unexpectedErr);
       setAuthError("An unexpected error occurred. Please try again.");
       setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen w-full flex flex-col justify-center items-center px-margin-mobile py-xl bg-background">
-      <div className="w-full max-w-md space-y-6">
+    <div className="relative min-h-screen w-full flex flex-col justify-center items-center px-margin-mobile py-xl overflow-hidden bg-black">
+      {/* Background Motion Video */}
+      <video
+        ref={videoRef}
+        src="/videos/auth-motion-bg.mp4"
+        autoPlay
+        loop
+        muted
+        playsInline
+        preload="auto"
+        className="fixed inset-0 h-full w-full object-cover scale-105 z-0 pointer-events-none"
+      />
+
+      {/* Lightweight GPU-composited gradient overlay — NO backdrop-blur on full screen, light enough so the mountain sunrise is clearly visible */}
+      <div className="fixed inset-0 bg-gradient-to-b from-black/25 via-black/35 to-black/60 z-[1] pointer-events-none" />
+
+      <div className="relative z-10 w-full max-w-md space-y-6">
         {/* Brand Header */}
         <div className="text-center space-y-2">
-          <div className="inline-flex w-12 h-12 rounded-xl bg-primary items-center justify-center mb-2">
+          <div className="inline-flex w-12 h-12 rounded-xl bg-primary items-center justify-center mb-2 shadow-lg shadow-primary/25">
             <span
               className="material-symbols-outlined text-primary-foreground text-2xl"
               style={{ fontVariationSettings: "'FILL' 1" }}
@@ -128,14 +144,14 @@ export default function LoginPage() {
               school
             </span>
           </div>
-          <h1 className="text-headline-lg font-bold text-foreground">
+          <h1 className="text-headline-lg font-bold text-white drop-shadow-md">
             {APP_NAME}
           </h1>
-          <p className="text-body-md text-muted-foreground">{APP_TAGLINE}</p>
+          <p className="text-body-md text-zinc-300 drop-shadow">{APP_TAGLINE}</p>
         </div>
 
         {/* Login Form Card */}
-        <Card className="p-8">
+        <Card className="p-8 bg-card/90 backdrop-blur-md border-border/60 shadow-2xl">
           <h2 className="text-headline-md font-semibold text-foreground mb-6">
             Welcome back
           </h2>

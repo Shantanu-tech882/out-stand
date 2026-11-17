@@ -134,7 +134,7 @@ export function QuizzesClient({
     if (!activeQuiz || submitted) return;
 
     let score = 0;
-    activeQuiz.questions.forEach((q, idx) => {
+    activeQuiz.questions?.forEach((q, idx) => {
       const chosen = selectedAnswers[idx];
       if (chosen && chosen.trim().toLowerCase() === q.answer.trim().toLowerCase()) {
         score += 1;
@@ -200,29 +200,30 @@ export function QuizzesClient({
             <div
               className="bg-primary h-full transition-all duration-300"
               style={{
-                width: `${((currentIndex + 1) / activeQuiz.questions.length) * 100}%`,
+                width: `${((currentIndex + 1) / (activeQuiz.questions?.length || 1)) * 100}%`,
               }}
             />
           </div>
 
           {/* Question View */}
-          {activeQuiz.questions.length > 0 && (
+          {(activeQuiz.questions?.length ?? 0) > 0 && (
             <div className="space-y-6">
               <div>
                 <div className="flex justify-between text-label-sm text-muted-foreground mb-2">
                   <span>
-                    Question {currentIndex + 1} of {activeQuiz.questions.length}
+                    Question {currentIndex + 1} of {activeQuiz.questions?.length ?? 0}
                   </span>
-                  <span className="capitalize">Type: {activeQuiz.questions[currentIndex].type}</span>
+                  <span className="capitalize">Type: {activeQuiz.questions?.[currentIndex]?.type || "MCQ"}</span>
                 </div>
                 <h3 className="text-label-lg font-bold text-foreground leading-snug">
-                  {activeQuiz.questions[currentIndex].question}
+                  {activeQuiz.questions?.[currentIndex]?.question}
                 </h3>
               </div>
 
               {/* Options */}
               {(() => {
-                const currentQ = activeQuiz.questions[currentIndex];
+                const currentQ = activeQuiz.questions?.[currentIndex];
+                if (!currentQ) return null;
                 let optionsList: string[] = [];
                 try {
                   optionsList = JSON.parse(currentQ.options);
@@ -273,7 +274,7 @@ export function QuizzesClient({
               {submitted && (
                 <Card className="p-4 bg-surface-1 border-border text-body-sm space-y-1">
                   <span className="font-bold text-foreground block text-label-sm">Explanation:</span>
-                  <p className="text-muted-foreground">{activeQuiz.questions[currentIndex].explanation}</p>
+                  <p className="text-muted-foreground">{activeQuiz.questions?.[currentIndex]?.explanation}</p>
                 </Card>
               )}
 
@@ -288,7 +289,7 @@ export function QuizzesClient({
                   Previous
                 </Button>
 
-                {currentIndex < activeQuiz.questions.length - 1 ? (
+                {currentIndex < (activeQuiz.questions?.length ?? 0) - 1 ? (
                   <Button
                     type="button"
                     onClick={() => setCurrentIndex((prev) => prev + 1)}
@@ -302,7 +303,7 @@ export function QuizzesClient({
                 ) : (
                   <div className="flex items-center gap-3">
                     <span className="text-label-md font-bold text-emerald-400">
-                      Score: {finalScore} / {activeQuiz.questions.length} (+60 XP)
+                      Score: {finalScore} / {activeQuiz.questions?.length ?? 0} (+60 XP)
                     </span>
                     <Button type="button" onClick={() => startQuiz(activeQuiz)}>
                       Retry Quiz
@@ -331,7 +332,7 @@ export function QuizzesClient({
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {quizzes.map((q) => {
-            const lastAttempt = q.attempts[0];
+            const lastAttempt = q.attempts?.[0];
             return (
               <Card key={q.id} className="p-4 bg-card border-border flex flex-col justify-between hover:border-primary/40 transition-colors">
                 <div>
@@ -342,7 +343,7 @@ export function QuizzesClient({
                     </span>
                   </div>
                   <p className="text-body-sm text-muted-foreground mb-4">
-                    {q.questions.length} questions
+                    {q.questions?.length ?? 0} questions
                   </p>
                 </div>
 

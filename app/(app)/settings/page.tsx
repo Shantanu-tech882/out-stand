@@ -30,13 +30,15 @@ export default function SettingsPage() {
   const [userName, setUserName] = useState<string | null>(null);
   const [userId, setUserId] = useState<string | null>(null);
   const [university, setUniversity] = useState<string | null>(null);
-  const [avatar, setAvatar] = useState<string | null>(() => getStoredAvatarSync());
+  const [avatar, setAvatar] = useState<string | null>(null);
   const [isAvatarModalOpen, setIsAvatarModalOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [isScheduleModalOpen, setIsScheduleModalOpen] = useState(false);
 
   useEffect(() => {
     setMounted(true);
+    const syncAvatar = getStoredAvatarSync(userId);
+    if (syncAvatar) setAvatar(syncAvatar);
 
     // 1. Check Firebase current user
     if (isFirebaseClientConfigured()) {

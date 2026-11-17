@@ -23,19 +23,21 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const profile = await prisma.profile.findUnique({
-      where: { userId: user.id },
-    });
+    const [profile, subjects, initialSchedule] = await Promise.all([
+      prisma.profile.findUnique({
+        where: { userId: user.id },
+      }),
+      prisma.subject.findMany({
+        where: { userId: user.id },
+        include: { topics: true },
+        orderBy: { createdAt: "asc" },
+      }),
+      prisma.studyPreference.findUnique({
+        where: { userId: user.id },
+      }),
+    ]);
 
-    const subjects = await prisma.subject.findMany({
-      where: { userId: user.id },
-      include: { topics: true },
-      orderBy: { createdAt: "asc" },
-    });
-
-    let schedule = await prisma.studyPreference.findUnique({
-      where: { userId: user.id },
-    });
+    let schedule = initialSchedule;
 
     if (isFirebaseSqlConnectScheduleEnabled()) {
       const scheduleContext = await getFirebaseDataConnectContext(request);

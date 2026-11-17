@@ -134,9 +134,24 @@ export function TutorClient({
     setMessages((prev) => [...prev, newMsg]);
     setLoading(true);
 
-    const apiMessages = messages
+    // Normalize messages so consecutive user turns are merged before sending
+    const rawApiMessages = messages
       .concat(newMsg)
-      .map((m) => ({ role: m.sender === "user" ? ("user" as const) : ("assistant" as const), content: m.text }));
+      .map((m) => ({
+        role: m.sender === "user" ? ("user" as const) : ("assistant" as const),
+        content: m.text,
+      }));
+
+    const apiMessages: Array<{ role: "user" | "assistant"; content: string }> = [];
+    for (const msg of rawApiMessages) {
+      if (!msg.content || !msg.content.trim()) continue;
+      const prev = apiMessages[apiMessages.length - 1];
+      if (prev && prev.role === msg.role) {
+        prev.content = `${prev.content}\n\n${msg.content}`;
+      } else {
+        apiMessages.push({ ...msg });
+      }
+    }
 
     try {
       const res = await fetch("/api/ai/tutor", {
@@ -153,6 +168,10 @@ export function TutorClient({
 
       const data = await res.json();
       if (!res.ok) {
+        // Roll back the optimistic message so history is not corrupted with consecutive user messages
+        setMessages((prev) => prev.slice(0, -1));
+        setInput(userText);
+
         if (res.status === 403 && data.error && !data.error.includes("NVIDIA") && !data.error.includes("API status")) {
           setErrorMsg(data.error);
         } else {
@@ -173,6 +192,9 @@ export function TutorClient({
       // Refresh credit count after success
       refreshSubscription();
     } catch {
+      // Roll back the optimistic message and restore input
+      setMessages((prev) => prev.slice(0, -1));
+      setInput(userText);
       setErrorMsg("We are under heavy usage. Please try again shortly or upgrade for priority access.");
     } finally {
       setLoading(false);
@@ -312,9 +334,9 @@ export function TutorClient({
                 ? `Model '${currentModel.displayName}' requires a ${currentModel.requiredTier} subscription plan.`
                 : isCreditExhausted
                 ? "You've used all your Free AI credits."
-                : (errorMsg?.includes("NVIDIA") || errorMsg?.includes("API status") || errorMsg?.includes("Failed") || errorMsg?.includes("heavy usage"))
+                : (errorMsg?.includes("NVIDIA") || errorMsg?.includes("API status") || errorMsg?.includes("Failed") || errorMsg?.includes("heavy usage") || errorMsg?.includes("HTTP") || errorMsg?.includes("Error"))
                 ? "We are under heavy usage. Please try again shortly or upgrade for priority access."
-                : errorMsg}
+                : errorMsg || "We are under heavy usage. Please try again shortly or upgrade for priority access."}
             </span>
           </div>
           <div className="flex items-center gap-2">

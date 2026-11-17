@@ -439,8 +439,7 @@ async function runAllTests() {
     assert.ok(reviewContent.includes("alreadyReviewed: true"), "Must return alreadyReviewed: true for duplicate reviews");
     assert.ok(reviewContent.includes("xpAwarded: 0"), "Must award 0 XP on duplicate submissions");
 
-    const reviewModule = await import("../../app/api/flashcards/review/route");
-    const WINDOW_MS = reviewModule.REVIEW_IDEMPOTENCY_WINDOW_MS;
+    const { REVIEW_IDEMPOTENCY_WINDOW_MS: WINDOW_MS } = await import("../../packages/shared");
     assert.equal(WINDOW_MS, 60000, "Idempotency window must be 60,000ms (60 seconds)");
 
     // Simulate duplicate submission within 10s:

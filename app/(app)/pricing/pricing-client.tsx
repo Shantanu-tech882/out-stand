@@ -216,7 +216,7 @@ export function PricingClient({
             <span className="material-symbols-outlined text-primary text-xl">info</span>
             <div className="text-body-sm text-foreground">
               <span className="font-semibold">Active Plan: {activeTier}</span>
-              <span className="text-muted-foreground ml-1.5">
+              <span suppressHydrationWarning className="text-muted-foreground ml-1.5">
                 (Valid through {expirationDate}). Subscriptions cannot be renewed, stacked, upgraded, or downgraded until your current plan expires.
               </span>
             </div>
@@ -278,7 +278,7 @@ export function PricingClient({
                   </div>
 
                   {isCurrent && isPaidActive && expirationDate ? (
-                    <p className="text-xs text-primary font-medium mb-4">
+                    <p suppressHydrationWarning className="text-xs text-primary font-medium mb-4">
                       Expires on {expirationDate}
                     </p>
                   ) : (

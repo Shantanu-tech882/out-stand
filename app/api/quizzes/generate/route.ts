@@ -118,6 +118,7 @@ export async function POST(request: Request) {
       },
       include: {
         questions: true,
+        attempts: true,
       },
     });
 

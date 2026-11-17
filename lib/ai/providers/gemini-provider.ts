@@ -9,6 +9,23 @@ import {
 import type { PlanningContextInput } from "../prompts";
 import type { AIPlanResponse } from "../../validations/ai-plan";
 
+/**
+ * Strips optional markdown fences (```json ... ``` or ``` ... ```) and extracts clean JSON text.
+ */
+export function extractJsonText(raw: string): string {
+  const trimmed = raw.trim();
+  const fenceMatch = trimmed.match(/```(?:json)?\s*([\s\S]*?)\s*```/);
+  if (fenceMatch) {
+    return fenceMatch[1].trim();
+  }
+  return trimmed.replace(/^```json\s*/i, "").replace(/^```\s*/, "").replace(/\s*```$/, "").trim();
+}
+
+export interface GeminiContentItem {
+  role: "user" | "model";
+  parts: Array<{ text: string }>;
+}
+
 export class GeminiProvider implements AIProvider {
   private getApiKey(): string {
     const key = process.env.GEMINI_API_KEY;
@@ -21,44 +38,111 @@ export class GeminiProvider implements AIProvider {
     return key.trim();
   }
 
+  /**
+   * Calls Google Gemini REST API with native multi-turn conversation support,
+   * system instructions, and built-in exponential backoff retry on HTTP 429 and 503.
+   */
+  async callGemini(
+    systemInstruction: string,
+    contents: GeminiContentItem[]
+  ): Promise<string> {
+    const apiKey = this.getApiKey();
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
+
+    const body: Record<string, unknown> = { contents };
+    if (systemInstruction && systemInstruction.trim()) {
+      body.systemInstruction = {
+        parts: [{ text: systemInstruction.trim() }],
+      };
+    }
+
+    const maxRetries = 2;
+    let attempt = 0;
+
+    while (attempt <= maxRetries) {
+      try {
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+
+        if (!res.ok) {
+          const errText = await res.text();
+          if ((res.status === 429 || res.status === 503) && attempt < maxRetries) {
+            const delayMs = attempt === 0 ? 1500 : 3000;
+            console.warn(
+              `[GeminiProvider] HTTP ${res.status} encountered. Retrying in ${delayMs}ms (attempt ${attempt + 1}/${maxRetries})...`
+            );
+            await new Promise((resolve) => setTimeout(resolve, delayMs));
+            attempt++;
+            continue;
+          }
+          throw new AIProviderError(
+            `Gemini API status ${res.status}: ${errText}`,
+            "API_REQUEST_FAILED",
+            res.status
+          );
+        }
+
+        const data = await res.json();
+        const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (!text) {
+          throw new AIProviderError(
+            "Empty text returned from Gemini API.",
+            "API_REQUEST_FAILED",
+            500
+          );
+        }
+        return text.trim();
+      } catch (err: unknown) {
+        if (err instanceof AIProviderError) {
+          if ((err.status === 429 || err.status === 503) && attempt < maxRetries) {
+            const delayMs = attempt === 0 ? 1500 : 3000;
+            console.warn(
+              `[GeminiProvider] Retryable error (${err.message}). Retrying in ${delayMs}ms (attempt ${attempt + 1}/${maxRetries})...`
+            );
+            await new Promise((resolve) => setTimeout(resolve, delayMs));
+            attempt++;
+            continue;
+          }
+          throw err;
+        }
+
+        if (attempt < maxRetries) {
+          const delayMs = attempt === 0 ? 1500 : 3000;
+          console.warn(
+            `[GeminiProvider] Network exception (${err instanceof Error ? err.message : String(err)}). Retrying in ${delayMs}ms...`
+          );
+          await new Promise((resolve) => setTimeout(resolve, delayMs));
+          attempt++;
+          continue;
+        }
+
+        throw new AIProviderError(
+          `Gemini API Request Failed: ${err instanceof Error ? err.message : "Network failure"}`,
+          "API_REQUEST_FAILED"
+        );
+      }
+    }
+
+    throw new AIProviderError(
+      "Gemini API call exceeded maximum retries.",
+      "API_REQUEST_FAILED",
+      503
+    );
+  }
+
   private async callGeminiApi(
     systemPrompt: string,
     userPrompt: string
   ): Promise<string> {
-    const apiKey = this.getApiKey();
-    try {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`;
-      const res = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [
-            {
-              role: "user",
-              parts: [{ text: `${systemPrompt}\n\nUser Input:\n${userPrompt}` }],
-            },
-          ],
-        }),
-      });
-
-      if (!res.ok) {
-        const errText = await res.text();
-        throw new Error(`Gemini API status ${res.status}: ${errText}`);
-      }
-
-      const data = await res.json();
-      const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
-      if (!text) {
-        throw new Error("Empty text returned from Gemini API.");
-      }
-      return text.trim();
-    } catch (err: unknown) {
-      if (err instanceof AIProviderError) throw err;
-      throw new AIProviderError(
-        `Gemini API Request Failed: ${err instanceof Error ? err.message : "Network failure"}`,
-        "API_REQUEST_FAILED"
-      );
-    }
+    return this.callGemini(systemPrompt, [
+      {
+        role: "user",
+        parts: [{ text: userPrompt }],
+      },
+    ]);
   }
 
   async generateTutorResponse(params: {
@@ -71,12 +155,68 @@ export class GeminiProvider implements AIProvider {
     const subjectContext = params.subjectName ? ` Subject: ${params.subjectName}.` : "";
     const topicContext = params.topicName ? ` Topic: ${params.topicName}.` : "";
 
-    const systemPrompt = `You are SmartStudy AI's expert university tutor.${subjectContext}${topicContext}
+    let systemPrompt = `You are SmartStudy AI's expert university tutor.${subjectContext}${topicContext}
 Target Explanation Depth: ${mode.toUpperCase()} (beginner = simple analogies, intermediate = clear breakdown, advanced = deep formulaic/technical depth).
 Be encouraging, structured, concise, and pedagogical. Use markdown formatting.`;
 
-    const conversationStr = params.messages.map((m) => `${m.role.toUpperCase()}: ${m.content}`).join("\n");
-    return this.callGeminiApi(systemPrompt, conversationStr);
+    // Process and normalize messages
+    const systemParts: string[] = [];
+    const rawItems: Array<{ role: "user" | "model"; text: string }> = [];
+
+    for (const m of params.messages) {
+      if (!m.content || !m.content.trim()) continue;
+      const role = m.role as string;
+      if (role === "system") {
+        systemParts.push(m.content.trim());
+      } else if (role === "assistant" || role === "model") {
+        rawItems.push({ role: "model", text: m.content.trim() });
+      } else {
+        rawItems.push({ role: "user", text: m.content.trim() });
+      }
+    }
+
+    if (systemParts.length > 0) {
+      systemPrompt += `\n\nAdditional Instructions:\n${systemParts.join("\n")}`;
+    }
+
+    // Merge consecutive messages of the same role so Gemini never rejects non-alternating turns
+    const mergedItems: Array<{ role: "user" | "model"; text: string }> = [];
+    for (const item of rawItems) {
+      const prev = mergedItems[mergedItems.length - 1];
+      if (prev && prev.role === item.role) {
+        prev.text = `${prev.text}\n\n${item.text}`;
+      } else {
+        mergedItems.push({ ...item });
+      }
+    }
+
+    // Ensure the conversation starts with a 'user' message
+    if (mergedItems.length > 0 && mergedItems[0].role === "model") {
+      mergedItems.unshift({ role: "user", text: "Hello" });
+    }
+
+    // Convert to GeminiContentItem format, ensuring adjacent turns are clean
+    const contents: GeminiContentItem[] = [];
+    for (const item of mergedItems) {
+      const prev = contents[contents.length - 1];
+      if (prev && prev.role === item.role) {
+        prev.parts[0].text = `${prev.parts[0].text}\n\n${item.text}`;
+      } else {
+        contents.push({
+          role: item.role,
+          parts: [{ text: item.text }],
+        });
+      }
+    }
+
+    if (contents.length === 0) {
+      contents.push({
+        role: "user",
+        parts: [{ text: "Hello! How can you help me study?" }],
+      });
+    }
+
+    return this.callGemini(systemPrompt, contents);
   }
 
   async generateNoteSummary(noteContent: string): Promise<NoteSummaryResult> {
@@ -89,7 +229,7 @@ Be encouraging, structured, concise, and pedagogical. Use markdown formatting.`;
 }`;
 
     const raw = await this.callGeminiApi(systemPrompt, `Note Content:\n${noteContent}`);
-    const cleaned = raw.replace(/^```json\s*/, "").replace(/\s*```$/, "");
+    const cleaned = extractJsonText(raw);
     try {
       const parsed = JSON.parse(cleaned);
       return {
@@ -135,7 +275,7 @@ Be encouraging, structured, concise, and pedagogical. Use markdown formatting.`;
 ]`;
 
     const raw = await this.callGeminiApi(systemPrompt, `Context:\n${contextStr}`);
-    const cleaned = raw.replace(/^```json\s*/, "").replace(/\s*```$/, "");
+    const cleaned = extractJsonText(raw);
     try {
       const parsed = JSON.parse(cleaned);
       if (!Array.isArray(parsed)) throw new Error("Expected JSON array");
@@ -175,7 +315,7 @@ Be encouraging, structured, concise, and pedagogical. Use markdown formatting.`;
 ]`;
 
     const raw = await this.callGeminiApi(systemPrompt, `Context:\n${contextStr}`);
-    const cleaned = raw.replace(/^```json\s*/, "").replace(/\s*```$/, "");
+    const cleaned = extractJsonText(raw);
     try {
       const parsed = JSON.parse(cleaned);
       if (!Array.isArray(parsed)) throw new Error("Expected JSON array");
@@ -204,13 +344,7 @@ Be encouraging, structured, concise, and pedagogical. Use markdown formatting.`;
 
     const userPrompt = buildPlanningUserPrompt(context);
     const raw = await this.callGeminiApi(SYSTEM_PROMPT, userPrompt);
-
-    let cleaned = raw.trim();
-    if (cleaned.startsWith("```json")) {
-      cleaned = cleaned.replace(/^```json\s*/, "").replace(/\s*```$/, "");
-    } else if (cleaned.startsWith("```")) {
-      cleaned = cleaned.replace(/^```\s*/, "").replace(/\s*```$/, "");
-    }
+    const cleaned = extractJsonText(raw);
 
     let parsedJson: unknown;
     try {
