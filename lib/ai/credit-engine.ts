@@ -29,6 +29,7 @@ export interface CreditValidationResult {
 export interface SettleReservationParams {
   reservationId: string;
   creditsUsed?: number;
+  modelId?: string;
   errorMessage?: string;
   options?: {
     now?: Date;
@@ -285,12 +286,15 @@ export async function settleCreditReservation(
       };
     }
 
+    const actualModelId = params.modelId || reservation.modelId;
+
     // State transition: PENDING or STALE_UNKNOWN -> SETTLED
     const updatedReservation = await tx.aICreditReservation.update({
       where: { id: params.reservationId },
       data: {
         status: "SETTLED",
         settledAt: now,
+        ...(params.modelId ? { modelId: params.modelId } : {}),
       },
     });
 
@@ -315,7 +319,7 @@ export async function settleCreditReservation(
     await tx.aIUsageLog.create({
       data: {
         userId: reservation.userId,
-        modelId: reservation.modelId,
+        modelId: actualModelId,
         feature: reservation.feature,
         creditsUsed: actualCreditsUsed,
         status: "SUCCESS",

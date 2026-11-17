@@ -396,6 +396,19 @@ async function runAllTests() {
     assert.strictEqual(collision.isCancelled, false);
     assert.strictEqual(collision.code, "auth/account-exists-with-different-credential");
     assert.strictEqual(collision.email, "student@university.edu");
+
+    const unauthorizedDomain = parseGoogleAuthError({ code: "auth/unauthorized-domain" });
+    assert.strictEqual(unauthorizedDomain.isCancelled, false);
+    assert.strictEqual(unauthorizedDomain.code, "auth/unauthorized-domain");
+    assert.ok(unauthorizedDomain.message.includes("Google Sign-In is not enabled for this domain/IP"));
+
+    const rawFirebaseErr = parseGoogleAuthError({
+      code: "auth/unknown",
+      message: "Firebase: Error (auth/invalid-api-key).",
+    });
+    assert.strictEqual(rawFirebaseErr.isCancelled, false);
+    assert.ok(!rawFirebaseErr.message.includes("Firebase: Error"));
+    assert.strictEqual(rawFirebaseErr.message, "Failed to authenticate with Google. Please try again.");
   });
 
   // TEST 16: New Google user ID-token exchange with /api/auth/session

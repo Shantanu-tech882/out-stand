@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAuthenticatedUser } from "@/lib/firebase/auth-helper";
 import { prisma } from "@/lib/prisma";
-import { getAIProvider } from "@/lib/ai/providers/factory";
+import { getAIProvider, resolveActualModelDefinition } from "@/lib/ai/providers/factory";
 import { AIProviderError } from "@/lib/ai/providers/types";
 import { persistValidatedStudyPlan } from "@/lib/ai/plan-persistence";
 import {
@@ -197,10 +197,15 @@ export async function POST(request: Request) {
     // Persist plan inside transaction
     const activePlan = await persistValidatedStudyPlan(user.id, validatedPlan);
 
+    // Align credit deduction with actual provider used (e.g. Gemini 2 credits on fallback)
+    const actualModelDef = resolveActualModelDefinition(modelId, provider);
+    const actualCredits = Math.min(creditCheck.modelDef.creditCost, actualModelDef.creditCost);
+
     // Phase 2: Settle reservation (PENDING → SETTLED, create linked AIUsageLog)
     await settleCreditReservation({
       reservationId,
-      creditsUsed: creditCheck.modelDef.creditCost,
+      creditsUsed: actualCredits,
+      modelId: actualModelDef.id,
     });
 
     return NextResponse.json({

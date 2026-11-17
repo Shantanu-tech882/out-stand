@@ -96,8 +96,30 @@ export function parseGoogleAuthError(error: unknown): GoogleAuthErrorResult {
     };
   }
 
+  if (
+    code === "auth/unauthorized-domain" ||
+    (typeof err.message === "string" && err.message.includes("auth/unauthorized-domain"))
+  ) {
+    return {
+      message:
+        "Google Sign-In is not enabled for this domain/IP. Please sign in with email and password.",
+      isCancelled: false,
+      code: "auth/unauthorized-domain",
+      pendingCredential: null,
+      email: null,
+    };
+  }
+
+  let rawMessage = err.message || "Failed to authenticate with Google. Please try again.";
+  if (rawMessage.includes("auth/unauthorized-domain")) {
+    rawMessage =
+      "Google Sign-In is not enabled for this domain/IP. Please sign in with email and password.";
+  } else if (/Firebase:\s*Error/i.test(rawMessage)) {
+    rawMessage = "Failed to authenticate with Google. Please try again.";
+  }
+
   return {
-    message: err.message || "Failed to authenticate with Google. Please try again.",
+    message: rawMessage,
     isCancelled: false,
     code,
     pendingCredential,

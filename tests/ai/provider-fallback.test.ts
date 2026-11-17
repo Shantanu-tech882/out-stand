@@ -18,6 +18,8 @@ import {
   getAIProvider,
   ResilientAIProvider,
   markNvidiaAuthFailed,
+  getEffectiveModelDefinition,
+  resolveActualModelDefinition,
   __resetProviderFactoryWarnings,
   __resetNvidiaAuthFailureCache,
 } from "../../lib/ai/providers/factory";
@@ -406,6 +408,104 @@ async function runAllTests() {
       assert.strictEqual(corruptAttempt, undefined);
       const corruptCount = corruptQuiz.questions?.length ?? 0;
       assert.strictEqual(corruptCount, 0);
+    });
+
+    // -------------------------------------------------------------
+    // 8. Credit Deduction Alignment Tests on Provider Fallback
+    // -------------------------------------------------------------
+    await runTest("22. getEffectiveModelDefinition aligns credit cost with Gemini (2 credits) when Anthropic or Nvidia key is missing", () => {
+      clearAllKeys();
+      process.env.GEMINI_API_KEY = "mock_gemini_key_123";
+
+      // smartstudy-reasoning (normally 8 credits) falls back to Gemini (2 credits)
+      const reasoningDef = getEffectiveModelDefinition("smartstudy-reasoning");
+      assert.strictEqual(reasoningDef.id, "smartstudy-gemini");
+      assert.strictEqual(reasoningDef.creditCost, 2);
+      assert.strictEqual(reasoningDef.provider, "GEMINI");
+
+      // smartstudy-advanced (normally 3 credits) falls back to Gemini (2 credits)
+      const advancedDef = getEffectiveModelDefinition("smartstudy-advanced");
+      assert.strictEqual(advancedDef.id, "smartstudy-gemini");
+      assert.strictEqual(advancedDef.creditCost, 2);
+      assert.strictEqual(advancedDef.provider, "GEMINI");
+
+      // Native Gemini stays 2 credits
+      const geminiDef = getEffectiveModelDefinition("smartstudy-gemini");
+      assert.strictEqual(geminiDef.id, "smartstudy-gemini");
+      assert.strictEqual(geminiDef.creditCost, 2);
+    });
+
+    await runTest("23. resolveActualModelDefinition aligns credit deduction with actual provider used", () => {
+      clearAllKeys();
+      process.env.GEMINI_API_KEY = "mock_gemini_key_123";
+
+      // Provider instance for smartstudy-reasoning
+      const providerReasoning = getAIProvider("smartstudy-reasoning");
+      const actualDefReasoning = resolveActualModelDefinition("smartstudy-reasoning", providerReasoning);
+      assert.strictEqual(actualDefReasoning.id, "smartstudy-gemini");
+      assert.strictEqual(actualDefReasoning.creditCost, 2);
+
+      // Provider instance for smartstudy-advanced
+      const providerAdvanced = getAIProvider("smartstudy-advanced");
+      const actualDefAdvanced = resolveActualModelDefinition("smartstudy-advanced", providerAdvanced);
+      assert.strictEqual(actualDefAdvanced.id, "smartstudy-gemini");
+      assert.strictEqual(actualDefAdvanced.creditCost, 2);
+    });
+
+    await runTest("24. ResilientAIProvider switches its reported actual model definition and credit cost after runtime failover", async () => {
+      clearAllKeys();
+      process.env.GEMINI_API_KEY = "mock_gemini_key_123";
+      process.env.NVIDIA_API_KEY = "mock_nvidia_key_123";
+      __resetNvidiaAuthFailureCache();
+
+      // Primary mock Nvidia provider that simulates HTTP 403 authorization failure
+      const failingNvidiaMock: any = {
+        generateTutorResponse: async () => {
+          const err = new AIProviderError(
+            "[NVIDIA NIM Error] HTTP 403: Authorization failed",
+            "API_REQUEST_FAILED",
+            403
+          );
+          throw err;
+        },
+        getActualModelDefinition: () => ({
+          id: "smartstudy-advanced",
+          creditCost: 3,
+          provider: "NVIDIA_NIM",
+        }),
+      };
+
+      // Fallback mock Gemini provider that succeeds
+      const successfulGeminiMock: any = {
+        generateTutorResponse: async () => "Hello from Gemini fallback tutor",
+        getActualModelDefinition: () => ({
+          id: "smartstudy-gemini",
+          creditCost: 2,
+          provider: "GEMINI",
+        }),
+      };
+
+      const resilientProvider = new ResilientAIProvider(
+        failingNvidiaMock,
+        "NVIDIA_NIM",
+        successfulGeminiMock,
+        "GEMINI"
+      );
+
+      // Before execution, primary is assumed
+      assert.strictEqual(resilientProvider.getActualModelDefinition().id, "smartstudy-advanced");
+      assert.strictEqual(resilientProvider.getActualModelDefinition().creditCost, 3);
+
+      // Execute request: fails on Nvidia, succeeds on Gemini
+      const reply = await resilientProvider.generateTutorResponse({
+        messages: [{ role: "user", content: "Explain gravity" }],
+      });
+      assert.strictEqual(reply, "Hello from Gemini fallback tutor");
+
+      // After failover, actual model definition dynamically switches to Gemini (2 credits)
+      const afterFailoverDef = resolveActualModelDefinition("smartstudy-advanced", resilientProvider);
+      assert.strictEqual(afterFailoverDef.id, "smartstudy-gemini");
+      assert.strictEqual(afterFailoverDef.creditCost, 2);
     });
   } finally {
     restoreEnv();

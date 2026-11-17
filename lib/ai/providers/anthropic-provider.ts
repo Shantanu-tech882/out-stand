@@ -8,6 +8,7 @@ import {
 } from "./types";
 import type { PlanningContextInput } from "../prompts";
 import type { AIPlanResponse } from "../../validations/ai-plan";
+import { getModelDefinition, type AIModelDefinition } from "@smartstudy/shared";
 
 export class AnthropicProvider implements AIProvider {
   private getApiKey(): string {
@@ -251,5 +252,13 @@ Return ONLY valid JSON matching this exact structure:
     }
 
     return validationResult.data;
+  }
+
+  getActualModelDefinition(): AIModelDefinition {
+    return getModelDefinition("smartstudy-reasoning");
+  }
+
+  getActualProviderName(): "ANTHROPIC" {
+    return "ANTHROPIC";
   }
 }

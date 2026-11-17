@@ -8,6 +8,7 @@ import {
 } from "./types";
 import type { PlanningContextInput } from "../prompts";
 import type { AIPlanResponse } from "../../validations/ai-plan";
+import { getModelDefinition, type AIModelDefinition } from "@smartstudy/shared";
 
 export class NvidiaNimProvider implements AIProvider {
   private modelName: string;
@@ -261,5 +262,15 @@ Return ONLY valid JSON array with no extra text:
     }
 
     return validationResult.data;
+  }
+
+  getActualModelDefinition(): AIModelDefinition {
+    return getModelDefinition(
+      this.modelName.includes("nemotron") ? "smartstudy-advanced" : "smartstudy-fast"
+    );
+  }
+
+  getActualProviderName(): "NVIDIA_NIM" {
+    return "NVIDIA_NIM";
   }
 }

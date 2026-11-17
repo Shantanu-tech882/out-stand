@@ -78,6 +78,8 @@ export default function SignupPage() {
           return;
         } catch (firebaseErr: unknown) {
           const errCode = (firebaseErr as { code?: string })?.code;
+          const rawMessage = (firebaseErr as Error)?.message || "";
+
           if (errCode === "auth/email-already-in-use") {
             setAuthError("An account with this email address already exists.");
           } else if (errCode === "auth/weak-password") {
@@ -86,8 +88,21 @@ export default function SignupPage() {
             setAuthError("Please enter a valid email address.");
           } else if (errCode === "auth/too-many-requests") {
             setAuthError("Too many attempts. Please try again later.");
+          } else if (
+            errCode === "auth/unauthorized-domain" ||
+            rawMessage.includes("auth/unauthorized-domain")
+          ) {
+            setAuthError("Google Sign-In is not enabled for this domain/IP. Please sign in with email and password.");
+          } else if (
+            errCode === "auth/popup-closed-by-user" ||
+            errCode === "auth/cancelled-popup-request"
+          ) {
+            setAuthError(null);
           } else {
-            const message = (firebaseErr as Error)?.message || "Failed to create account. Please try again.";
+            let message = rawMessage || "Failed to create account. Please try again.";
+            if (/Firebase:\s*Error/i.test(message)) {
+              message = "Failed to create account. Please try again.";
+            }
             setAuthError(message);
           }
           setLoading(false);

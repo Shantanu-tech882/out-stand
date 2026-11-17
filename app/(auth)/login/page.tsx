@@ -75,6 +75,7 @@ export default function LoginPage() {
           return;
         } catch (firebaseErr: unknown) {
           const errCode = (firebaseErr as { code?: string })?.code;
+          const rawMessage = (firebaseErr as Error)?.message || "";
 
           if (
             errCode === "auth/user-not-found" ||
@@ -86,8 +87,21 @@ export default function LoginPage() {
             setAuthError("Too many failed attempts. Please try again later.");
           } else if (errCode === "auth/user-disabled") {
             setAuthError("This account has been disabled. Please contact support.");
+          } else if (
+            errCode === "auth/unauthorized-domain" ||
+            rawMessage.includes("auth/unauthorized-domain")
+          ) {
+            setAuthError("Google Sign-In is not enabled for this domain/IP. Please sign in with email and password.");
+          } else if (
+            errCode === "auth/popup-closed-by-user" ||
+            errCode === "auth/cancelled-popup-request"
+          ) {
+            setAuthError(null);
           } else {
-            const message = (firebaseErr as Error)?.message || "Failed to sign in. Please try again.";
+            let message = rawMessage || "Failed to sign in. Please try again.";
+            if (/Firebase:\s*Error/i.test(message)) {
+              message = "Failed to sign in. Please try again.";
+            }
             setAuthError(message);
           }
           setLoading(false);

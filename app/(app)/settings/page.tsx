@@ -37,8 +37,6 @@ export default function SettingsPage() {
 
   useEffect(() => {
     setMounted(true);
-    const syncAvatar = getStoredAvatarSync(userId);
-    if (syncAvatar) setAvatar(syncAvatar);
 
     // 1. Check Firebase current user
     if (isFirebaseClientConfigured()) {
@@ -78,6 +76,9 @@ export default function SettingsPage() {
   }, []);
 
   useEffect(() => {
+    const syncAvatar = getStoredAvatarSync(userId);
+    if (syncAvatar) setAvatar(syncAvatar);
+
     const unsubscribe = subscribeToAvatarUpdates((newAvatar) => {
       setAvatar(newAvatar);
     }, userId);

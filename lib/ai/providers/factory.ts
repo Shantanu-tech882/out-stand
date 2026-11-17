@@ -9,7 +9,7 @@ import {
 import { AnthropicProvider } from "./anthropic-provider";
 import { NvidiaNimProvider } from "./nvidia-provider";
 import { GeminiProvider } from "./gemini-provider";
-import { getModelDefinition } from "../model-registry";
+import { getModelDefinition, type AIModelDefinition } from "../model-registry";
 import type { PlanningContextInput } from "../prompts";
 import type { AIPlanResponse } from "../../validations/ai-plan";
 
@@ -76,19 +76,45 @@ function warnFallbackOnce(requested: string, fallback: string): void {
  * (such as HTTP 401/403 invalid key, 404, 429, or 5xx), retries on the fallback provider.
  */
 export class ResilientAIProvider implements AIProvider {
+  private lastUsedProvider: AIProvider;
+
   constructor(
     private primary: AIProvider,
     private primaryName: string,
     private fallback?: AIProvider | null,
     private fallbackName?: string | null
-  ) {}
+  ) {
+    this.lastUsedProvider = primary;
+  }
+
+  getActualModelDefinition(): AIModelDefinition {
+    if (
+      this.lastUsedProvider &&
+      typeof (this.lastUsedProvider as any).getActualModelDefinition === "function"
+    ) {
+      return (this.lastUsedProvider as any).getActualModelDefinition();
+    }
+    return getModelDefinition("smartstudy-gemini");
+  }
+
+  getActualProviderName(): "GEMINI" | "NVIDIA_NIM" | "ANTHROPIC" {
+    if (
+      this.lastUsedProvider &&
+      typeof (this.lastUsedProvider as any).getActualProviderName === "function"
+    ) {
+      return (this.lastUsedProvider as any).getActualProviderName();
+    }
+    return "GEMINI";
+  }
 
   private async executeWithFallback<T>(
     operationName: string,
     fn: (provider: AIProvider) => Promise<T>
   ): Promise<T> {
     try {
-      return await fn(this.primary);
+      const res = await fn(this.primary);
+      this.lastUsedProvider = this.primary;
+      return res;
     } catch (err: unknown) {
       if (this.fallback) {
         const errMsg = err instanceof Error ? err.message : String(err);
@@ -111,7 +137,9 @@ export class ResilientAIProvider implements AIProvider {
         console.warn(
           `[AI-PROVIDER-RUNTIME-FAILOVER] Primary provider '${this.primaryName}' failed during '${operationName}' (${errMsg}). Retrying on fallback provider '${this.fallbackName || "fallback"}'...`
         );
-        return await fn(this.fallback);
+        const res = await fn(this.fallback);
+        this.lastUsedProvider = this.fallback;
+        return res;
       }
       throw err;
     }
@@ -248,4 +276,57 @@ export function getAIProvider(modelId?: string): AIProvider {
     );
   }
   return anthropicProvider;
+}
+
+/**
+ * Resolves the effective AIModelDefinition for a model ID based on available API keys.
+ * If the requested provider's API key is not configured (or NVIDIA auth failed),
+ * it returns the fallback provider's model definition (smartstudy-gemini, 2 credits).
+ */
+export function getEffectiveModelDefinition(modelId?: string): AIModelDefinition {
+  const modelDef = getModelDefinition(modelId);
+
+  const hasGemini = isKeyConfigured(process.env.GEMINI_API_KEY);
+  const hasNvidia =
+    isKeyConfigured(process.env.NVIDIA_API_KEY) && !failedAuthProviders.has("NVIDIA_NIM");
+  const hasAnthropic = isKeyConfigured(process.env.ANTHROPIC_API_KEY);
+
+  // If requested is Gemini, stays Gemini
+  if (modelDef.provider === "GEMINI") {
+    return modelDef;
+  }
+
+  // If requested is Anthropic but key not configured, fallback to Gemini (prefer) or Nvidia
+  if (modelDef.provider === "ANTHROPIC" && !hasAnthropic) {
+    if (hasGemini) {
+      return getModelDefinition("smartstudy-gemini");
+    }
+    if (hasNvidia) {
+      return getModelDefinition("smartstudy-advanced");
+    }
+  }
+
+  // If requested is NVIDIA NIM but key not configured or auth failed, fallback to Gemini
+  if (modelDef.provider === "NVIDIA_NIM" && !hasNvidia) {
+    if (hasGemini) {
+      return getModelDefinition("smartstudy-gemini");
+    }
+  }
+
+  return modelDef;
+}
+
+/**
+ * Resolves the actual AIModelDefinition that served (or will serve) the request.
+ * Prioritizes the provider's runtime report (e.g. if ResilientAIProvider fell back to Gemini),
+ * then falls back to static provider key evaluation via getEffectiveModelDefinition.
+ */
+export function resolveActualModelDefinition(
+  requestedModelId?: string,
+  provider?: AIProvider
+): AIModelDefinition {
+  if (provider && typeof (provider as any).getActualModelDefinition === "function") {
+    return (provider as any).getActualModelDefinition();
+  }
+  return getEffectiveModelDefinition(requestedModelId);
 }

@@ -223,6 +223,7 @@ const mockPrisma: any = {
       if (!res) throw new Error(`Reservation ${where.id} not found`);
 
       if (data.status !== undefined) res.status = data.status;
+      if (data.modelId !== undefined) res.modelId = data.modelId;
       if (data.settledAt !== undefined) res.settledAt = data.settledAt ? new Date(data.settledAt) : null;
       if (data.releasedAt !== undefined) res.releasedAt = data.releasedAt ? new Date(data.releasedAt) : null;
       if (data.failureReason !== undefined) res.failureReason = data.failureReason;

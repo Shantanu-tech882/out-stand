@@ -8,6 +8,7 @@ import {
 } from "./types";
 import type { PlanningContextInput } from "../prompts";
 import type { AIPlanResponse } from "../../validations/ai-plan";
+import { getModelDefinition, type AIModelDefinition } from "@smartstudy/shared";
 
 /**
  * Strips optional markdown fences (```json ... ``` or ``` ... ```) and extracts clean JSON text.
@@ -365,5 +366,13 @@ Be encouraging, structured, concise, and pedagogical. Use markdown formatting.`;
     }
 
     return validationResult.data;
+  }
+
+  getActualModelDefinition(): AIModelDefinition {
+    return getModelDefinition("smartstudy-gemini");
+  }
+
+  getActualProviderName(): "GEMINI" {
+    return "GEMINI";
   }
 }

@@ -45,6 +45,7 @@ export class AIProviderError extends Error {
 
 import type { PlanningContextInput } from "../prompts";
 import type { AIPlanResponse } from "../../validations/ai-plan";
+import type { AIModelDefinition } from "@smartstudy/shared";
 
 export interface AIProvider {
   generateTutorResponse(params: {
@@ -72,4 +73,7 @@ export interface AIProvider {
   }): Promise<GeneratedFlashcard[]>;
 
   generateStudyPlan(context: PlanningContextInput): Promise<AIPlanResponse>;
+
+  getActualModelDefinition?(): AIModelDefinition;
+  getActualProviderName?(): "GEMINI" | "NVIDIA_NIM" | "ANTHROPIC";
 }
