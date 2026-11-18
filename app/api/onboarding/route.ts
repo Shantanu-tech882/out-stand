@@ -73,8 +73,13 @@ export async function GET(request: Request) {
     }, {});
 
     return NextResponse.json({
+      onboardingCompleted: profile?.onboardingCompleted ?? false,
       profile: profile
-        ? { name: profile.name, university: profile.university }
+        ? {
+            name: profile.name,
+            university: profile.university,
+            onboardingCompleted: profile.onboardingCompleted,
+          }
         : null,
       subjects: formattedSubjects,
       topics: formattedTopics,

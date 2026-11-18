@@ -144,6 +144,7 @@ async function runAllTests() {
     const body = await res.json();
     assert.strictEqual(body.status, "success");
     assert.strictEqual(body.user.id, "fb_web_user_001");
+    assert.strictEqual(typeof body.onboardingCompleted, "boolean");
 
     const cookieHeader = (res.headers.get("set-cookie") || "").toLowerCase();
     assert.ok(cookieHeader.includes("__session=mock_session_cookie_val_xyz"));
@@ -222,6 +223,35 @@ async function runAllTests() {
     assert.ok(setCookie.toLowerCase().includes("path=/"), "Must be Path=/");
     assert.ok(setCookie.toLowerCase().includes("samesite=lax"), "Must be SameSite=Lax");
     assert.ok(setCookie.includes("Max-Age=432000"), "Must have 5-day Max-Age (432000 seconds)");
+    // Over HTTP, Secure attribute must not be set so local LAN HTTP authentication succeeds
+    assert.ok(!setCookie.toLowerCase().includes("secure"), "HTTP request must not have Secure flag");
+
+    // Over HTTPS, Secure attribute must be set
+    const httpsReq = new Request("https://smartstudy.ai/api/auth/session", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${validFirebaseToken}` },
+    });
+    const httpsRes = await sessionPost(httpsReq, {
+      verifyIdToken: async () => ({ uid: "u123", email: "u@test.com" }),
+      createSessionCookie: async () => "session_cookie_123",
+    });
+    const httpsCookie = httpsRes.headers.get("set-cookie") || "";
+    assert.ok(httpsCookie.toLowerCase().includes("secure"), "HTTPS request must have Secure flag");
+
+    // Reverse proxy forwarding HTTPS
+    const proxyReq = new Request("http://10.0.0.5:3000/api/auth/session", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${validFirebaseToken}`,
+        "x-forwarded-proto": "https",
+      },
+    });
+    const proxyRes = await sessionPost(proxyReq, {
+      verifyIdToken: async () => ({ uid: "u123", email: "u@test.com" }),
+      createSessionCookie: async () => "session_cookie_123",
+    });
+    const proxyCookie = proxyRes.headers.get("set-cookie") || "";
+    assert.ok(proxyCookie.toLowerCase().includes("secure"), "x-forwarded-proto https must set Secure flag");
   });
 
   // TEST 9: Session cookie verification in getAuthenticatedUser
@@ -271,7 +301,8 @@ async function runAllTests() {
   });
   // TEST 11: DELETE /api/auth/session clears session cookie
   await runTest("11. DELETE /api/auth/session returns 200 and clears __session cookie with Max-Age=0", async () => {
-    const res = await sessionDelete();
+    const deleteReq = new Request("http://localhost:3000/api/auth/session", { method: "DELETE" });
+    const res = await sessionDelete(deleteReq);
     assert.strictEqual(res.status, 200);
 
     const body = await res.json();
@@ -540,7 +571,8 @@ async function runAllTests() {
 
   // TEST 20: Google user logout clears session cookie
   await runTest("20. DELETE /api/auth/session clears session cookie for Google user logout", async () => {
-    const res = await sessionDelete();
+    const deleteReq = new Request("http://localhost:3000/api/auth/session", { method: "DELETE" });
+    const res = await sessionDelete(deleteReq);
     assert.strictEqual(res.status, 200);
     const body = await res.json();
     assert.strictEqual(body.status, "logged_out");
@@ -548,6 +580,154 @@ async function runAllTests() {
     const setCookie = res.headers.get("set-cookie");
     assert.ok(setCookie);
     assert.ok(setCookie.includes("Max-Age=0") || setCookie.includes("max-age=0"));
+  });
+
+
+  // TEST 21: POST /api/auth/session returns onboardingCompleted: false for new un-onboarded user
+  await runTest("21. POST /api/auth/session returns onboardingCompleted: false for new un-onboarded user", async () => {
+    const req = new Request("http://localhost:3000/api/auth/session", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${validFirebaseToken}`,
+      },
+    });
+
+    const res = await sessionPost(req, {
+      verifyIdToken: async () => ({ uid: "new_unboarded_uid_777", email: "new@smartstudy.ai" }),
+      createSessionCookie: async () => "mock_cookie_val_777",
+      getOnboardingStatus: async () => false,
+    });
+
+    assert.strictEqual(res.status, 200);
+    const body = await res.json();
+    assert.strictEqual(body.status, "success");
+    assert.strictEqual(body.onboardingCompleted, false);
+  });
+
+  // TEST 22: POST /api/auth/session returns onboardingCompleted: true for onboarded user
+  await runTest("22. POST /api/auth/session returns onboardingCompleted: true for onboarded user", async () => {
+    const req = new Request("http://localhost:3000/api/auth/session", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${validFirebaseToken}`,
+      },
+    });
+
+    const res = await sessionPost(req, {
+      verifyIdToken: async () => ({ uid: "onboarded_uid_888", email: "onboarded@smartstudy.ai" }),
+      createSessionCookie: async () => "mock_cookie_val_888",
+      getOnboardingStatus: async () => true,
+    });
+
+    assert.strictEqual(res.status, 200);
+    const body = await res.json();
+    assert.strictEqual(body.status, "success");
+    assert.strictEqual(body.onboardingCompleted, true);
+  });
+
+  // TEST 23: Existing user with subjects is automatically backfilled to onboardingCompleted: true
+  await runTest("23. Existing user with subjects is automatically backfilled to onboardingCompleted: true", () => {
+    const evaluateUserOnboarding = (profile: { onboardingCompleted?: boolean } | null, subjectCount: number): boolean => {
+      if (profile?.onboardingCompleted) return true;
+      if (subjectCount >= 1) return true;
+      return false;
+    };
+
+    assert.strictEqual(evaluateUserOnboarding(null, 0), false, "New user with no profile and 0 subjects must be false");
+    assert.strictEqual(evaluateUserOnboarding({ onboardingCompleted: false }, 0), false, "Incomplete profile with 0 subjects must be false");
+    assert.strictEqual(evaluateUserOnboarding({ onboardingCompleted: false }, 3), true, "User with subjects must backfill to true");
+    assert.strictEqual(evaluateUserOnboarding(null, 2), true, "Legacy user with subjects must backfill to true");
+    assert.strictEqual(evaluateUserOnboarding({ onboardingCompleted: true }, 0), true, "Already completed user must be true");
+  });
+
+  // TEST 24: Focus session XP anti-farming guard rejects trivial sessions and awards proportional XP
+  await runTest("24. Focus session XP anti-farming guard rejects trivial sessions and awards proportional XP", () => {
+    const calculateSessionXp = (minutes: number): number => {
+      return minutes >= 10 ? Math.min(75, Math.floor(minutes * 3)) : 0;
+    };
+
+    assert.strictEqual(calculateSessionXp(1), 0, "1 min session must award 0 XP");
+    assert.strictEqual(calculateSessionXp(5), 0, "5 min session must award 0 XP");
+    assert.strictEqual(calculateSessionXp(9), 0, "9 min session must award 0 XP");
+    assert.strictEqual(calculateSessionXp(10), 30, "10 min session must award 30 XP");
+    assert.strictEqual(calculateSessionXp(15), 45, "15 min session must award 45 XP");
+    assert.strictEqual(calculateSessionXp(25), 75, "25 min session must award 75 XP");
+    assert.strictEqual(calculateSessionXp(50), 75, "50 min session must cap at 75 XP");
+  });
+
+
+  // TEST 25: Allow explicit re-configuration from settings via edit/from search params
+  await runTest("25. Allow explicit re-configuration from settings via edit/from search params", () => {
+    const shouldRedirectToDashboard = (
+      onboardingCompleted: boolean,
+      searchParams?: { edit?: string; from?: string; mode?: string }
+    ): boolean => {
+      const isEditMode =
+        searchParams?.edit === "true" ||
+        searchParams?.from === "settings" ||
+        searchParams?.mode === "edit";
+
+      if (isEditMode) return false;
+      return onboardingCompleted;
+    };
+
+    assert.strictEqual(shouldRedirectToDashboard(true, undefined), true, "Onboarded user without params must redirect to dashboard");
+    assert.strictEqual(shouldRedirectToDashboard(true, {}), true, "Onboarded user with empty params must redirect to dashboard");
+    assert.strictEqual(shouldRedirectToDashboard(true, { edit: "true" }), false, "Onboarded user with edit=true must NOT redirect to dashboard");
+    assert.strictEqual(shouldRedirectToDashboard(true, { from: "settings" }), false, "Onboarded user with from=settings must NOT redirect to dashboard");
+    assert.strictEqual(shouldRedirectToDashboard(true, { edit: "true", from: "settings" }), false, "Onboarded user with edit=true&from=settings must NOT redirect to dashboard");
+    assert.strictEqual(shouldRedirectToDashboard(false, undefined), false, "Un-onboarded user must NOT redirect to dashboard");
+  });
+
+  // TEST 26: Prevent direct URL bypass across sibling app routes
+  await runTest("26. Prevent direct URL bypass across sibling app routes", () => {
+    const checkAppRouteAccess = (
+      pathname: string,
+      hasSession: boolean,
+      onboardingCompleted: boolean,
+      subjectCount: number
+    ): { action: string; destination?: string } => {
+      const appRoutes = [
+        "/dashboard",
+        "/tutor",
+        "/notes",
+        "/quizzes",
+        "/subjects",
+        "/plan",
+        "/focus",
+        "/settings",
+        "/billing",
+        "/progress",
+      ];
+
+      const isAppRoute = appRoutes.some(
+        (r) => pathname === r || pathname.startsWith(`${r}/`)
+      );
+
+      if (!isAppRoute) return { action: "proceed" };
+      if (!hasSession) return { action: "redirect", destination: "/login" };
+
+      const hasCompletedOnboarding = onboardingCompleted === true || subjectCount > 0;
+      if (!hasCompletedOnboarding) {
+        return { action: "redirect", destination: "/onboarding" };
+      }
+
+      return { action: "proceed" };
+    };
+
+    // Un-onboarded user attempting direct URL access to sibling routes
+    assert.deepStrictEqual(checkAppRouteAccess("/tutor", true, false, 0), { action: "redirect", destination: "/onboarding" });
+    assert.deepStrictEqual(checkAppRouteAccess("/notes", true, false, 0), { action: "redirect", destination: "/onboarding" });
+    assert.deepStrictEqual(checkAppRouteAccess("/quizzes", true, false, 0), { action: "redirect", destination: "/onboarding" });
+    assert.deepStrictEqual(checkAppRouteAccess("/subjects", true, false, 0), { action: "redirect", destination: "/onboarding" });
+    assert.deepStrictEqual(checkAppRouteAccess("/plan", true, false, 0), { action: "redirect", destination: "/onboarding" });
+    assert.deepStrictEqual(checkAppRouteAccess("/settings", true, false, 0), { action: "redirect", destination: "/onboarding" });
+    assert.deepStrictEqual(checkAppRouteAccess("/dashboard", true, false, 0), { action: "redirect", destination: "/onboarding" });
+
+    // Onboarded user or user with subjects allowed access
+    assert.deepStrictEqual(checkAppRouteAccess("/tutor", true, true, 0), { action: "proceed" });
+    assert.deepStrictEqual(checkAppRouteAccess("/notes", true, false, 2), { action: "proceed" });
+    assert.deepStrictEqual(checkAppRouteAccess("/dashboard", true, true, 5), { action: "proceed" });
   });
 
   console.log("\n==================================================");

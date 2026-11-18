@@ -16,6 +16,7 @@
  */
 
 import { NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
 import {
   isFirebaseAdminConfigured,
   verifyIdToken as defaultVerifyIdToken,
@@ -39,6 +40,27 @@ export interface SessionRouteOptions {
     checkRevoked?: boolean
   ) => Promise<{ uid: string; email?: string | null }>;
   createSessionCookie?: (idToken: string, expiresInMs?: number) => Promise<string>;
+  getOnboardingStatus?: (userId: string) => Promise<boolean>;
+}
+
+function isSecureRequest(request?: Request): boolean {
+  if (!request) return false;
+
+  // 1. Check standard reverse proxy header (Cloudflare, Vercel, Nginx, AWS ALB)
+  const proto = request.headers.get("x-forwarded-proto");
+  if (proto) {
+    return proto.toLowerCase() === "https";
+  }
+
+  // 2. Check URL protocol
+  try {
+    const url = new URL(request.url);
+    if (url.protocol === "https:") {
+      return true;
+    }
+  } catch {}
+
+  return false;
 }
 
 /**
@@ -115,10 +137,52 @@ export async function POST(request: Request, options?: SessionRouteOptions) {
     );
   }
 
-  // 5. Construct response with HttpOnly __session cookie
+  // 5. Query and enforce onboarding status
+  let onboardingCompleted = false;
+  try {
+    if (options?.getOnboardingStatus) {
+      onboardingCompleted = await options.getOnboardingStatus(decodedToken.uid);
+    } else {
+      const [profile, subjectCount] = await Promise.all([
+        prisma.profile.findUnique({
+          where: { userId: decodedToken.uid },
+          select: { onboardingCompleted: true },
+        }),
+        prisma.subject.count({
+          where: { userId: decodedToken.uid },
+        }),
+      ]);
+
+      if (profile?.onboardingCompleted) {
+        onboardingCompleted = true;
+      } else if (subjectCount >= 1) {
+        // Existing User Backfill: If user.onboardingCompleted is false but user has >= 1 subject,
+        // automatically backfill onboardingCompleted: true so active accounts are never locked out.
+        await prisma.profile.upsert({
+          where: { userId: decodedToken.uid },
+          update: { onboardingCompleted: true },
+          create: {
+            userId: decodedToken.uid,
+            name: decodedToken.email?.split("@")[0] || "Student",
+            university: "University",
+            onboardingCompleted: true,
+          },
+        });
+        onboardingCompleted = true;
+      } else {
+        onboardingCompleted = false;
+      }
+    }
+  } catch (dbErr) {
+    console.warn("[POST /api/auth/session] Failed to query or backfill onboarding status:", dbErr);
+    onboardingCompleted = false;
+  }
+
+  // 6. Construct response with HttpOnly __session cookie
   const response = NextResponse.json(
     {
       status: "success",
+      onboardingCompleted,
       user: {
         id: decodedToken.uid,
         email: decodedToken.email || null,
@@ -127,11 +191,13 @@ export async function POST(request: Request, options?: SessionRouteOptions) {
     { status: 200 }
   );
 
+  const isSecure = isSecureRequest(request);
+
   response.cookies.set({
     name: FIREBASE_SESSION_COOKIE_NAME,
     value: sessionCookie,
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
+    secure: isSecure,
     sameSite: "lax",
     maxAge: SESSION_DURATION_SEC,
     path: "/",
@@ -144,18 +210,20 @@ export async function POST(request: Request, options?: SessionRouteOptions) {
  * DELETE /api/auth/session
  * Destroys the server session cookie on logout.
  */
-export async function DELETE() {
+export async function DELETE(request: Request) {
   const response = NextResponse.json(
     { status: "logged_out" },
     { status: 200 }
   );
+
+  const isSecure = isSecureRequest(request);
 
   // Clear __session cookie
   response.cookies.set({
     name: FIREBASE_SESSION_COOKIE_NAME,
     value: "",
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
+    secure: isSecure,
     sameSite: "lax",
     maxAge: 0,
     path: "/",

@@ -91,7 +91,8 @@ export async function calculateDailyMetrics(
   ]);
 
   const profileName = profile?.name || "Student";
-  const onboardingCompleted = profile?.onboardingCompleted ?? true;
+  const onboardingCompleted =
+    profile?.onboardingCompleted === true || subjects.length > 0;
 
   // 1. Calculate earliest exam date
   let earliestSubjectName: string | null = null;

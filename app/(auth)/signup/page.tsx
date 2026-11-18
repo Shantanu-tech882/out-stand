@@ -73,7 +73,12 @@ export default function SignupPage() {
             throw new Error(errData.error || "Failed to establish secure session");
           }
 
-          router.replace("/onboarding");
+          const sessionData = await sessionRes.json().catch(() => ({}));
+          if (sessionData.onboardingCompleted === false) {
+            router.replace("/onboarding");
+          } else {
+            router.replace("/dashboard");
+          }
           router.refresh();
           return;
         } catch (firebaseErr: unknown) {

@@ -159,6 +159,19 @@ export function QuizzesClient({
         if (typeof attemptData.score === "number") {
           setFinalScore(attemptData.score);
         }
+        // Update local quiz repository state so the card immediately reflects the latest attempt
+        setQuizzes((prev) =>
+          prev.map((q) => {
+            if (q.id === activeQuiz.id) {
+              const currentAttempts = Array.isArray(q.attempts) ? q.attempts : [];
+              return {
+                ...q,
+                attempts: [attemptData, ...currentAttempts],
+              };
+            }
+            return q;
+          })
+        );
       }
     } catch (e) {
       console.error(e);

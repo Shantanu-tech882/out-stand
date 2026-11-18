@@ -14,15 +14,15 @@ export default async function DashboardPage() {
     redirect("/login");
   }
 
-  const metricsPromise = calculateDailyMetrics(user.id);
-  const analyticsPromise = metricsPromise.then((m) =>
-    calculateAdvancedAnalytics(user.id, m)
-  );
+  const metrics = await calculateDailyMetrics(user.id);
 
-  const [metrics, analytics, recommendations, gamification, subscription] =
+  if (!metrics.onboardingCompleted) {
+    redirect("/onboarding");
+  }
+
+  const [analytics, recommendations, gamification, subscription] =
     await Promise.all([
-      metricsPromise,
-      analyticsPromise,
+      calculateAdvancedAnalytics(user.id, metrics),
       generateSmartRecommendations(user.id),
       getOrCreateGamificationProfile(user.id),
       getUserSubscription(user.id, user.email || null, { isEmailVerified: user.emailVerified }).catch((err) => {
@@ -30,10 +30,6 @@ export default async function DashboardPage() {
         return undefined;
       }),
     ]);
-
-  if (!metrics.onboardingCompleted) {
-    redirect("/onboarding");
-  }
 
   return (
     <DashboardClient

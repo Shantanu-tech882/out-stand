@@ -172,7 +172,15 @@ export async function createPaymentOrder(params: CreateOrderParams) {
   const keyId = process.env.RAZORPAY_KEY_ID?.trim();
   const keySecret = process.env.RAZORPAY_KEY_SECRET?.trim();
 
-  if (!keyId || !keySecret || keyId === "rzp_test_mock_mode") {
+  const isKeyPlaceholder = (k?: string) =>
+    !k ||
+    k.trim().length === 0 ||
+    k === "rzp_test_mock_mode" ||
+    k.toLowerCase().includes("placeholder") ||
+    k.toLowerCase().includes("your_razorpay") ||
+    k.toLowerCase().includes("your_key");
+
+  if (isKeyPlaceholder(keyId) || isKeyPlaceholder(keySecret)) {
     throw new Error(
       "Razorpay payment gateway configuration is required to create orders."
     );

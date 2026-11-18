@@ -102,8 +102,14 @@ export function GoogleAuthSection({
       }
 
       // Route based on actual server onboarding status
-      const destination = await determinePostAuthDestination(isNewUserHint);
-      router.push(destination);
+      if (sessionResult.onboardingCompleted === false) {
+        router.replace("/onboarding");
+      } else if (sessionResult.onboardingCompleted === true) {
+        router.replace("/dashboard");
+      } else {
+        const destination = await determinePostAuthDestination(isNewUserHint);
+        router.replace(destination);
+      }
       router.refresh();
     } catch (error: unknown) {
       const parsed = parseGoogleAuthError(error);
@@ -147,8 +153,14 @@ export function GoogleAuthSection({
       }
 
       // Destination resolution for linked returning user
-      const destination = await determinePostAuthDestination(false);
-      router.push(destination);
+      if (sessionResult.onboardingCompleted === false) {
+        router.replace("/onboarding");
+      } else if (sessionResult.onboardingCompleted === true) {
+        router.replace("/dashboard");
+      } else {
+        const destination = await determinePostAuthDestination(false);
+        router.replace(destination);
+      }
       router.refresh();
     } catch (err: unknown) {
       const errCode = (err as { code?: string })?.code;

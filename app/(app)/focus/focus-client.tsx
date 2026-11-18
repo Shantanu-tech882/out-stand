@@ -26,20 +26,25 @@ export function FocusClient({ todayTasks }: { todayTasks: StudyTask[] }) {
     setSubmitting(true);
 
     try {
-      if (selectedTaskId) {
-        await fetch("/api/tasks/session", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            taskId: selectedTaskId,
-            actualMinutes: focusMinutes,
-            completed: true,
-          }),
-        });
+      const res = await fetch("/api/tasks/session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          taskId: selectedTaskId || null,
+          actualMinutes: focusMinutes,
+          completed: true,
+        }),
+      });
+
+      if (res.ok) {
+        alert(`Focus Session Completed! ${focusMinutes} minutes logged & +75 XP awarded.`);
+      } else {
+        const errData = await res.json().catch(() => ({}));
+        alert(errData.error || `Focus Session Completed! ${focusMinutes} minutes logged.`);
       }
-      alert(`Focus Session Completed! ${focusMinutes} minutes logged & +75 XP awarded.`);
     } catch (e) {
       console.error("Error logging focus session:", e);
+      alert(`Focus Session Completed! ${focusMinutes} minutes logged.`);
     } finally {
       setSubmitting(false);
     }

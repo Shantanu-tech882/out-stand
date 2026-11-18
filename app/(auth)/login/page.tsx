@@ -26,6 +26,7 @@ export default function LoginPage() {
 
   useEffect(() => {
     router.prefetch("/dashboard");
+    router.prefetch("/onboarding");
     if (videoRef.current) {
       videoRef.current.defaultMuted = true;
       videoRef.current.muted = true;
@@ -70,7 +71,12 @@ export default function LoginPage() {
             throw new Error(errData.error || "Failed to establish secure session");
           }
 
-          router.replace("/dashboard");
+          const sessionData = await sessionRes.json().catch(() => ({}));
+          if (sessionData.onboardingCompleted === false) {
+            router.replace("/onboarding");
+          } else {
+            router.replace("/dashboard");
+          }
           router.refresh();
           return;
         } catch (firebaseErr: unknown) {

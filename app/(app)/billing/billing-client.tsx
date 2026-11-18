@@ -55,8 +55,10 @@ export function BillingClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ type: "CREDIT_PACK", creditPackId: pack.id }),
       });
-      const orderData = await orderRes.json();
-      if (!orderRes.ok) throw new Error(orderData.error || "Order creation failed.");
+      const orderData = await orderRes.json().catch(() => ({}));
+      if (!orderRes.ok) {
+        throw new Error(orderData.error || "Payment checkout is currently unavailable. Please try again later.");
+      }
 
       const checkoutResult = await openRazorpayCheckout({
         orderId: orderData.orderId,
@@ -85,7 +87,9 @@ export function BillingClient({
       setMsg({ type: "success", text: `Added +${pack.credits} credits to your account!` });
       router.refresh();
     } catch (err: any) {
-      setMsg({ type: "error", text: err.message || "Failed to complete purchase." });
+      if (err?.message !== "Payment cancelled by user.") {
+        setMsg({ type: "error", text: err.message || "Failed to complete purchase." });
+      }
     } finally {
       setProcessingPackId(null);
     }

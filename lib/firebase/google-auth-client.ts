@@ -132,7 +132,7 @@ export function parseGoogleAuthError(error: unknown): GoogleAuthErrorResult {
  */
 export async function syncSessionWithServer(
   idToken: string
-): Promise<{ success: boolean; error?: string }> {
+): Promise<{ success: boolean; onboardingCompleted?: boolean; error?: string }> {
   try {
     const res = await fetch("/api/auth/session", {
       method: "POST",
@@ -149,7 +149,11 @@ export async function syncSessionWithServer(
       };
     }
 
-    return { success: true };
+    const data = await res.json().catch(() => ({}));
+    return {
+      success: true,
+      onboardingCompleted: data?.onboardingCompleted,
+    };
   } catch (err: unknown) {
     return {
       success: false,
@@ -168,7 +172,7 @@ export async function determinePostAuthDestination(isNewUserHint?: boolean): Pro
     if (onboardingRes.ok) {
       const data = await onboardingRes.json();
       const hasCompleted = Boolean(
-        data?.profile && Array.isArray(data?.subjects) && data.subjects.length > 0
+        data?.onboardingCompleted ?? (data?.profile && Array.isArray(data?.subjects) && data.subjects.length > 0)
       );
       return hasCompleted ? "/dashboard" : "/onboarding";
     }

@@ -262,7 +262,7 @@ export default function SettingsPage() {
           </div>
 
           <div className="pt-2 flex flex-wrap gap-3">
-            <Link href="/onboarding">
+            <Link href="/onboarding?edit=true&from=settings">
               <Button variant="secondary" size="sm">
                 Edit Onboarding Data
               </Button>

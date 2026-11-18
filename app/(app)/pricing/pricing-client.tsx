@@ -64,9 +64,9 @@ export function PricingClient({
         body: JSON.stringify({ type: "SUBSCRIPTION", tier }),
       });
 
-      const orderData = await orderRes.json();
+      const orderData = await orderRes.json().catch(() => ({}));
       if (!orderRes.ok) {
-        throw new Error(orderData.error || "Failed to initiate subscription.");
+        throw new Error(orderData.error || "Payment checkout is currently unavailable. Please try again later.");
       }
 
       // 2. Open Razorpay Checkout modal
@@ -101,7 +101,9 @@ export function PricingClient({
       setSuccessMsg(`Successfully subscribed to ${tier} Plan! Your account has received ${entitlements[tier].monthlyCredits} credits.`);
       router.refresh();
     } catch (err: any) {
-      setErrorMsg(err.message || "Failed to process plan subscription.");
+      if (err?.message !== "Payment cancelled by user.") {
+        setErrorMsg(err?.message || "Failed to process plan subscription.");
+      }
     } finally {
       setProcessingKey(null);
     }
@@ -120,9 +122,9 @@ export function PricingClient({
         body: JSON.stringify({ type: "CREDIT_PACK", creditPackId: pack.id }),
       });
 
-      const orderData = await orderRes.json();
+      const orderData = await orderRes.json().catch(() => ({}));
       if (!orderRes.ok) {
-        throw new Error(orderData.error || "Failed to create credit pack order.");
+        throw new Error(orderData.error || "Payment checkout is currently unavailable. Please try again later.");
       }
 
       // 2. Open Razorpay Checkout modal
@@ -157,7 +159,9 @@ export function PricingClient({
       setSuccessMsg(`Successfully purchased ${pack.credits} extra AI credits! Extra credits will remain available across monthly resets.`);
       router.refresh();
     } catch (err: any) {
-      setErrorMsg(err.message || "Failed to purchase credit pack.");
+      if (err?.message !== "Payment cancelled by user.") {
+        setErrorMsg(err?.message || "Failed to purchase credit pack.");
+      }
     } finally {
       setProcessingKey(null);
     }

@@ -149,6 +149,21 @@ export function NotesClient({
       }
 
       setSummaryResult(data);
+      // Synchronize updated summary and keyConcepts into local notes list state
+      setNotes((prev) =>
+        prev.map((n) =>
+          n.id === note.id
+            ? {
+                ...n,
+                summary: data.summary || n.summary,
+                keyConcepts: Array.isArray(data.keyConcepts)
+                  ? JSON.stringify(data.keyConcepts)
+                  : n.keyConcepts,
+              }
+            : n
+        )
+      );
+      refreshSubscription?.();
     } catch {
       setAiError("Network error generating note summary.");
     } finally {
@@ -401,7 +416,7 @@ export function NotesClient({
                   <p className="text-muted-foreground leading-relaxed">{summaryResult.summary}</p>
                 </div>
 
-                {(summaryResult.keyConcepts?.length ?? 0) > 0 && (
+                {Array.isArray(summaryResult.keyConcepts) && summaryResult.keyConcepts.length > 0 && (
                   <div>
                     <h4 className="font-bold text-foreground mb-1 text-label-sm">Key Concepts</h4>
                     <ul className="list-disc list-inside space-y-1 text-muted-foreground">

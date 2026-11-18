@@ -149,7 +149,21 @@ export function PlanClient({
       }
 
       if (data.plan) {
-        setActivePlan(data.plan);
+        const formattedPlan = {
+          ...data.plan,
+          tasks: (data.plan.tasks || []).map((t: any) => ({
+            ...t,
+            date:
+              typeof t.date === "string"
+                ? t.date.split("T")[0]
+                : new Date(t.date).toISOString().split("T")[0],
+            subjectName: t.subjectName || "General Study",
+            title: t.title || "Study Session",
+            durationMinutes: t.durationMinutes || 30,
+            completed: Boolean(t.completed),
+          })),
+        };
+        setActivePlan(formattedPlan);
         refreshSubscription();
         router.refresh();
       }
@@ -363,7 +377,7 @@ export function PlanClient({
                     >
                       <div className="flex justify-between items-start mb-2 gap-2">
                         <span className="text-label-sm px-2 py-0.5 rounded bg-accent text-foreground font-medium border border-border">
-                          {task.subjectName}
+                          {task.subjectName || "General Study"}
                         </span>
                         <div className="flex items-center gap-2">
                           <Badge
@@ -433,9 +447,9 @@ export function PlanClient({
                               onClick={() =>
                                 setSelectedTaskForSession({
                                   id: task.id,
-                                  title: task.title,
-                                  subject: task.subjectName,
-                                  durationMinutes: task.durationMinutes,
+                                  title: task.title || "Study Session",
+                                  subject: task.subjectName || "General Study",
+                                  durationMinutes: task.durationMinutes || 30,
                                 })
                               }
                               className="text-xs text-primary hover:underline font-semibold bg-primary/10 hover:bg-primary/20 px-2 py-0.5 rounded"
@@ -447,8 +461,8 @@ export function PlanClient({
                             onClick={() =>
                               setSelectedTaskForReschedule({
                                 id: task.id,
-                                title: task.title,
-                                subject: task.subjectName,
+                                title: task.title || "Study Session",
+                                subject: task.subjectName || "General Study",
                               })
                             }
                             className="text-xs text-muted-foreground hover:text-foreground font-medium px-1.5 py-0.5 rounded hover:bg-accent"

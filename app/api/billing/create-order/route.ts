@@ -44,12 +44,22 @@ export async function POST(request: Request) {
 
     return NextResponse.json(order);
   } catch (error: any) {
-    const message = error?.message || "Failed to create payment order.";
-    console.error("Error creating payment order:", message);
+    const rawMessage = error?.message || "Failed to create payment order.";
+    console.error("Error creating payment order:", rawMessage);
     const isConfigError =
-      message.includes("not configured") || message.includes("gateway");
+      rawMessage.includes("not configured") ||
+      rawMessage.includes("gateway") ||
+      rawMessage.includes("placeholder") ||
+      rawMessage.includes("Authentication failed") ||
+      rawMessage.includes("HTTP 401") ||
+      rawMessage.includes("HTTP 403");
+
+    const userMessage = isConfigError
+      ? "Payment checkout is currently unavailable in this environment. Please try again later or contact support."
+      : rawMessage;
+
     return NextResponse.json(
-      { error: message },
+      { error: userMessage },
       { status: isConfigError ? 503 : 400 }
     );
   }
