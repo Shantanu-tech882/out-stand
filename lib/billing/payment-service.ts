@@ -132,6 +132,7 @@ export async function createPaymentOrder(params: CreateOrderParams) {
   const { userId, type, tier, creditPackId } = params;
 
   let amount = 0;
+  let amountInPaise = 0;
   let creditsPurchased = 0;
   let metadata: Record<string, any> = { type };
 
@@ -153,6 +154,7 @@ export async function createPaymentOrder(params: CreateOrderParams) {
 
     const entitlement = SUBSCRIPTION_ENTITLEMENTS[tier];
     amount = entitlement.priceInr;
+    amountInPaise = entitlement.pricePaise ?? Math.round(amount * 100);
     creditsPurchased = entitlement.monthlyCredits;
     metadata.tier = tier;
   } else if (type === "CREDIT_PACK") {
@@ -161,6 +163,7 @@ export async function createPaymentOrder(params: CreateOrderParams) {
       throw new Error("Invalid credit pack selected.");
     }
     amount = pack.priceInr;
+    amountInPaise = pack.pricePaise ?? Math.round(amount * 100);
     creditsPurchased = pack.credits;
     metadata.packId = pack.id;
     metadata.credits = pack.credits;
@@ -186,7 +189,6 @@ export async function createPaymentOrder(params: CreateOrderParams) {
     );
   }
 
-  const amountInPaise = Math.round(amount * 100);
   const currency = "INR";
   const receipt = `rcpt_${userId.slice(0, 12)}_${Date.now().toString(36)}`;
   const authHeader = `Basic ${Buffer.from(`${keyId}:${keySecret}`).toString("base64")}`;

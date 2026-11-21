@@ -26,11 +26,11 @@ export default async function TutorPage() {
     console.warn("[Tutor] Non-fatal error loading subscription:", err);
     return {
       tier: "FREE" as const,
-      monthlyCredits: 100,
+      monthlyCredits: 10,
       extraCredits: 0,
       pendingCredits: 0,
       creditsUsed: 0,
-      creditsRemaining: 100,
+      creditsRemaining: 10,
       billingCycleStart: new Date(),
       billingCycleEnd: new Date(Date.now() + 30 * 86400000),
       renewsAt: new Date(Date.now() + 30 * 86400000),

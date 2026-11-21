@@ -392,7 +392,7 @@ async function main() {
 
       assert(sub.tier === "FREE", "Unverified user must receive FREE tier");
       assert(sub.isAdmin === undefined || sub.isAdmin === false, "Unverified user must not have isAdmin flag");
-      assert(sub.monthlyCredits === 100, "Unverified user must receive FREE monthlyCredits (100)");
+      assert(sub.monthlyCredits === 10, "Unverified user must receive FREE monthlyCredits (10)");
     });
 
     await runTest("19. getUserSubscription: verified admin email with fresh user record receives ULTRA tier", async () => {

@@ -102,8 +102,8 @@ export function TutorClient({
           currentModel.requiredTier,
           subscription?.isAdmin
         );
-  const totalAllowedCredits = (subscription?.monthlyCredits || 100) + (subscription?.extraCredits || 0);
-  const remainingCredits = subscription ? subscription.creditsRemaining : 100;
+  const totalAllowedCredits = (subscription?.monthlyCredits || 10) + (subscription?.extraCredits || 0);
+  const remainingCredits = subscription ? subscription.creditsRemaining : 10;
   const isCreditExhausted = remainingCredits < currentModel.creditCost;
 
   const handleSend = async (e: React.FormEvent) => {

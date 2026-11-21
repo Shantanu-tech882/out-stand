@@ -170,7 +170,7 @@ export function PricingClient({
   return (
     <div className="space-y-10 max-w-6xl mx-auto">
       <PageHeader
-        title="SaaS Plans & AI Credits"
+        title="Upgrade your Study with"
         description="Choose the ideal plan for your academic goals or top up AI credits anytime."
       />
 

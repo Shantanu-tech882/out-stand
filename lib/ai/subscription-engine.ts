@@ -91,28 +91,55 @@ export function isUserAdmin(
 }
 
 /**
- * Derives current 30-day billing cycle boundaries from renewsAt date.
+ * Computes calendar month forward anchored to the target date.
+ * If the target month has fewer days (e.g. Jan 31 -> Feb), clamps to the month's last day.
+ */
+export function addOneMonth(date: Date): Date {
+  const result = new Date(date.getTime());
+  const originalDay = result.getDate();
+  result.setDate(1);
+  result.setMonth(result.getMonth() + 1);
+  const daysInMonth = new Date(result.getFullYear(), result.getMonth() + 1, 0).getDate();
+  result.setDate(Math.min(originalDay, daysInMonth));
+  return result;
+}
+
+/**
+ * Computes calendar month backward anchored to the target date.
+ * If the target month has fewer days, clamps to the month's last day.
+ */
+export function subtractOneMonth(date: Date): Date {
+  const result = new Date(date.getTime());
+  const originalDay = result.getDate();
+  result.setDate(1);
+  result.setMonth(result.getMonth() - 1);
+  const daysInMonth = new Date(result.getFullYear(), result.getMonth() + 1, 0).getDate();
+  result.setDate(Math.min(originalDay, daysInMonth));
+  return result;
+}
+
+/**
+ * Derives current monthly billing cycle boundaries from renewsAt date.
  * When renewsAt is extended multiple months into the future (e.g. via repeat purchases),
- * steps backwards in 30-day intervals from renewsAt to identify the exact 30-day
+ * steps backwards in 1-month intervals from renewsAt to identify the exact 1-month
  * billing interval containing `now`.
  */
 export function getBillingCycleBoundaries(renewsAt: Date, now: Date = new Date()): {
   cycleStart: Date;
   cycleEnd: Date;
 } {
-  const CYCLE_MS = 30 * 24 * 60 * 60 * 1000;
   let cycleEnd = new Date(renewsAt.getTime());
-  let cycleStart = new Date(cycleEnd.getTime() - CYCLE_MS);
+  let cycleStart = subtractOneMonth(cycleEnd);
 
   if (now >= cycleEnd) {
     // Subscription is expired: cycle closed at renewsAt
     return { cycleStart, cycleEnd };
   }
 
-  // Multi-month stacked renewals: step back in 30-day blocks until cycleStart <= now < cycleEnd
-  while (now < cycleStart && cycleStart.getTime() - CYCLE_MS >= 0) {
+  // Multi-month renewals: step back in 1-month blocks until cycleStart <= now < cycleEnd
+  while (now < cycleStart && cycleStart.getTime() > 0) {
     cycleEnd = new Date(cycleStart.getTime());
-    cycleStart = new Date(cycleEnd.getTime() - CYCLE_MS);
+    cycleStart = subtractOneMonth(cycleEnd);
   }
 
   return { cycleStart, cycleEnd };
@@ -265,7 +292,7 @@ export async function getUserSubscription(
     }
   }
 
-  const defaultRenewsAt = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+  const defaultRenewsAt = addOneMonth(now);
 
   try {
     let sub = await db.userSubscription.findUnique({
@@ -284,65 +311,80 @@ export async function getUserSubscription(
           renewsAt: defaultRenewsAt,
         },
       });
-    } else if (sub.renewsAt <= now) {
-      if (sub.tier !== "FREE") {
-        // Paid subscription expired without renewal: conditionally downgrade to FREE tier
-        // Guards against race conditions: only downgrades if version and expired renewsAt still match
-        const downgradeResult = await db.userSubscription.updateMany({
-          where: {
-            userId,
-            version: sub.version,
-            renewsAt: { lte: now },
-            tier: { not: "FREE" },
-          },
+    } else {
+      // Auto-clamp/migrate existing FREE users storing legacy 100 credits to 10
+      if (sub.tier === "FREE" && sub.monthlyCredits > SUBSCRIPTION_ENTITLEMENTS.FREE.monthlyCredits) {
+        await db.userSubscription.update({
+          where: { userId },
           data: {
-            tier: "FREE",
             monthlyCredits: SUBSCRIPTION_ENTITLEMENTS.FREE.monthlyCredits,
-            renewsAt: new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000),
-            activePaymentId: null,
             version: { increment: 1 },
           },
         });
+        sub.monthlyCredits = SUBSCRIPTION_ENTITLEMENTS.FREE.monthlyCredits;
+        sub.version += 1;
+      }
 
-        if (downgradeResult.count > 0) {
-          sub.tier = "FREE";
-          sub.monthlyCredits = SUBSCRIPTION_ENTITLEMENTS.FREE.monthlyCredits;
-          sub.renewsAt = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
-          sub.activePaymentId = null;
-          sub.version += 1;
+      if (sub.renewsAt <= now) {
+        if (sub.tier !== "FREE") {
+          // Paid subscription expired without renewal: conditionally downgrade to FREE tier
+          // Guards against race conditions: only downgrades if version and expired renewsAt still match
+          const downgradeResult = await db.userSubscription.updateMany({
+            where: {
+              userId,
+              version: sub.version,
+              renewsAt: { lte: now },
+              tier: { not: "FREE" },
+            },
+            data: {
+              tier: "FREE",
+              monthlyCredits: SUBSCRIPTION_ENTITLEMENTS.FREE.monthlyCredits,
+              renewsAt: addOneMonth(now),
+              activePaymentId: null,
+              version: { increment: 1 },
+            },
+          });
+
+          if (downgradeResult.count > 0) {
+            sub.tier = "FREE";
+            sub.monthlyCredits = SUBSCRIPTION_ENTITLEMENTS.FREE.monthlyCredits;
+            sub.renewsAt = addOneMonth(now);
+            sub.activePaymentId = null;
+            sub.version += 1;
+          } else {
+            // Concurrent renewal committed! Re-fetch authoritative fresh record
+            const freshSub = await db.userSubscription.findUnique({ where: { userId } });
+            if (freshSub) sub = freshSub;
+          }
         } else {
-          // Concurrent renewal committed! Re-fetch authoritative fresh record
-          const freshSub = await db.userSubscription.findUnique({ where: { userId } });
-          if (freshSub) sub = freshSub;
-        }
-      } else {
-        // Free tier: roll forward 30 days and reset free monthly credits
-        let nextRenewsAt = new Date(sub.renewsAt.getTime());
-        while (nextRenewsAt <= now) {
-          nextRenewsAt = new Date(nextRenewsAt.getTime() + 30 * 24 * 60 * 60 * 1000);
-        }
+          // Free tier: roll forward 1 calendar month and reset free monthly credits
+          let nextRenewsAt = new Date(sub.renewsAt.getTime());
+          while (nextRenewsAt <= now) {
+            nextRenewsAt = addOneMonth(nextRenewsAt);
+          }
 
-        const rolloverResult = await db.userSubscription.updateMany({
-          where: {
-            userId,
-            version: sub.version,
-            renewsAt: { lte: now },
-            tier: "FREE",
-          },
-          data: {
-            monthlyCredits: SUBSCRIPTION_ENTITLEMENTS.FREE.monthlyCredits,
-            renewsAt: nextRenewsAt,
-            version: { increment: 1 },
-          },
-        });
+          const rolloverResult = await db.userSubscription.updateMany({
+            where: {
+              userId,
+              version: sub.version,
+              renewsAt: { lte: now },
+              tier: "FREE",
+            },
+            data: {
+              monthlyCredits: SUBSCRIPTION_ENTITLEMENTS.FREE.monthlyCredits,
+              renewsAt: nextRenewsAt,
+              version: { increment: 1 },
+            },
+          });
 
-        if (rolloverResult.count > 0) {
-          sub.monthlyCredits = SUBSCRIPTION_ENTITLEMENTS.FREE.monthlyCredits;
-          sub.renewsAt = nextRenewsAt;
-          sub.version += 1;
-        } else {
-          const freshSub = await db.userSubscription.findUnique({ where: { userId } });
-          if (freshSub) sub = freshSub;
+          if (rolloverResult.count > 0) {
+            sub.monthlyCredits = SUBSCRIPTION_ENTITLEMENTS.FREE.monthlyCredits;
+            sub.renewsAt = nextRenewsAt;
+            sub.version += 1;
+          } else {
+            const freshSub = await db.userSubscription.findUnique({ where: { userId } });
+            if (freshSub) sub = freshSub;
+          }
         }
       }
     }
@@ -413,7 +455,7 @@ export async function addPurchasedCredits(
 ): Promise<UserEntitlementStatus> {
   const db = options?.tx ?? options?.dbClient ?? prisma;
   const now = options?.now ?? new Date();
-  const defaultRenewsAt = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+  const defaultRenewsAt = addOneMonth(now);
 
   try {
     await db.userSubscription.upsert({
@@ -595,7 +637,7 @@ export async function setUserSubscriptionTier(
   const db = options?.tx ?? options?.dbClient ?? prisma;
   const now = options?.now ?? new Date();
   const entitlement = SUBSCRIPTION_ENTITLEMENTS[tier] || SUBSCRIPTION_ENTITLEMENTS.FREE;
-  const defaultRenewsAt = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+  const defaultRenewsAt = addOneMonth(now);
 
   try {
     const MAX_RETRIES = options?.tx ? 1 : 5;

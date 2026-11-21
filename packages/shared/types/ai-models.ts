@@ -26,6 +26,7 @@ export interface CreditPack {
   id: string;
   credits: number;
   priceInr: number;
+  pricePaise?: number;
   priceUsd: number;
   title: string;
   popular?: boolean;
@@ -45,19 +46,21 @@ export const SUBSCRIPTION_ENTITLEMENTS: Record<
     monthlyCredits: number;
     name: string;
     priceInr: number;
+    pricePaise?: number;
     priceUsd: number;
     description: string;
     features: string[];
   }
 > = {
   FREE: {
-    monthlyCredits: 100,
+    monthlyCredits: 10,
     name: "Free Starter",
     priceInr: 0,
+    pricePaise: 0,
     priceUsd: 0,
     description: "Everyday essentials for foundational coursework",
     features: [
-      "100 AI Credits / month",
+      "10 AI Credits / month",
       "Access to Fast model",
       "Interactive AI Study Tutor",
       "Flashcards & Spaced Repetition",
@@ -66,13 +69,14 @@ export const SUBSCRIPTION_ENTITLEMENTS: Record<
     ],
   },
   PRO: {
-    monthlyCredits: 1000,
+    monthlyCredits: 500,
     name: "Pro Scholar",
-    priceInr: 499,
-    priceUsd: 9,
+    priceInr: 399,
+    pricePaise: 39900,
+    priceUsd: 5,
     description: "Deep academic breakdowns & accelerated revision",
     features: [
-      "1,000 AI Credits / month",
+      "500 AI Credits / month",
       "Access to Advance model",
       "All Free features included",
       "Higher rate limits & priority response",
@@ -81,13 +85,14 @@ export const SUBSCRIPTION_ENTITLEMENTS: Record<
     ],
   },
   ULTRA: {
-    monthlyCredits: 5000,
+    monthlyCredits: 1000,
     name: "Ultra Researcher",
-    priceInr: 1499,
-    priceUsd: 29,
+    priceInr: 899,
+    pricePaise: 89900,
+    priceUsd: 12,
     description: "State-of-the-art reasoning for demanding college syllabi",
     features: [
-      "5,000 AI Credits / month",
+      "1,000 AI Credits / month",
       "Access to Advance Thinking Model",
       "All Pro & Free models unlocked",
       "Maximum context depth & formulaic derivations",
@@ -99,33 +104,37 @@ export const SUBSCRIPTION_ENTITLEMENTS: Record<
 
 export const CREDIT_PACKS: CreditPack[] = [
   {
+    id: "pack-50",
+    credits: 50,
+    priceInr: 100,
+    pricePaise: 10000,
+    priceUsd: 1.49,
+    title: "+50 AI Credits",
+  },
+  {
     id: "pack-100",
     credits: 100,
-    priceInr: 99,
-    priceUsd: 1.99,
+    priceInr: 200,
+    pricePaise: 20000,
+    priceUsd: 2.99,
     title: "+100 AI Credits",
+  },
+  {
+    id: "pack-200",
+    credits: 200,
+    priceInr: 350,
+    pricePaise: 35000,
+    priceUsd: 4.99,
+    title: "+200 AI Credits",
+    popular: true,
   },
   {
     id: "pack-500",
     credits: 500,
-    priceInr: 399,
-    priceUsd: 5.99,
+    priceInr: 800,
+    pricePaise: 80000,
+    priceUsd: 10.99,
     title: "+500 AI Credits",
-    popular: true,
-  },
-  {
-    id: "pack-1000",
-    credits: 1000,
-    priceInr: 699,
-    priceUsd: 9.99,
-    title: "+1,000 AI Credits",
-  },
-  {
-    id: "pack-5000",
-    credits: 5000,
-    priceInr: 2499,
-    priceUsd: 34.99,
-    title: "+5,000 AI Credits",
   },
 ];
 

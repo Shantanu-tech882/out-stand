@@ -258,7 +258,7 @@ export function BillingClient({
           {creditPacks.map((pack) => (
             <div
               key={pack.id}
-              className="p-3 bg-surface-1 border border-border rounded-xl flex items-center justify-between gap-3"
+              className="p-3 bg-surface-1 border border-border rounded-xl flex flex-col justify-between gap-3"
             >
               <div>
                 <div className="text-label-sm font-bold text-foreground">{pack.title}</div>
@@ -269,9 +269,9 @@ export function BillingClient({
                 variant="secondary"
                 disabled={processingPackId === pack.id}
                 onClick={() => handleQuickBuy(pack)}
-                className="text-xs"
+                className="w-full text-xs font-semibold whitespace-nowrap"
               >
-                {processingPackId === pack.id ? "..." : "Buy"}
+                {processingPackId === pack.id ? "Processing..." : `+${pack.credits} AI Credits — ₹${pack.priceInr}`}
               </Button>
             </div>
           ))}

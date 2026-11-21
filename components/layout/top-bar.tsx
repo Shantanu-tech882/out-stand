@@ -281,7 +281,7 @@ export function TopBar() {
               className={`px-3 py-1.5 rounded-lg border text-label-sm font-semibold transition-colors flex items-center gap-1.5 shadow-sm ${
                 subscription.creditsRemaining === 0
                   ? "border-destructive/50 bg-destructive/10 text-destructive hover:bg-destructive/20"
-                  : subscription.creditsRemaining < 20
+                  : (subscription.tier === "FREE" ? subscription.creditsRemaining <= 2 : subscription.creditsRemaining <= 20)
                   ? "border-warning/50 bg-warning/10 text-warning hover:bg-warning/20"
                   : "border-border bg-card text-foreground hover:border-primary/50"
               }`}
@@ -303,7 +303,7 @@ export function TopBar() {
                 className={`text-[10px] px-1.5 py-0.5 rounded font-bold uppercase ${
                   subscription.creditsRemaining === 0
                     ? "bg-destructive text-destructive-foreground font-black"
-                    : subscription.creditsRemaining < 20
+                    : (subscription.tier === "FREE" ? subscription.creditsRemaining <= 2 : subscription.creditsRemaining <= 20)
                     ? "bg-warning/20 text-warning font-black"
                     : "bg-primary/10 text-primary"
                 }`}

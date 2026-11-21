@@ -18,11 +18,11 @@ export default async function BillingPage() {
       console.warn("[Billing] Non-fatal error loading subscription:", err);
       return {
         tier: "FREE" as const,
-        monthlyCredits: 100,
+        monthlyCredits: SUBSCRIPTION_ENTITLEMENTS.FREE.monthlyCredits,
         extraCredits: 0,
         pendingCredits: 0,
         creditsUsed: 0,
-        creditsRemaining: 100,
+        creditsRemaining: SUBSCRIPTION_ENTITLEMENTS.FREE.monthlyCredits,
         billingCycleStart: new Date(),
         billingCycleEnd: new Date(Date.now() + 30 * 86400000),
         renewsAt: new Date(Date.now() + 30 * 86400000),

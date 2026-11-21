@@ -81,7 +81,7 @@ const mockPrisma: any = {
         id,
         userId: data.userId,
         tier: data.tier || "FREE",
-        monthlyCredits: data.monthlyCredits ?? 100,
+        monthlyCredits: data.monthlyCredits ?? 10,
         extraCredits: data.extraCredits ?? 0,
         pendingCredits: data.pendingCredits ?? 0,
         version: data.version ?? 1,
@@ -715,7 +715,7 @@ async function main() {
       const renewsAt1 = new Date("2026-01-10T12:00:00.000Z");
       await prisma.userSubscription.update({
         where: { userId },
-        data: { renewsAt: renewsAt1, monthlyCredits: 100 },
+        data: { renewsAt: renewsAt1, monthlyCredits: 10 },
       });
 
       // Create reservation at T0 in Cycle 1
@@ -738,7 +738,7 @@ async function main() {
       assert(subInNewCycle.renewsAt > t1, "renewsAt must be advanced past T1");
       // Pending reservation is preserved and deducted from new cycle
       assert(subInNewCycle.pendingCredits === 1, `pendingCredits must remain 1 across rollover, got ${subInNewCycle.pendingCredits}`);
-      assert(subInNewCycle.creditsRemaining === 99, `creditsRemaining must be 99 in new cycle, got ${subInNewCycle.creditsRemaining}`);
+      assert(subInNewCycle.creditsRemaining === 9, `creditsRemaining must be 9 in new cycle, got ${subInNewCycle.creditsRemaining}`);
 
       // Settle the reservation created in Cycle 1
       const settleResult = await settleCreditReservation({ reservationId, options: { now: t1 } });
@@ -750,7 +750,7 @@ async function main() {
       // Since the reservation was from Cycle 1, its committed usage belongs to Cycle 1
       // and does NOT deduct from Cycle 2's monthly quota!
       assert(subAfterSettle.creditsUsed === 0, `Cycle 2 creditsUsed must be 0, got ${subAfterSettle.creditsUsed}`);
-      assert(subAfterSettle.creditsRemaining === 100, `Cycle 2 creditsRemaining must be 100, got ${subAfterSettle.creditsRemaining}`);
+      assert(subAfterSettle.creditsRemaining === 10, `Cycle 2 creditsRemaining must be 10, got ${subAfterSettle.creditsRemaining}`);
 
       // Verify Cycle 1 usage reflects 1 credit used
       const cycle1Usage = await prisma.aIUsageLog.aggregate({
@@ -797,7 +797,7 @@ async function main() {
       // User entitlement still deducts STALE_UNKNOWN reservation (preventing overdrafts)
       const subAtT1 = await getUserSubscription(userId, null, { now: t1 });
       assert(subAtT1.pendingCredits === 1, `pendingCredits must still be 1, got ${subAtT1.pendingCredits}`);
-      assert(subAtT1.creditsRemaining === 99, `creditsRemaining must still be 99, got ${subAtT1.creditsRemaining}`);
+      assert(subAtT1.creditsRemaining === 9, `creditsRemaining must still be 9, got ${subAtT1.creditsRemaining}`);
 
       // Step B: Advance clock by 25 hours (T2 = T0 + 25h)
       const t2 = new Date(t0.getTime() + 25 * 60 * 60 * 1000);
@@ -810,7 +810,7 @@ async function main() {
       // User entitlement now has 0 pendingCredits and creditsRemaining is restored
       const subAtT2 = await getUserSubscription(userId, null, { now: t2 });
       assert(subAtT2.pendingCredits === 0, `pendingCredits must be 0 after expiry, got ${subAtT2.pendingCredits}`);
-      assert(subAtT2.creditsRemaining === 100, `creditsRemaining must be 100 after expiry, got ${subAtT2.creditsRemaining}`);
+      assert(subAtT2.creditsRemaining === 10, `creditsRemaining must be 10 after expiry, got ${subAtT2.creditsRemaining}`);
 
       // Reconcile counter check
       const reconciled = await reconcilePendingCredits(userId);

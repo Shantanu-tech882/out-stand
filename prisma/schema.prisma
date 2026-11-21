@@ -264,7 +264,7 @@ model UserSubscription {
   id             String           @id @default(uuid())
   userId         String           @unique
   tier           SubscriptionTier @default(FREE)
-  monthlyCredits Int              @default(100)
+  monthlyCredits Int              @default(10)
   extraCredits   Int              @default(0)
   renewsAt       DateTime
   version        Int              @default(1)

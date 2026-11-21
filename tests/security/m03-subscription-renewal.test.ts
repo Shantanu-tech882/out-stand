@@ -102,7 +102,7 @@ const mockPrisma: any = {
         id: `sub_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
         userId: data.userId,
         tier: data.tier || "FREE",
-        monthlyCredits: data.monthlyCredits ?? 100,
+        monthlyCredits: data.monthlyCredits ?? 10,
         extraCredits: data.extraCredits ?? 0,
         pendingCredits: data.pendingCredits ?? 0,
         version: data.version ?? 1,
@@ -336,6 +336,7 @@ async function main() {
     setUserSubscriptionTier,
     downgradeSubscriptionToFree,
     getBillingCycleBoundaries,
+    addOneMonth,
     SUBSCRIPTION_ERROR_CODES,
     SubscriptionDatabaseError,
   } = subscriptionEngine;
@@ -387,10 +388,10 @@ async function main() {
 
     const sub = await setUserSubscriptionTier(userId, "PRO", { now: t0, paymentId: "pmt_t01" });
     assert.equal(sub.tier, "PRO");
-    assert.equal(sub.monthlyCredits, 1000);
+    assert.equal(sub.monthlyCredits, 500);
     assert.equal(sub.activePaymentId, "pmt_t01");
 
-    const expectedRenewsAt = new Date(t0.getTime() + 30 * 24 * 60 * 60 * 1000);
+    const expectedRenewsAt = addOneMonth(t0);
     assert.equal(sub.renewsAt.getTime(), expectedRenewsAt.getTime());
   });
 
@@ -421,7 +422,7 @@ async function main() {
 
     // Verify subscription was NOT extended or modified
     const current = await getUserSubscription(userId, null, { now: t15 });
-    const expectedExpiry = new Date(t0.getTime() + 30 * 24 * 60 * 60 * 1000);
+    const expectedExpiry = addOneMonth(t0);
     assert.equal(current.renewsAt.getTime(), expectedExpiry.getTime());
     assert.equal(current.activePaymentId, "pmt_t02_init");
   });
@@ -434,7 +435,7 @@ async function main() {
     const t0 = new Date("2026-03-01T10:00:00.000Z");
 
     const sub1 = await setUserSubscriptionTier(userId, "PRO", { now: t0, paymentId: "pmt_t03_1" });
-    const expected30d = new Date(t0.getTime() + 30 * 24 * 60 * 60 * 1000);
+    const expected30d = addOneMonth(t0);
     assert.equal(sub1.renewsAt.getTime(), expected30d.getTime());
 
     // 2nd purchase attempt while active must reject
@@ -467,7 +468,7 @@ async function main() {
     await setUserSubscriptionTier(userId, "PRO", { now: t0, paymentId: "pmt_t04_init" });
 
     const cycle1Start = t0;
-    const cycle1End = new Date(t0.getTime() + 30 * 24 * 60 * 60 * 1000);
+    const cycle1End = addOneMonth(t0);
 
     // Record 60 credits consumed in Cycle 1
     mockUsageLogs.push({
@@ -484,7 +485,7 @@ async function main() {
     const t15 = new Date("2026-03-16T10:00:00.000Z");
     const subBefore = await getUserSubscription(userId, null, { now: t15 });
     assert.equal(subBefore.creditsUsed, 60);
-    assert.equal(subBefore.creditsRemaining, 940);
+    assert.equal(subBefore.creditsRemaining, 440);
 
     // Renewal attempt on Day 15 MUST REJECT
     await assert.rejects(
@@ -495,10 +496,10 @@ async function main() {
     );
 
     // Check after rejected renewal attempt on Day 15:
-    // User must STILL have 940 credits remaining in Month 1, untouched cycle boundaries
+    // User must STILL have 440 credits remaining in Month 1, untouched cycle boundaries
     const subAfter = await getUserSubscription(userId, null, { now: t15 });
     assert.equal(subAfter.creditsUsed, 60);
-    assert.equal(subAfter.creditsRemaining, 940);
+    assert.equal(subAfter.creditsRemaining, 440);
     assert.equal(subAfter.billingCycleStart.getTime(), cycle1Start.getTime());
     assert.equal(subAfter.billingCycleEnd.getTime(), cycle1End.getTime());
     assert.equal(subAfter.activePaymentId, "pmt_t04_init");
@@ -521,9 +522,9 @@ async function main() {
     // After expiration, user can activate ULTRA!
     const subUltra = await setUserSubscriptionTier(userId, "ULTRA", { now: t35, paymentId: "pmt_t05_ultra" });
     assert.equal(subUltra.tier, "ULTRA");
-    assert.equal(subUltra.monthlyCredits, 5000);
+    assert.equal(subUltra.monthlyCredits, 1000);
     assert.equal(subUltra.activePaymentId, "pmt_t05_ultra");
-    const expectedExpiry = new Date(t35.getTime() + 30 * 24 * 60 * 60 * 1000);
+    const expectedExpiry = addOneMonth(t35);
     assert.equal(subUltra.renewsAt.getTime(), expectedExpiry.getTime());
   });
 
@@ -535,15 +536,15 @@ async function main() {
     const t0 = new Date("2026-03-01T10:00:00.000Z");
     await setUserSubscriptionTier(userId, "PRO", { now: t0, paymentId: "pmt_t06" });
 
-    // Advance clock to Day 31 (expired by 1 day)
-    const t31 = new Date("2026-04-01T10:00:00.000Z");
-    const subExpired = await getUserSubscription(userId, null, { now: t31 });
+    // Advance clock to Day 35 (expired by 5 days)
+    const t35 = new Date("2026-04-05T10:00:00.000Z");
+    const subExpired = await getUserSubscription(userId, null, { now: t35 });
 
     assert.equal(subExpired.tier, "FREE");
-    assert.equal(subExpired.monthlyCredits, 100);
+    assert.equal(subExpired.monthlyCredits, 10);
     assert.equal(subExpired.activePaymentId, null);
-    // Renewed 30 days from T31
-    const expectedFreeExpiry = new Date(t31.getTime() + 30 * 24 * 60 * 60 * 1000);
+    // Renewed 1 month from T35
+    const expectedFreeExpiry = addOneMonth(t35);
     assert.equal(subExpired.renewsAt.getTime(), expectedFreeExpiry.getTime());
   });
 
@@ -560,7 +561,7 @@ async function main() {
     const subRollover = await getUserSubscription(userId, null, { now: t35 });
 
     assert.equal(subRollover.tier, "FREE");
-    assert.equal(subRollover.monthlyCredits, 100);
+    assert.equal(subRollover.monthlyCredits, 10);
     assert.ok(subRollover.renewsAt > t35);
   });
 
@@ -591,8 +592,8 @@ async function main() {
     // Verify subscription remains PRO, expiry unchanged
     const current = await getUserSubscription(userId, null, { now: t10 });
     assert.equal(current.tier, "PRO");
-    assert.equal(current.monthlyCredits, 1000);
-    const expectedExpiry = new Date(t0.getTime() + 30 * 24 * 60 * 60 * 1000);
+    assert.equal(current.monthlyCredits, 500);
+    const expectedExpiry = addOneMonth(t0);
     assert.equal(current.renewsAt.getTime(), expectedExpiry.getTime());
     assert.equal(current.activePaymentId, "pmt_t08_pro");
   });
@@ -605,7 +606,7 @@ async function main() {
     const t0 = new Date("2026-03-01T10:00:00.000Z");
     await setUserSubscriptionTier(userId, "ULTRA", { now: t0, paymentId: "pmt_t09_ultra" });
 
-    const ultraExpiry = new Date(t0.getTime() + 30 * 24 * 60 * 60 * 1000);
+    const ultraExpiry = addOneMonth(t0);
 
     // Attempt downgrade to PRO on Day 10 while active
     const t10 = new Date("2026-03-11T10:00:00.000Z");
@@ -626,7 +627,7 @@ async function main() {
     // Verify subscription remains ULTRA with original expiry
     const current = await getUserSubscription(userId, null, { now: t10 });
     assert.equal(current.tier, "ULTRA");
-    assert.equal(current.monthlyCredits, 5000);
+    assert.equal(current.monthlyCredits, 1000);
     assert.equal(current.renewsAt.getTime(), ultraExpiry.getTime());
     assert.equal(current.activePaymentId, "pmt_t09_ultra");
   });
@@ -677,7 +678,7 @@ async function main() {
     const t0 = new Date("2026-03-01T10:00:00.000Z");
 
     await setUserSubscriptionTier(userId, "PRO", { now: t0, paymentId: "pmt_t11_active" });
-    const expectedExpiry = new Date(t0.getTime() + 30 * 24 * 60 * 60 * 1000);
+    const expectedExpiry = addOneMonth(t0);
 
     // Fulfillment attempt while active fails closed
     await assert.rejects(
@@ -713,7 +714,7 @@ async function main() {
     assert.equal(mockSubscriptions.has(userId), true);
     const sub = mockSubscriptions.get(userId)!;
     assert.equal(sub.tier, "PRO");
-    const expectedExpiry = new Date(t0.getTime() + 30 * 24 * 60 * 60 * 1000);
+    const expectedExpiry = addOneMonth(t0);
     assert.equal(sub.renewsAt.getTime(), expectedExpiry.getTime());
   });
 
@@ -740,8 +741,8 @@ async function main() {
     }
 
     const finalSub = await getUserSubscription(userId, null, { now: t0 });
-    // Expiry remains exactly t0 + 30 days (NEVER 60 or 90 days)
-    const expected30d = new Date(t0.getTime() + 30 * 24 * 60 * 60 * 1000);
+    // Expiry remains exactly t0 + 1 month (NEVER 2 or 3 months)
+    const expected30d = addOneMonth(t0);
     assert.equal(finalSub.renewsAt.getTime(), expected30d.getTime());
     assert.equal(finalSub.activePaymentId, "pmt_t13_init");
   });
@@ -1068,7 +1069,7 @@ async function main() {
 
     assert.ok(order.orderId);
     assert.equal(order.currency, "INR");
-    assert.equal(order.amount, 399);
+    assert.equal(order.amount, 800);
     assert.equal(order.credits, 500);
   });
 
@@ -1462,9 +1463,9 @@ async function main() {
     const userId = "user_m03_t27";
     const now = new Date();
 
-    // 1. Activate PRO subscription (1000 credits) valid for 30 days from now
+    // 1. Activate PRO subscription (500 credits) valid for 1 month from now
     await setUserSubscriptionTier(userId, "PRO", { now, paymentId: "pmt_t27" });
-    const expectedRenewsAt = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+    const expectedRenewsAt = addOneMonth(now);
 
     // 2. Simulate 150 credits committed usage in cycle
     mockUsageLogs.push({
@@ -1484,47 +1485,47 @@ async function main() {
     assert.equal(postSub.tier, "FREE");
     assert.equal(postSub.activePaymentId, null, "activePaymentId must be cleared");
     assert.equal(postSub.renewsAt.getTime(), expectedRenewsAt.getTime(), "renewsAt MUST be preserved");
-    assert.equal(postSub.monthlyCredits, 100);
-    // Total allowed = 100, creditsUsed = 150 -> creditsRemaining must be clamped to 0
+    assert.equal(postSub.monthlyCredits, 10);
+    // Total allowed = 10, creditsUsed = 150 -> creditsRemaining must be clamped to 0
     assert.equal(postSub.creditsUsed, 150);
     assert.equal(postSub.creditsRemaining, 0);
   });
 
   // -------------------------------------------------------------------------
-  // T28. Expiration downgrade semantics: resets renewsAt = now + 30 days, clears activePaymentId
+  // T28. Expiration downgrade semantics: resets renewsAt = 1 month from now, clears activePaymentId
   // -------------------------------------------------------------------------
   await runTest("T28. Expiration downgrade semantics: resets renewsAt = now + 30 days, clears activePaymentId", async () => {
     const userId = "user_m03_t28";
     const t0 = new Date("2026-01-01T10:00:00.000Z");
-    const tExpired = new Date("2026-02-05T10:00:00.000Z"); // > t0 + 30 days
+    const tExpired = new Date("2026-02-05T10:00:00.000Z"); // > t0 + 1 month
 
-    // Activate PRO subscription expiring on Jan 31
+    // Activate PRO subscription expiring on Feb 1
     await setUserSubscriptionTier(userId, "PRO", { now: t0, paymentId: "pmt_t28" });
 
     // User visits app after expiration
     const postExpirySub = await getUserSubscription(userId, null, { now: tExpired });
     assert.equal(postExpirySub.tier, "FREE");
     assert.equal(postExpirySub.activePaymentId, null, "activePaymentId must be cleared on expiration");
-    const expectedNewExpiry = new Date(tExpired.getTime() + 30 * 24 * 60 * 60 * 1000);
-    assert.equal(postExpirySub.renewsAt.getTime(), expectedNewExpiry.getTime(), "renewsAt must reset to now + 30 days");
-    assert.equal(postExpirySub.monthlyCredits, 100);
+    const expectedNewExpiry = addOneMonth(tExpired);
+    assert.equal(postExpirySub.renewsAt.getTime(), expectedNewExpiry.getTime(), "renewsAt must reset to 1 month from now");
+    assert.equal(postExpirySub.monthlyCredits, 10);
   });
 
   // -------------------------------------------------------------------------
-  // T29. FREE user quota rollover advances renewsAt in 30-day blocks and resets credits
+  // T29. FREE user quota rollover advances renewsAt in 1-month blocks and resets credits
   // -------------------------------------------------------------------------
   await runTest("T29. FREE user quota rollover advances renewsAt in 30-day blocks and resets credits", async () => {
     const userId = "user_m03_t29";
     const t0 = new Date("2026-01-01T10:00:00.000Z");
     const tRollover = new Date("2026-02-05T10:00:00.000Z");
 
-    // Initialize FREE user with renewsAt = Jan 31
+    // Initialize FREE user with renewsAt = Feb 1
     await setUserSubscriptionTier(userId, "FREE", { now: t0 });
 
     const postRolloverSub = await getUserSubscription(userId, null, { now: tRollover });
     assert.equal(postRolloverSub.tier, "FREE");
     assert.ok(postRolloverSub.renewsAt.getTime() > tRollover.getTime(), "nextRenewsAt must be in future");
-    assert.equal(postRolloverSub.monthlyCredits, 100);
+    assert.equal(postRolloverSub.monthlyCredits, 10);
   });
 
   // -------------------------------------------------------------------------
