@@ -12,6 +12,7 @@ import { RescheduleTaskModal } from "@/components/study/reschedule-task-modal";
 import { StartSessionModal } from "@/components/study/start-session-modal";
 import { AIModelSelector } from "@/components/study/ai-model-selector";
 import { useUserData } from "@/components/providers/user-data-provider";
+import { formatAcademicName } from "@/lib/utils";
 
 interface TaskItem {
   id: string;
@@ -377,7 +378,7 @@ export function PlanClient({
                     >
                       <div className="flex justify-between items-start mb-2 gap-2">
                         <span className="text-label-sm px-2 py-0.5 rounded bg-accent text-foreground font-medium border border-border">
-                          {task.subjectName || "General Study"}
+                          {formatAcademicName(task.subjectName || "General Study")}
                         </span>
                         <div className="flex items-center gap-2">
                           <Badge
@@ -431,7 +432,7 @@ export function PlanClient({
                             : "text-foreground"
                         }`}
                       >
-                        {task.title}
+                        {formatAcademicName(task.title)}
                       </h4>
 
                       <div className="flex items-center justify-between text-body-sm text-muted-foreground mt-2">
@@ -443,19 +444,15 @@ export function PlanClient({
                         </span>
                         <div className="flex gap-2">
                           {!task.completed && (
-                            <button
-                              onClick={() =>
-                                setSelectedTaskForSession({
-                                  id: task.id,
-                                  title: task.title || "Study Session",
-                                  subject: task.subjectName || "General Study",
-                                  durationMinutes: task.durationMinutes || 30,
-                                })
-                              }
-                              className="text-xs text-primary hover:underline font-semibold bg-primary/10 hover:bg-primary/20 px-2 py-0.5 rounded"
+                            <Link
+                              href={`/focus?taskId=${task.id}`}
+                              className="text-xs text-primary hover:underline font-semibold bg-primary/10 hover:bg-primary/20 px-2 py-0.5 rounded inline-flex items-center gap-1"
                             >
+                              <span className="material-symbols-outlined text-[13px]">
+                                play_arrow
+                              </span>
                               Start
-                            </button>
+                            </Link>
                           )}
                           <button
                             onClick={() =>
