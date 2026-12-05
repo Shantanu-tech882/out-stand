@@ -13,11 +13,16 @@ import { createClient as createSupabaseClient } from "@/lib/supabase/client";
 import {
   forgotPasswordSchema,
   type ForgotPasswordInput,
-  APP_NAME,
-  APP_TAGLINE,
 } from "@smartstudy/shared";
-import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import {
+  AuthPageShell,
+  AUTH_ERROR_CLASS,
+  AUTH_FIELD_ERROR_CLASS,
+  AUTH_INPUT_CLASS,
+  AUTH_LABEL_CLASS,
+  AUTH_LINK_CLASS,
+} from "@/components/auth/auth-shell";
 
 export default function ForgotPasswordPage() {
   const [authError, setAuthError] = useState<string | null>(null);
@@ -100,113 +105,85 @@ export default function ForgotPasswordPage() {
   };
 
   return (
-    <div className="min-h-screen w-full flex flex-col justify-center items-center px-margin-mobile py-xl bg-background">
-      <div className="w-full max-w-md space-y-6">
-        {/* Brand Header */}
-        <div className="text-center space-y-2">
-          <div className="inline-flex w-12 h-12 rounded-xl bg-primary items-center justify-center mb-2">
-            <span
-              className="material-symbols-outlined text-primary-foreground text-2xl"
-              style={{ fontVariationSettings: "'FILL' 1" }}
-            >
-              school
+    <AuthPageShell>
+      {submitted ? (
+        <div className="space-y-4 text-center">
+          <div className="inline-flex w-12 h-12 rounded-full bg-blue-500/15 text-blue-400 items-center justify-center mb-1">
+            <span className="material-symbols-outlined text-2xl">
+              mark_email_read
             </span>
           </div>
-          <h1 className="text-headline-lg font-bold text-foreground">
-            {APP_NAME}
-          </h1>
-          <p className="text-body-md text-muted-foreground">{APP_TAGLINE}</p>
-        </div>
-
-        {/* Card */}
-        <Card className="p-8">
-          {submitted ? (
-            <div className="space-y-4 text-center">
-              <div className="inline-flex w-12 h-12 rounded-full bg-primary/10 text-primary items-center justify-center mb-1">
-                <span className="material-symbols-outlined text-2xl">
-                  mark_email_read
-                </span>
-              </div>
-              <h2 className="text-headline-md font-semibold text-foreground">
-                Check your email
-              </h2>
-              <p className="text-body-sm text-muted-foreground">
-                If an account exists for that email address, we have sent a password
-                reset link. Please check your inbox and spam folder.
-              </p>
-              <div className="pt-4">
-                <Link href="/login">
-                  <Button variant="secondary" className="w-full h-12">
-                    Back to Sign In
-                  </Button>
-                </Link>
-              </div>
-            </div>
-          ) : (
-            <>
-              <h2 className="text-headline-md font-semibold text-foreground mb-2">
-                Forgot password?
-              </h2>
-              <p className="text-body-sm text-muted-foreground mb-6">
-                Enter your account email and we&apos;ll send you a link to reset your password.
-              </p>
-
-              {authError && (
-                <div className="mb-6 p-4 rounded-lg bg-destructive-container/20 border border-destructive/30 text-destructive text-body-sm">
-                  {authError}
-                </div>
-              )}
-
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  handleSubmit(onSubmit)(e);
-                }}
-                className="space-y-4"
+          <h2 className="text-headline-md font-semibold text-white">
+            Check your email
+          </h2>
+          <p className="text-body-sm text-slate-300">
+            If an account exists for that email address, we have sent a password
+            reset link. Please check your inbox and spam folder.
+          </p>
+          <div className="pt-4">
+            <Link href="/login" className="block">
+              <Button
+                variant="secondary"
+                className="w-full h-12 bg-white/10 border-white/20 hover:bg-white/15 text-white"
               >
-                <div className="space-y-1">
-                  <label
-                    htmlFor="email"
-                    className="block text-label-md text-foreground"
-                  >
-                    Email address
-                  </label>
-                  <input
-                    id="email"
-                    type="email"
-                    placeholder="student@university.edu"
-                    className="w-full px-4 py-3 rounded-lg bg-input border border-border text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                    {...register("email")}
-                  />
-                  {errors.email && (
-                    <p className="text-label-sm text-destructive mt-1">
-                      {errors.email.message}
-                    </p>
-                  )}
-                </div>
+                Back to Sign In
+              </Button>
+            </Link>
+          </div>
+        </div>
+      ) : (
+        <>
+          <h2 className="text-headline-md font-semibold text-white mb-2">
+            Forgot password?
+          </h2>
+          <p className="text-body-sm text-slate-300 mb-6">
+            Enter your account email and we&apos;ll send you a link to reset your password.
+          </p>
 
-                <Button
-                  type="submit"
-                  disabled={loading}
-                  className="w-full h-12 text-label-md mt-6"
-                >
-                  {loading ? "Sending link..." : "Send Reset Link"}
-                </Button>
-              </form>
+          {authError && <div className={AUTH_ERROR_CLASS}>{authError}</div>}
 
-              <div className="mt-6 text-center text-body-sm text-muted-foreground">
-                Remember your password?{" "}
-                <Link
-                  href="/login"
-                  className="text-primary font-semibold hover:underline"
-                >
-                  Sign in
-                </Link>
-              </div>
-            </>
-          )}
-        </Card>
-      </div>
-    </div>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleSubmit(onSubmit)(e);
+            }}
+            className="space-y-4"
+          >
+            <div className="space-y-1">
+              <label htmlFor="email" className={AUTH_LABEL_CLASS}>
+                Email address
+              </label>
+              <input
+                id="email"
+                type="email"
+                placeholder="student@university.edu"
+                className={AUTH_INPUT_CLASS}
+                {...register("email")}
+              />
+              {errors.email && (
+                <p className={AUTH_FIELD_ERROR_CLASS}>
+                  {errors.email.message}
+                </p>
+              )}
+            </div>
+
+            <Button
+              type="submit"
+              disabled={loading}
+              className="w-full h-12 text-label-md mt-6"
+            >
+              {loading ? "Sending link..." : "Send Reset Link"}
+            </Button>
+          </form>
+
+          <div className="mt-6 text-center text-body-sm text-slate-300">
+            Remember your password?{" "}
+            <Link href="/login" className={AUTH_LINK_CLASS}>
+              Sign in
+            </Link>
+          </div>
+        </>
+      )}
+    </AuthPageShell>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useForm } from "react-hook-form";
@@ -11,10 +11,17 @@ import {
   getFirebaseAuth,
 } from "@/lib/firebase/client";
 import { createUserWithEmailAndPassword } from "firebase/auth";
-import { signupSchema, type SignupInput, APP_NAME, APP_TAGLINE } from "@smartstudy/shared";
-import { Card } from "@/components/ui/card";
+import { signupSchema, type SignupInput } from "@smartstudy/shared";
 import { Button } from "@/components/ui/button";
 import { GoogleAuthSection } from "@/components/auth/google-auth-button";
+import {
+  AuthPageShell,
+  AUTH_ERROR_CLASS,
+  AUTH_FIELD_ERROR_CLASS,
+  AUTH_INPUT_CLASS,
+  AUTH_LABEL_CLASS,
+  AUTH_LINK_CLASS,
+} from "@/components/auth/auth-shell";
 
 export default function SignupPage() {
   const router = useRouter();
@@ -23,16 +30,9 @@ export default function SignupPage() {
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
 
-  const videoRef = useRef<HTMLVideoElement>(null);
-
   useEffect(() => {
     router.prefetch("/onboarding");
     router.prefetch("/dashboard");
-    if (videoRef.current) {
-      videoRef.current.defaultMuted = true;
-      videoRef.current.muted = true;
-      videoRef.current.play().catch(() => {});
-    }
   }, [router]);
 
   const {
@@ -147,154 +147,100 @@ export default function SignupPage() {
   };
 
   return (
-    <div className="relative min-h-screen w-full flex flex-col justify-center items-center px-margin-mobile py-xl overflow-hidden bg-black">
-      {/* Background Motion Video */}
-      <video
-        ref={videoRef}
-        src="/videos/auth-motion-bg.mp4"
-        autoPlay
-        loop
-        muted
-        playsInline
-        preload="auto"
-        className="fixed inset-0 h-full w-full object-cover scale-105 z-0 pointer-events-none"
+    <AuthPageShell>
+      <h2 className="text-headline-md font-semibold text-white mb-6">
+        Create your account
+      </h2>
+
+      {authError && <div className={AUTH_ERROR_CLASS}>{authError}</div>}
+
+      {infoMessage && (
+        <div className="mb-6 p-4 rounded-lg bg-blue-500/15 border border-blue-400/30 text-blue-100 text-body-sm">
+          {infoMessage}
+        </div>
+      )}
+
+      <GoogleAuthSection
+        onAuthError={setAuthError}
+        disabled={loading}
+        onLoadingChange={setGoogleLoading}
+        mode="signup"
       />
 
-      {/* Lightweight GPU-composited gradient overlay — NO backdrop-blur on full screen, light enough so the mountain sunrise is clearly visible */}
-      <div className="fixed inset-0 bg-gradient-to-b from-black/25 via-black/35 to-black/60 z-[1] pointer-events-none" />
-
-      <div className="relative z-10 w-full max-w-md space-y-6">
-        {/* Brand Header */}
-        <div className="text-center space-y-2">
-          <div className="inline-flex w-12 h-12 rounded-xl bg-primary items-center justify-center mb-2 shadow-lg shadow-primary/25">
-            <span
-              className="material-symbols-outlined text-primary-foreground text-2xl"
-              style={{ fontVariationSettings: "'FILL' 1" }}
-            >
-              school
-            </span>
-          </div>
-          <h1 className="text-headline-lg font-bold text-white drop-shadow-md">
-            {APP_NAME}
-          </h1>
-          <p className="text-body-md text-zinc-300 drop-shadow">{APP_TAGLINE}</p>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          handleSubmit(onSubmit)(e);
+        }}
+        className="space-y-4"
+      >
+        <div className="space-y-1">
+          <label htmlFor="email" className={AUTH_LABEL_CLASS}>
+            Email address
+          </label>
+          <input
+            id="email"
+            type="email"
+            placeholder="student@university.edu"
+            className={AUTH_INPUT_CLASS}
+            {...register("email")}
+          />
+          {errors.email && (
+            <p className={AUTH_FIELD_ERROR_CLASS}>{errors.email.message}</p>
+          )}
         </div>
 
-        {/* Signup Form Card */}
-        <Card className="p-8 bg-card/90 backdrop-blur-md border-border/60 shadow-2xl">
-          <h2 className="text-headline-md font-semibold text-foreground mb-6">
-            Create your account
-          </h2>
-
-          {authError && (
-            <div className="mb-6 p-4 rounded-lg bg-destructive-container/20 border border-destructive/30 text-destructive text-body-sm">
-              {authError}
-            </div>
-          )}
-
-          {infoMessage && (
-            <div className="mb-6 p-4 rounded-lg bg-primary-container/20 border border-primary/30 text-foreground text-body-sm">
-              {infoMessage}
-            </div>
-          )}
-
-          <GoogleAuthSection
-            onAuthError={setAuthError}
-            disabled={loading}
-            onLoadingChange={setGoogleLoading}
-            mode="signup"
+        <div className="space-y-1">
+          <label htmlFor="password" className={AUTH_LABEL_CLASS}>
+            Password
+          </label>
+          <input
+            id="password"
+            type="password"
+            placeholder="Minimum 6 characters"
+            className={AUTH_INPUT_CLASS}
+            {...register("password")}
           />
+          {errors.password && (
+            <p className={AUTH_FIELD_ERROR_CLASS}>
+              {errors.password.message}
+            </p>
+          )}
+        </div>
 
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              handleSubmit(onSubmit)(e);
-            }}
-            className="space-y-4"
-          >
-            <div className="space-y-1">
-              <label
-                htmlFor="email"
-                className="block text-label-md text-foreground"
-              >
-                Email address
-              </label>
-              <input
-                id="email"
-                type="email"
-                placeholder="student@university.edu"
-                className="w-full px-4 py-3 rounded-lg bg-input border border-border text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                {...register("email")}
-              />
-              {errors.email && (
-                <p className="text-label-sm text-destructive mt-1">
-                  {errors.email.message}
-                </p>
-              )}
-            </div>
+        <div className="space-y-1">
+          <label htmlFor="confirmPassword" className={AUTH_LABEL_CLASS}>
+            Confirm password
+          </label>
+          <input
+            id="confirmPassword"
+            type="password"
+            placeholder="Re-enter your password"
+            className={AUTH_INPUT_CLASS}
+            {...register("confirmPassword")}
+          />
+          {errors.confirmPassword && (
+            <p className={AUTH_FIELD_ERROR_CLASS}>
+              {errors.confirmPassword.message}
+            </p>
+          )}
+        </div>
 
-            <div className="space-y-1">
-              <label
-                htmlFor="password"
-                className="block text-label-md text-foreground"
-              >
-                Password
-              </label>
-              <input
-                id="password"
-                type="password"
-                placeholder="Minimum 6 characters"
-                className="w-full px-4 py-3 rounded-lg bg-input border border-border text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                {...register("password")}
-              />
-              {errors.password && (
-                <p className="text-label-sm text-destructive mt-1">
-                  {errors.password.message}
-                </p>
-              )}
-            </div>
+        <Button
+          type="submit"
+          disabled={loading || googleLoading}
+          className="w-full h-12 text-label-md mt-6"
+        >
+          {loading ? "Creating Account..." : "Create Account"}
+        </Button>
+      </form>
 
-            <div className="space-y-1">
-              <label
-                htmlFor="confirmPassword"
-                className="block text-label-md text-foreground"
-              >
-                Confirm password
-              </label>
-              <input
-                id="confirmPassword"
-                type="password"
-                placeholder="Re-enter your password"
-                className="w-full px-4 py-3 rounded-lg bg-input border border-border text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                {...register("confirmPassword")}
-              />
-              {errors.confirmPassword && (
-                <p className="text-label-sm text-destructive mt-1">
-                  {errors.confirmPassword.message}
-                </p>
-              )}
-            </div>
-
-            <Button
-              type="submit"
-              disabled={loading || googleLoading}
-              className="w-full h-12 text-label-md mt-6"
-            >
-              {loading ? "Creating Account..." : "Create Account"}
-            </Button>
-          </form>
-
-          <div className="mt-6 text-center text-body-sm text-muted-foreground">
-            Already have an account?{" "}
-            <Link
-              href="/login"
-              className="text-primary font-semibold hover:underline"
-            >
-              Sign in
-            </Link>
-          </div>
-        </Card>
+      <div className="mt-6 text-center text-body-sm text-slate-300">
+        Already have an account?{" "}
+        <Link href="/login" className={AUTH_LINK_CLASS}>
+          Sign in
+        </Link>
       </div>
-    </div>
+    </AuthPageShell>
   );
 }

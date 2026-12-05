@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useForm } from "react-hook-form";
@@ -11,10 +11,17 @@ import {
   getFirebaseAuth,
 } from "@/lib/firebase/client";
 import { signInWithEmailAndPassword } from "firebase/auth";
-import { loginSchema, type LoginInput, APP_NAME, APP_TAGLINE } from "@smartstudy/shared";
-import { Card } from "@/components/ui/card";
+import { loginSchema, type LoginInput } from "@smartstudy/shared";
 import { Button } from "@/components/ui/button";
 import { GoogleAuthSection } from "@/components/auth/google-auth-button";
+import {
+  AuthPageShell,
+  AUTH_ERROR_CLASS,
+  AUTH_FIELD_ERROR_CLASS,
+  AUTH_INPUT_CLASS,
+  AUTH_LABEL_CLASS,
+  AUTH_LINK_CLASS,
+} from "@/components/auth/auth-shell";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -22,16 +29,9 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
 
-  const videoRef = useRef<HTMLVideoElement>(null);
-
   useEffect(() => {
     router.prefetch("/dashboard");
     router.prefetch("/onboarding");
-    if (videoRef.current) {
-      videoRef.current.defaultMuted = true;
-      videoRef.current.muted = true;
-      videoRef.current.play().catch(() => {});
-    }
   }, [router]);
 
   const {
@@ -137,135 +137,84 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="relative min-h-screen w-full flex flex-col justify-center items-center px-margin-mobile py-xl overflow-hidden bg-black">
-      {/* Background Motion Video */}
-      <video
-        ref={videoRef}
-        src="/videos/auth-motion-bg.mp4"
-        autoPlay
-        loop
-        muted
-        playsInline
-        preload="auto"
-        className="fixed inset-0 h-full w-full object-cover scale-105 z-0 pointer-events-none"
+    <AuthPageShell>
+      <h2 className="text-headline-md font-semibold text-white mb-6">
+        Welcome back
+      </h2>
+
+      {authError && <div className={AUTH_ERROR_CLASS}>{authError}</div>}
+
+      <GoogleAuthSection
+        onAuthError={setAuthError}
+        disabled={loading}
+        onLoadingChange={setGoogleLoading}
+        mode="login"
       />
 
-      {/* Lightweight GPU-composited gradient overlay — NO backdrop-blur on full screen, light enough so the mountain sunrise is clearly visible */}
-      <div className="fixed inset-0 bg-gradient-to-b from-black/25 via-black/35 to-black/60 z-[1] pointer-events-none" />
-
-      <div className="relative z-10 w-full max-w-md space-y-6">
-        {/* Brand Header */}
-        <div className="text-center space-y-2">
-          <div className="inline-flex w-12 h-12 rounded-xl bg-primary items-center justify-center mb-2 shadow-lg shadow-primary/25">
-            <span
-              className="material-symbols-outlined text-primary-foreground text-2xl"
-              style={{ fontVariationSettings: "'FILL' 1" }}
-            >
-              school
-            </span>
-          </div>
-          <h1 className="text-headline-lg font-bold text-white drop-shadow-md">
-            {APP_NAME}
-          </h1>
-          <p className="text-body-md text-zinc-300 drop-shadow">{APP_TAGLINE}</p>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          handleSubmit(onSubmit)(e);
+        }}
+        className="space-y-4"
+      >
+        <div className="space-y-1">
+          <label htmlFor="email" className={AUTH_LABEL_CLASS}>
+            Email address
+          </label>
+          <input
+            id="email"
+            type="email"
+            placeholder="student@university.edu"
+            className={AUTH_INPUT_CLASS}
+            {...register("email")}
+          />
+          {errors.email && (
+            <p className={AUTH_FIELD_ERROR_CLASS}>{errors.email.message}</p>
+          )}
         </div>
 
-        {/* Login Form Card */}
-        <Card className="p-8 bg-card/90 backdrop-blur-md border-border/60 shadow-2xl">
-          <h2 className="text-headline-md font-semibold text-foreground mb-6">
-            Welcome back
-          </h2>
-
-          {authError && (
-            <div className="mb-6 p-4 rounded-lg bg-destructive-container/20 border border-destructive/30 text-destructive text-body-sm">
-              {authError}
-            </div>
-          )}
-
-          <GoogleAuthSection
-            onAuthError={setAuthError}
-            disabled={loading}
-            onLoadingChange={setGoogleLoading}
-            mode="login"
-          />
-
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              handleSubmit(onSubmit)(e);
-            }}
-            className="space-y-4"
-          >
-            <div className="space-y-1">
-              <label
-                htmlFor="email"
-                className="block text-label-md text-foreground"
-              >
-                Email address
-              </label>
-              <input
-                id="email"
-                type="email"
-                placeholder="student@university.edu"
-                className="w-full px-4 py-3 rounded-lg bg-input border border-border text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                {...register("email")}
-              />
-              {errors.email && (
-                <p className="text-label-sm text-destructive mt-1">
-                  {errors.email.message}
-                </p>
-              )}
-            </div>
-
-            <div className="space-y-1">
-              <div className="flex items-center justify-between">
-                <label
-                  htmlFor="password"
-                  className="block text-label-md text-foreground"
-                >
-                  Password
-                </label>
-                <Link
-                  href="/forgot-password"
-                  className="text-label-sm text-primary hover:underline"
-                >
-                  Forgot password?
-                </Link>
-              </div>
-              <input
-                id="password"
-                type="password"
-                placeholder="••••••••"
-                className="w-full px-4 py-3 rounded-lg bg-input border border-border text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                {...register("password")}
-              />
-              {errors.password && (
-                <p className="text-label-sm text-destructive mt-1">
-                  {errors.password.message}
-                </p>
-              )}
-            </div>
-
-            <Button
-              type="submit"
-              disabled={loading || googleLoading}
-              className="w-full h-12 text-label-md mt-6"
-            >
-              {loading ? "Signing in..." : "Sign In"}
-            </Button>
-          </form>
-
-          <div className="mt-6 text-center text-body-sm text-muted-foreground">
-            Don&apos;t have an account?{" "}
+        <div className="space-y-1">
+          <div className="flex items-center justify-between">
+            <label htmlFor="password" className={AUTH_LABEL_CLASS}>
+              Password
+            </label>
             <Link
-              href="/signup"
-              className="text-primary font-semibold hover:underline"
+              href="/forgot-password"
+              className={`text-label-sm ${AUTH_LINK_CLASS}`}
             >
-              Sign up
+              Forgot password?
             </Link>
           </div>
-        </Card>
+          <input
+            id="password"
+            type="password"
+            placeholder="••••••••"
+            className={AUTH_INPUT_CLASS}
+            {...register("password")}
+          />
+          {errors.password && (
+            <p className={AUTH_FIELD_ERROR_CLASS}>
+              {errors.password.message}
+            </p>
+          )}
+        </div>
+
+        <Button
+          type="submit"
+          disabled={loading || googleLoading}
+          className="w-full h-12 text-label-md mt-6"
+        >
+          {loading ? "Signing in..." : "Sign In"}
+        </Button>
+      </form>
+
+      <div className="mt-6 text-center text-body-sm text-slate-300">
+        Don&apos;t have an account?{" "}
+        <Link href="/signup" className={AUTH_LINK_CLASS}>
+          Sign up
+        </Link>
       </div>
-    </div>
+    </AuthPageShell>
   );
 }

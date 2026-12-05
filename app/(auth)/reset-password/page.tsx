@@ -17,11 +17,15 @@ import { createClient as createSupabaseClient } from "@/lib/supabase/client";
 import {
   resetPasswordSchema,
   type ResetPasswordInput,
-  APP_NAME,
-  APP_TAGLINE,
 } from "@smartstudy/shared";
-import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import {
+  AuthPageShell,
+  AUTH_ERROR_CLASS,
+  AUTH_FIELD_ERROR_CLASS,
+  AUTH_INPUT_CLASS,
+  AUTH_LABEL_CLASS,
+} from "@/components/auth/auth-shell";
 
 function ResetPasswordContent() {
   const searchParams = useSearchParams();
@@ -196,163 +200,135 @@ function ResetPasswordContent() {
   };
 
   return (
-    <div className="min-h-screen w-full flex flex-col justify-center items-center px-margin-mobile py-xl bg-background">
-      <div className="w-full max-w-md space-y-6">
-        {/* Brand Header */}
-        <div className="text-center space-y-2">
-          <div className="inline-flex w-12 h-12 rounded-xl bg-primary items-center justify-center mb-2">
-            <span
-              className="material-symbols-outlined text-primary-foreground text-2xl"
-              style={{ fontVariationSettings: "'FILL' 1" }}
-            >
-              school
+    <AuthPageShell>
+      {verifying ? (
+        <div className="py-12 text-center space-y-3">
+          <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-blue-400"></div>
+          <p className="text-body-sm text-slate-300">
+            Verifying password reset link...
+          </p>
+        </div>
+      ) : resetSuccess ? (
+        <div className="space-y-4 text-center">
+          <div className="inline-flex w-12 h-12 rounded-full bg-blue-500/15 text-blue-400 items-center justify-center mb-1">
+            <span className="material-symbols-outlined text-2xl">
+              check_circle
             </span>
           </div>
-          <h1 className="text-headline-lg font-bold text-foreground">
-            {APP_NAME}
-          </h1>
-          <p className="text-body-md text-muted-foreground">{APP_TAGLINE}</p>
+          <h2 className="text-headline-md font-semibold text-white">
+            Password Reset Successfully
+          </h2>
+          <p className="text-body-sm text-slate-300">
+            Your password has been updated. You can now sign in with your new
+            credentials.
+          </p>
+          <div className="pt-4">
+            <Button
+              variant="primary"
+              className="w-full h-12 text-label-md"
+              onClick={() => router.push("/login")}
+            >
+              Sign In
+            </Button>
+          </div>
         </div>
-
-        {/* Card */}
-        <Card className="p-8">
-          {verifying ? (
-            <div className="py-12 text-center space-y-3">
-              <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
-              <p className="text-body-sm text-muted-foreground">
-                Verifying password reset link...
-              </p>
-            </div>
-          ) : resetSuccess ? (
-            <div className="space-y-4 text-center">
-              <div className="inline-flex w-12 h-12 rounded-full bg-primary/10 text-primary items-center justify-center mb-1">
-                <span className="material-symbols-outlined text-2xl">
-                  check_circle
-                </span>
-              </div>
-              <h2 className="text-headline-md font-semibold text-foreground">
-                Password Reset Successfully
-              </h2>
-              <p className="text-body-sm text-muted-foreground">
-                Your password has been updated. You can now sign in with your new
-                credentials.
-              </p>
-              <div className="pt-4">
-                <Button
-                  variant="primary"
-                  className="w-full h-12 text-label-md"
-                  onClick={() => router.push("/login")}
-                >
-                  Sign In
-                </Button>
-              </div>
-            </div>
-          ) : !codeValid ? (
-            <div className="space-y-4 text-center">
-              <div className="inline-flex w-12 h-12 rounded-full bg-destructive/10 text-destructive items-center justify-center mb-1">
-                <span className="material-symbols-outlined text-2xl">
-                  error
-                </span>
-              </div>
-              <h2 className="text-headline-md font-semibold text-foreground">
-                Reset Link Invalid
-              </h2>
-              <p className="text-body-sm text-muted-foreground">
-                {authError ||
-                  "This reset link is invalid or has expired. Please request a new one."}
-              </p>
-              <div className="pt-4 space-y-2">
-                <Link href="/forgot-password">
-                  <Button variant="primary" className="w-full h-12">
-                    Request New Link
-                  </Button>
-                </Link>
-                <Link href="/login">
-                  <Button variant="secondary" className="w-full h-12">
-                    Back to Sign In
-                  </Button>
-                </Link>
-              </div>
-            </div>
-          ) : (
-            <>
-              <h2 className="text-headline-md font-semibold text-foreground mb-1">
-                Choose a new password
-              </h2>
-              <p className="text-body-sm text-muted-foreground mb-6">
-                {accountEmail
-                  ? `Setting a new password for ${accountEmail}`
-                  : "Enter and confirm your new password below."}
-              </p>
-
-              {authError && (
-                <div className="mb-6 p-4 rounded-lg bg-destructive-container/20 border border-destructive/30 text-destructive text-body-sm">
-                  {authError}
-                </div>
-              )}
-
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  handleSubmit(onSubmit)(e);
-                }}
-                className="space-y-4"
+      ) : !codeValid ? (
+        <div className="space-y-4 text-center">
+          <div className="inline-flex w-12 h-12 rounded-full bg-red-500/15 text-red-300 items-center justify-center mb-1">
+            <span className="material-symbols-outlined text-2xl">
+              error
+            </span>
+          </div>
+          <h2 className="text-headline-md font-semibold text-white">
+            Reset Link Invalid
+          </h2>
+          <p className="text-body-sm text-slate-300">
+            {authError ||
+              "This reset link is invalid or has expired. Please request a new one."}
+          </p>
+          <div className="pt-4 space-y-2">
+            <Link href="/forgot-password" className="block">
+              <Button variant="primary" className="w-full h-12">
+                Request New Link
+              </Button>
+            </Link>
+            <Link href="/login" className="block">
+              <Button
+                variant="secondary"
+                className="w-full h-12 bg-white/10 border-white/20 hover:bg-white/15 text-white"
               >
-                <div className="space-y-1">
-                  <label
-                    htmlFor="password"
-                    className="block text-label-md text-foreground"
-                  >
-                    New password
-                  </label>
-                  <input
-                    id="password"
-                    type="password"
-                    placeholder="Minimum 6 characters"
-                    className="w-full px-4 py-3 rounded-lg bg-input border border-border text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                    {...register("password")}
-                  />
-                  {errors.password && (
-                    <p className="text-label-sm text-destructive mt-1">
-                      {errors.password.message}
-                    </p>
-                  )}
-                </div>
+                Back to Sign In
+              </Button>
+            </Link>
+          </div>
+        </div>
+      ) : (
+        <>
+          <h2 className="text-headline-md font-semibold text-white mb-1">
+            Choose a new password
+          </h2>
+          <p className="text-body-sm text-slate-300 mb-6">
+            {accountEmail
+              ? `Setting a new password for ${accountEmail}`
+              : "Enter and confirm your new password below."}
+          </p>
 
-                <div className="space-y-1">
-                  <label
-                    htmlFor="confirmPassword"
-                    className="block text-label-md text-foreground"
-                  >
-                    Confirm new password
-                  </label>
-                  <input
-                    id="confirmPassword"
-                    type="password"
-                    placeholder="Re-enter your new password"
-                    className="w-full px-4 py-3 rounded-lg bg-input border border-border text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                    {...register("confirmPassword")}
-                  />
-                  {errors.confirmPassword && (
-                    <p className="text-label-sm text-destructive mt-1">
-                      {errors.confirmPassword.message}
-                    </p>
-                  )}
-                </div>
+          {authError && <div className={AUTH_ERROR_CLASS}>{authError}</div>}
 
-                <Button
-                  type="submit"
-                  disabled={loading}
-                  className="w-full h-12 text-label-md mt-6"
-                >
-                  {loading ? "Updating password..." : "Reset Password"}
-                </Button>
-              </form>
-            </>
-          )}
-        </Card>
-      </div>
-    </div>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleSubmit(onSubmit)(e);
+            }}
+            className="space-y-4"
+          >
+            <div className="space-y-1">
+              <label htmlFor="password" className={AUTH_LABEL_CLASS}>
+                New password
+              </label>
+              <input
+                id="password"
+                type="password"
+                placeholder="Minimum 6 characters"
+                className={AUTH_INPUT_CLASS}
+                {...register("password")}
+              />
+              {errors.password && (
+                <p className={AUTH_FIELD_ERROR_CLASS}>
+                  {errors.password.message}
+                </p>
+              )}
+            </div>
+
+            <div className="space-y-1">
+              <label htmlFor="confirmPassword" className={AUTH_LABEL_CLASS}>
+                Confirm new password
+              </label>
+              <input
+                id="confirmPassword"
+                type="password"
+                placeholder="Re-enter your new password"
+                className={AUTH_INPUT_CLASS}
+                {...register("confirmPassword")}
+              />
+              {errors.confirmPassword && (
+                <p className={AUTH_FIELD_ERROR_CLASS}>
+                  {errors.confirmPassword.message}
+                </p>
+              )}
+            </div>
+
+            <Button
+              type="submit"
+              disabled={loading}
+              className="w-full h-12 text-label-md mt-6"
+            >
+              {loading ? "Updating password..." : "Reset Password"}
+            </Button>
+          </form>
+        </>
+      )}
+    </AuthPageShell>
   );
 }
 
@@ -360,8 +336,8 @@ export default function ResetPasswordPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen w-full flex items-center justify-center bg-background">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+        <div className="min-h-screen w-full flex items-center justify-center">
+          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-400"></div>
         </div>
       }
     >

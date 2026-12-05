@@ -183,10 +183,10 @@ export function GoogleAuthSection({
     <div className="w-full space-y-4">
       {/* Account collision resolution panel */}
       {pendingLink && (
-        <div className="p-4 rounded-xl bg-accent/40 border border-border space-y-3 animate-in fade-in duration-200">
-          <div className="flex items-center gap-2 text-foreground font-semibold text-body-sm">
+        <div className="p-4 rounded-xl bg-white/10 border border-white/15 space-y-3 animate-in fade-in duration-200">
+          <div className="flex items-center gap-2 text-white font-semibold text-body-sm">
             <span
-              className="material-symbols-outlined text-primary text-xl"
+              className="material-symbols-outlined text-blue-400 text-xl"
               style={{ fontVariationSettings: "'FILL' 1" }}
             >
               link
@@ -194,12 +194,12 @@ export function GoogleAuthSection({
             <span>Link Google to Existing Account</span>
           </div>
 
-          <p className="text-body-sm text-muted-foreground">
-            An account for <strong>{pendingLink.email}</strong> was previously registered with a password. Enter your password to securely link your Google account.
+          <p className="text-body-sm text-slate-300">
+            An account for <strong className="text-white">{pendingLink.email}</strong> was previously registered with a password. Enter your password to securely link your Google account.
           </p>
 
           {linkError && (
-            <div className="p-2.5 rounded-lg bg-destructive-container/20 border border-destructive/30 text-destructive text-body-sm">
+            <div className="p-2.5 rounded-lg bg-red-500/15 border border-red-400/30 text-red-200 text-body-sm">
               {linkError}
             </div>
           )}
@@ -213,7 +213,7 @@ export function GoogleAuthSection({
                 value={linkPassword}
                 onChange={(e) => setLinkPassword(e.target.value)}
                 autoFocus
-                className="w-full px-3.5 py-2.5 rounded-lg bg-input border border-border text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring text-body-sm"
+                className="w-full px-3.5 py-2.5 rounded-lg bg-slate-900/60 border border-white/15 text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-400/70 focus:border-blue-400/50 text-body-sm"
               />
             </div>
 
@@ -236,7 +236,7 @@ export function GoogleAuthSection({
                   setLinkPassword("");
                   setLinkError(null);
                 }}
-                className="text-label-sm"
+                className="border-white/20 text-slate-200 hover:bg-white/10 text-label-sm"
               >
                 Cancel
               </Button>
@@ -251,20 +251,19 @@ export function GoogleAuthSection({
         variant="secondary"
         disabled={disabled || googleLoading || linkLoading}
         onClick={handleGoogleSignIn}
-        className="w-full h-12 flex items-center justify-center gap-3 border-border hover:bg-accent text-foreground transition-all"
+        className="w-full h-12 flex items-center justify-center gap-3 bg-white/10 border-white/20 hover:bg-white/15 text-white transition-all"
       >
         <GoogleIcon className="w-5 h-5 shrink-0" />
         <span className="font-medium text-label-md">{buttonText}</span>
       </Button>
 
       {/* Visual divider */}
-      <div className="relative flex items-center justify-center my-4">
-        <div className="absolute inset-0 flex items-center">
-          <div className="w-full border-t border-border" />
-        </div>
-        <span className="relative px-3 bg-card text-label-sm text-muted-foreground">
+      <div className="flex items-center gap-3 my-4">
+        <div className="h-px flex-1 bg-white/15" />
+        <span className="text-label-sm text-slate-300">
           or continue with email
         </span>
+        <div className="h-px flex-1 bg-white/15" />
       </div>
     </div>
   );
