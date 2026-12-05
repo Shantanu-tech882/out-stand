@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { createClient as createSupabaseClient } from "@/lib/supabase/client";
 import {
   isFirebaseClientConfigured,
   getFirebaseAuth,
@@ -26,7 +25,6 @@ import {
 export default function SignupPage() {
   const router = useRouter();
   const [authError, setAuthError] = useState<string | null>(null);
-  const [infoMessage, setInfoMessage] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
 
@@ -45,100 +43,76 @@ export default function SignupPage() {
 
   const onSubmit = async (data: SignupInput) => {
     setAuthError(null);
-    setInfoMessage(null);
     setLoading(true);
 
     try {
-      // 1. Primary path: Firebase Authentication
-      if (isFirebaseClientConfigured()) {
-        try {
-          const auth = getFirebaseAuth();
-          const userCredential = await createUserWithEmailAndPassword(
-            auth,
-            data.email,
-            data.password
-          );
-
-          // Exchange ID token for secure HttpOnly __session cookie
-          const idToken = await userCredential.user.getIdToken();
-          const sessionRes = await fetch("/api/auth/session", {
-            method: "POST",
-            headers: {
-              Authorization: `Bearer ${idToken}`,
-            },
-          });
-
-          if (!sessionRes.ok) {
-            const errData = await sessionRes.json().catch(() => ({}));
-            throw new Error(errData.error || "Failed to establish secure session");
-          }
-
-          const sessionData = await sessionRes.json().catch(() => ({}));
-          if (sessionData.onboardingCompleted === false) {
-            router.replace("/onboarding");
-          } else {
-            router.replace("/dashboard");
-          }
-          router.refresh();
-          return;
-        } catch (firebaseErr: unknown) {
-          const errCode = (firebaseErr as { code?: string })?.code;
-          const rawMessage = (firebaseErr as Error)?.message || "";
-
-          if (errCode === "auth/email-already-in-use") {
-            setAuthError("An account with this email address already exists.");
-          } else if (errCode === "auth/weak-password") {
-            setAuthError("Password is too weak. Please use at least 6 characters.");
-          } else if (errCode === "auth/invalid-email") {
-            setAuthError("Please enter a valid email address.");
-          } else if (errCode === "auth/too-many-requests") {
-            setAuthError("Too many attempts. Please try again later.");
-          } else if (
-            errCode === "auth/unauthorized-domain" ||
-            rawMessage.includes("auth/unauthorized-domain")
-          ) {
-            setAuthError("Google Sign-In is not enabled for this domain/IP. Please sign in with email and password.");
-          } else if (
-            errCode === "auth/popup-closed-by-user" ||
-            errCode === "auth/cancelled-popup-request"
-          ) {
-            setAuthError(null);
-          } else {
-            let message = rawMessage || "Failed to create account. Please try again.";
-            if (/Firebase:\s*Error/i.test(message)) {
-              message = "Failed to create account. Please try again.";
-            }
-            setAuthError(message);
-          }
-          setLoading(false);
-          return;
-        }
-      }
-
-      // 2. Compatibility path: Supabase Authentication (only if Firebase is not configured)
-      const supabase = createSupabaseClient();
-      const { data: signUpData, error } = await supabase.auth.signUp({
-        email: data.email,
-        password: data.password,
-      });
-
-      if (error) {
-        setAuthError(error.message);
+      if (!isFirebaseClientConfigured()) {
+        setAuthError("Authentication is not configured. Please verify Firebase client settings.");
         setLoading(false);
         return;
       }
 
-      // Distinguish between two Supabase states:
-      // A) Email confirmation DISABLED -> session returned -> proceed to onboarding
-      // B) Email confirmation ENABLED  -> session may be null -> prompt user to confirm email
-      if (signUpData.session) {
-        router.replace("/onboarding");
-        router.refresh();
-      } else {
-        setInfoMessage(
-          "Your account has been created. Please check your email to confirm your account before signing in."
+      try {
+        const auth = getFirebaseAuth();
+        const userCredential = await createUserWithEmailAndPassword(
+          auth,
+          data.email,
+          data.password
         );
+
+        // Exchange ID token for secure HttpOnly __session cookie
+        const idToken = await userCredential.user.getIdToken();
+        const sessionRes = await fetch("/api/auth/session", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${idToken}`,
+          },
+        });
+
+        if (!sessionRes.ok) {
+          const errData = await sessionRes.json().catch(() => ({}));
+          throw new Error(errData.error || "Failed to establish secure session");
+        }
+
+        const sessionData = await sessionRes.json().catch(() => ({}));
+        if (sessionData.onboardingCompleted === false) {
+          router.replace("/onboarding");
+        } else {
+          router.replace("/dashboard");
+        }
+        router.refresh();
+        return;
+      } catch (firebaseErr: unknown) {
+        const errCode = (firebaseErr as { code?: string })?.code;
+        const rawMessage = (firebaseErr as Error)?.message || "";
+
+        if (errCode === "auth/email-already-in-use") {
+          setAuthError("An account with this email address already exists.");
+        } else if (errCode === "auth/weak-password") {
+          setAuthError("Password is too weak. Please use at least 6 characters.");
+        } else if (errCode === "auth/invalid-email") {
+          setAuthError("Please enter a valid email address.");
+        } else if (errCode === "auth/too-many-requests") {
+          setAuthError("Too many attempts. Please try again later.");
+        } else if (
+          errCode === "auth/unauthorized-domain" ||
+          rawMessage.includes("auth/unauthorized-domain")
+        ) {
+          setAuthError("Google Sign-In is not enabled for this domain/IP. Please sign in with email and password.");
+        } else if (
+          errCode === "auth/popup-closed-by-user" ||
+          errCode === "auth/cancelled-popup-request"
+        ) {
+          setAuthError(null);
+        } else {
+          let message = rawMessage || "Failed to create account. Please try again.";
+          if (/Firebase:\s*Error/i.test(message)) {
+            message = "Failed to create account. Please try again.";
+          }
+          setAuthError(message);
+        }
         setLoading(false);
+        return;
       }
     } catch {
       setAuthError("An unexpected error occurred. Please try again.");
@@ -153,12 +127,6 @@ export default function SignupPage() {
       </h2>
 
       {authError && <div className={AUTH_ERROR_CLASS}>{authError}</div>}
-
-      {infoMessage && (
-        <div className="mb-6 p-4 rounded-lg bg-blue-500/15 border border-blue-400/30 text-blue-100 text-body-sm">
-          {infoMessage}
-        </div>
-      )}
 
       <GoogleAuthSection
         onAuthError={setAuthError}

@@ -4,12 +4,11 @@ import { useTheme } from "next-themes";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { createClient } from "@/lib/supabase/client";
 import {
   isFirebaseClientConfigured,
   getFirebaseAuth,
 } from "@/lib/firebase/client";
-import { signOut as firebaseSignOut } from "firebase/auth";
+import { onAuthStateChanged, signOut as firebaseSignOut } from "firebase/auth";
 import { PageHeader } from "@/components/layout/page-header";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -38,31 +37,23 @@ export default function SettingsPage() {
   useEffect(() => {
     setMounted(true);
 
-    // 1. Check Firebase current user
+    let unsubscribe: (() => void) | undefined;
     if (isFirebaseClientConfigured()) {
       try {
         const auth = getFirebaseAuth();
-        if (auth.currentUser) {
-          if (auth.currentUser.email) setUserEmail(auth.currentUser.email);
-          setUserId(auth.currentUser.uid);
-          getStoredAvatar(auth.currentUser.uid).then((stored) => {
+        const applyUser = (fbUser: typeof auth.currentUser) => {
+          if (!fbUser) return;
+          if (fbUser.email) setUserEmail(fbUser.email);
+          setUserId(fbUser.uid);
+          getStoredAvatar(fbUser.uid).then((stored) => {
             if (stored) setAvatar(stored);
           });
-        }
+        };
+
+        applyUser(auth.currentUser);
+        unsubscribe = onAuthStateChanged(auth, applyUser);
       } catch {}
     }
-
-    // 2. Compatibility check: Supabase current user
-    const supabase = createClient();
-    supabase.auth.getUser().then(({ data }) => {
-      if (data.user) {
-        setUserEmail((prev) => prev || data.user.email || null);
-        setUserId((prev) => prev || data.user.id);
-        getStoredAvatar(data.user.id).then((stored) => {
-          if (stored) setAvatar(stored);
-        });
-      }
-    });
 
     fetch("/api/onboarding")
       .then((res) => res.json())
@@ -73,6 +64,10 @@ export default function SettingsPage() {
         }
       })
       .catch(() => {});
+
+    return () => {
+      if (unsubscribe) unsubscribe();
+    };
   }, []);
 
   useEffect(() => {
@@ -100,12 +95,6 @@ export default function SettingsPage() {
         const auth = getFirebaseAuth();
         await firebaseSignOut(auth);
       }
-    } catch {}
-
-    // 3. Sign out Supabase client for full cleanup
-    try {
-      const supabase = createClient();
-      await supabase.auth.signOut();
     } catch {}
 
     router.push("/login");

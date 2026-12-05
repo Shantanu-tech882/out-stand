@@ -13,7 +13,6 @@ import {
   verifyPasswordResetCode,
   confirmPasswordReset,
 } from "firebase/auth";
-import { createClient as createSupabaseClient } from "@/lib/supabase/client";
 import {
   resetPasswordSchema,
   type ResetPasswordInput,
@@ -40,7 +39,6 @@ function ResetPasswordContent() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [resetSuccess, setResetSuccess] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [isSupabaseRecovery, setIsSupabaseRecovery] = useState(false);
 
   const {
     register,
@@ -55,20 +53,6 @@ function ResetPasswordContent() {
 
     async function verifyCode() {
       if (!oobCode) {
-        // Check if there is an active Supabase recovery session
-        try {
-          const supabase = createSupabaseClient();
-          const { data } = await supabase.auth.getSession();
-          if (data.session) {
-            if (isMounted) {
-              setIsSupabaseRecovery(true);
-              setCodeValid(true);
-              setVerifying(false);
-            }
-            return;
-          }
-        } catch {}
-
         if (isMounted) {
           setVerifying(false);
           setCodeValid(false);
@@ -77,65 +61,40 @@ function ResetPasswordContent() {
         return;
       }
 
-      // Verify Firebase reset code
-      if (isFirebaseClientConfigured()) {
-        try {
-          const auth = getFirebaseAuth();
-          const email = await verifyPasswordResetCode(auth, oobCode);
-          if (isMounted) {
-            setAccountEmail(email);
-            setCodeValid(true);
-            setVerifying(false);
-          }
-          return;
-        } catch (err: unknown) {
-          const errCode = (err as { code?: string })?.code;
-          let msg = "Invalid or expired password reset link. Please request a new one.";
-          if (errCode === "auth/expired-action-code") {
-            msg = "This password reset link has expired. Please request a new one.";
-          } else if (errCode === "auth/invalid-action-code") {
-            msg = "This password reset link is invalid or has already been used.";
-          } else if (errCode === "auth/user-disabled") {
-            msg = "This user account has been disabled. Please contact support.";
-          }
-
-          // Fall back to check Supabase recovery
-          try {
-            const supabase = createSupabaseClient();
-            const { error: sbError } = await supabase.auth.exchangeCodeForSession(oobCode);
-            if (!sbError && isMounted) {
-              setIsSupabaseRecovery(true);
-              setCodeValid(true);
-              setVerifying(false);
-              return;
-            }
-          } catch {}
-
-          if (isMounted) {
-            setAuthError(msg);
-            setCodeValid(false);
-            setVerifying(false);
-          }
-          return;
+      if (!isFirebaseClientConfigured()) {
+        if (isMounted) {
+          setAuthError("Password reset is unavailable because authentication is not configured.");
+          setCodeValid(false);
+          setVerifying(false);
         }
+        return;
       }
 
-      // Supabase-only verification fallback
       try {
-        const supabase = createSupabaseClient();
-        const { error } = await supabase.auth.exchangeCodeForSession(oobCode);
-        if (!error && isMounted) {
-          setIsSupabaseRecovery(true);
+        const auth = getFirebaseAuth();
+        const email = await verifyPasswordResetCode(auth, oobCode);
+        if (isMounted) {
+          setAccountEmail(email);
           setCodeValid(true);
           setVerifying(false);
-          return;
         }
-      } catch {}
+        return;
+      } catch (err: unknown) {
+        const errCode = (err as { code?: string })?.code;
+        let msg = "Invalid or expired password reset link. Please request a new one.";
+        if (errCode === "auth/expired-action-code") {
+          msg = "This password reset link has expired. Please request a new one.";
+        } else if (errCode === "auth/invalid-action-code") {
+          msg = "This password reset link is invalid or has already been used.";
+        } else if (errCode === "auth/user-disabled") {
+          msg = "This user account has been disabled. Please contact support.";
+        }
 
-      if (isMounted) {
-        setAuthError("Unable to verify reset link. Please request a new one.");
-        setCodeValid(false);
-        setVerifying(false);
+        if (isMounted) {
+          setAuthError(msg);
+          setCodeValid(false);
+          setVerifying(false);
+        }
       }
     }
 
@@ -151,29 +110,14 @@ function ResetPasswordContent() {
     setLoading(true);
 
     try {
-      if (isSupabaseRecovery) {
-        // Supabase recovery path
-        const supabase = createSupabaseClient();
-        const { error } = await supabase.auth.updateUser({
-          password: data.password,
-        });
-
-        if (error) {
-          setAuthError(error.message);
-          setLoading(false);
-          return;
-        }
-
-        // Sign out Supabase recovery session so user signs in cleanly
-        await supabase.auth.signOut();
-        setResetSuccess(true);
+      if (!oobCode) {
+        setAuthError("Missing action code. Please request a new reset link.");
         setLoading(false);
         return;
       }
 
-      // Firebase recovery path
-      if (!oobCode) {
-        setAuthError("Missing action code. Please request a new reset link.");
+      if (!isFirebaseClientConfigured()) {
+        setAuthError("Password reset is unavailable because authentication is not configured.");
         setLoading(false);
         return;
       }

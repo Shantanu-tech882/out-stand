@@ -9,7 +9,6 @@ import {
   getFirebaseAuth,
 } from "@/lib/firebase/client";
 import { sendPasswordResetEmail } from "firebase/auth";
-import { createClient as createSupabaseClient } from "@/lib/supabase/client";
 import {
   forgotPasswordSchema,
   type ForgotPasswordInput,
@@ -44,61 +43,51 @@ export default function ForgotPasswordPage() {
     try {
       const email = data.email.trim();
 
-      // 1. Primary path: Firebase Authentication
-      if (isFirebaseClientConfigured()) {
-        try {
-          const auth = getFirebaseAuth();
-          await sendPasswordResetEmail(auth, email);
+      if (!isFirebaseClientConfigured()) {
+        setAuthError("Password reset is unavailable because authentication is not configured.");
+        setLoading(false);
+        return;
+      }
+
+      try {
+        const auth = getFirebaseAuth();
+        await sendPasswordResetEmail(auth, email);
+        setSubmitted(true);
+        setLoading(false);
+        return;
+      } catch (firebaseErr: unknown) {
+        const errCode = (firebaseErr as { code?: string })?.code;
+
+        // Prevent user enumeration: treat "user not found" as generic success
+        if (
+          errCode === "auth/user-not-found" ||
+          errCode === "auth/invalid-email"
+        ) {
           setSubmitted(true);
           setLoading(false);
           return;
-        } catch (firebaseErr: unknown) {
-          const errCode = (firebaseErr as { code?: string })?.code;
+        }
 
-          // Prevent user enumeration: treat "user not found" as generic success
-          if (
-            errCode === "auth/user-not-found" ||
-            errCode === "auth/invalid-email"
-          ) {
-            setSubmitted(true);
-            setLoading(false);
-            return;
-          }
-
-          if (errCode === "auth/too-many-requests") {
-            setAuthError("Too many attempts. Please try again later.");
-            setLoading(false);
-            return;
-          }
-
-          if (errCode === "auth/network-request-failed") {
-            setAuthError("Network error. Please check your internet connection.");
-            setLoading(false);
-            return;
-          }
-
-          setAuthError(
-            (firebaseErr as Error)?.message ||
-              "Failed to send password reset email. Please try again."
-          );
+        if (errCode === "auth/too-many-requests") {
+          setAuthError("Too many attempts. Please try again later.");
           setLoading(false);
           return;
         }
-      }
 
-      // 2. Compatibility path: Supabase Authentication (ONLY when Firebase is NOT configured)
-      try {
-        const supabase = createSupabaseClient();
-        await supabase.auth.resetPasswordForEmail(email);
-      } catch {
-        // Ignored to prevent enumeration
-      }
+        if (errCode === "auth/network-request-failed") {
+          setAuthError("Network error. Please check your internet connection.");
+          setLoading(false);
+          return;
+        }
 
-      // Always show generic success for unconfigured Firebase (Supabase compatibility)
-      setSubmitted(true);
-      setLoading(false);
+        setAuthError(
+          (firebaseErr as Error)?.message ||
+            "Failed to send password reset email. Please try again."
+        );
+        setLoading(false);
+        return;
+      }
     } catch {
-      // Generic error handling
       setSubmitted(true);
       setLoading(false);
     }

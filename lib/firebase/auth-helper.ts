@@ -1,11 +1,11 @@
 /**
  * lib/firebase/auth-helper.ts
  *
- * Firebase Authentication Helper for SmartStudy AI (Server-Side).
+ * Server-Side Authentication Helper for SmartStudy AI (Firebase Auth).
  *
- * In Phase 2:
- * Exposes the Firebase-specific authentication helper getFirebaseAuthenticatedUser(),
- * and re-exports the unified dual-auth bridge getAuthenticatedUser() for forward-compatibility.
+ * Extracts and verifies user identity exclusively via Firebase Authentication:
+ * 1. Mobile / API clients: Authorization: Bearer <Firebase ID Token>
+ * 2. Web clients: HTTP-only __session cookie
  */
 
 import { headers, cookies } from "next/headers";
@@ -18,19 +18,20 @@ import { FIREBASE_SESSION_COOKIE_NAME } from "./auth-constants";
 
 export { FIREBASE_SESSION_COOKIE_NAME } from "./auth-constants";
 
-export {
-  getAuthenticatedUser,
-  inspectJwtIssuer,
-  type AuthUserResult,
-  type AuthMethod,
-  type AuthHelperOptions,
-} from "../supabase/auth-helper";
+export type AuthMethod = "firebase" | "bearer" | "cookie" | "none";
 
 export interface AuthenticatedUser {
-  id: string; // Firebase UID (or mapped Supabase UUID), matching Prisma userId
+  id: string; // Firebase UID matching Prisma userId
   email: string | null;
   emailVerified: boolean;
   email_verified?: boolean;
+  [key: string]: unknown;
+}
+
+export interface AuthUserResult {
+  user: AuthenticatedUser | null;
+  error: Error | null;
+  authMethod: AuthMethod;
 }
 
 export interface FirebaseAuthUserResult {
@@ -39,20 +40,226 @@ export interface FirebaseAuthUserResult {
   authMethod: "bearer" | "cookie" | "none";
 }
 
+export interface DecodedFirebaseTokenLike {
+  uid: string;
+  email?: string | null;
+  email_verified?: boolean;
+}
+
+export interface AuthHelperOptions {
+  verifyFirebaseIdToken?: (token: string) => Promise<DecodedFirebaseTokenLike>;
+  verifyFirebaseSessionCookie?: (cookie: string) => Promise<DecodedFirebaseTokenLike>;
+}
+
+/**
+ * Safely inspects the unverified payload claims of a JWT to determine whether it
+ * matches Firebase issuer claims. Never used for authorization — only to validate
+ * token structure before cryptographic verification.
+ */
+export function inspectJwtIssuer(token: string): "firebase" | "unknown" {
+  const parts = token.split(".");
+  if (parts.length !== 3) {
+    return "unknown";
+  }
+
+  try {
+    const payloadJson = Buffer.from(parts[1], "base64url").toString("utf-8");
+    const payload = JSON.parse(payloadJson);
+
+    if (
+      (typeof payload.iss === "string" &&
+        (payload.iss.startsWith("https://securetoken.google.com/") ||
+          payload.iss === "https://accounts.google.com")) ||
+      (typeof payload.firebase === "object" && payload.firebase !== null)
+    ) {
+      return "firebase";
+    }
+  } catch {
+    return "unknown";
+  }
+
+  return "unknown";
+}
+
+function readAuthorizationHeader(request?: Request): string | null {
+  if (request?.headers) {
+    const header = request.headers.get("authorization");
+    if (header) return header;
+  }
+
+  try {
+    return headers().get("authorization");
+  } catch {
+    // headers() may throw outside of a Next.js request context
+    return null;
+  }
+}
+
+function readSessionCookie(request?: Request): { value: string | null; malformed: boolean } {
+  if (request?.headers) {
+    const cookieHeader = request.headers.get("cookie");
+    if (cookieHeader) {
+      const match = cookieHeader.match(
+        new RegExp(`(?:^|;\\s*)${FIREBASE_SESSION_COOKIE_NAME}=([^;]*)`)
+      );
+      if (match) {
+        try {
+          return { value: decodeURIComponent(match[1]), malformed: false };
+        } catch {
+          return { value: null, malformed: true };
+        }
+      }
+    }
+  }
+
+  try {
+    const value = cookies().get(FIREBASE_SESSION_COOKIE_NAME)?.value || null;
+    return { value, malformed: false };
+  } catch {
+    // cookies() may throw outside of a Next.js request context
+    return { value: null, malformed: false };
+  }
+}
+
+function normalizeFirebaseUser(decoded: DecodedFirebaseTokenLike): AuthenticatedUser {
+  const isVerified = Boolean(decoded.email_verified);
+  return {
+    id: decoded.uid,
+    email: decoded.email || null,
+    emailVerified: isVerified,
+    email_verified: isVerified,
+  };
+}
+
 /**
  * Extracts and verifies the authenticated user from a Request or Next.js server context
- * strictly using Firebase Authentication (ID Token or Session Cookie).
- *
- * Verification order:
- * 1. Mobile Authorization: Bearer <idToken>
- * 2. Web Session Cookie: __session (HTTP-only)
- *
- * @param request - Optional standard Request object
+ * using Firebase Authentication (ID Token or __session cookie).
+ */
+export async function getAuthenticatedUser(
+  request?: Request,
+  options?: AuthHelperOptions
+): Promise<AuthUserResult> {
+  // 1. Authorization: Bearer <Firebase ID Token>
+  const authHeader = readAuthorizationHeader(request);
+  if (authHeader) {
+    if (!authHeader.toLowerCase().startsWith("bearer")) {
+      return {
+        user: null,
+        error: new Error("Malformed Authorization header: must use Bearer scheme"),
+        authMethod: "none",
+      };
+    }
+
+    const token = authHeader.substring(6).trim();
+    if (!token) {
+      return {
+        user: null,
+        error: new Error("Empty Bearer token"),
+        authMethod: "none",
+      };
+    }
+
+    if (token.split(".").length !== 3) {
+      return {
+        user: null,
+        error: new Error("Malformed JWT token structure"),
+        authMethod: "none",
+      };
+    }
+
+    if (!options?.verifyFirebaseIdToken && !isFirebaseAdminConfigured()) {
+      return {
+        user: null,
+        error: new Error("[Firebase Admin] Firebase Admin SDK is not configured in environment."),
+        authMethod: "none",
+      };
+    }
+
+    try {
+      const verifyFn = options?.verifyFirebaseIdToken || verifyIdToken;
+      const decoded = await verifyFn(token);
+
+      if (decoded?.uid) {
+        return {
+          user: normalizeFirebaseUser(decoded),
+          error: null,
+          authMethod: "firebase",
+        };
+      }
+
+      return {
+        user: null,
+        error: new Error("Firebase token verification produced empty user"),
+        authMethod: "none",
+      };
+    } catch (err: unknown) {
+      return {
+        user: null,
+        error: err instanceof Error ? err : new Error(String(err)),
+        authMethod: "none",
+      };
+    }
+  }
+
+  // 2. Web Session Cookie (__session)
+  const { value: sessionCookie, malformed } = readSessionCookie(request);
+  if (malformed) {
+    return {
+      user: null,
+      error: new Error("Malformed Firebase session cookie"),
+      authMethod: "none",
+    };
+  }
+
+  if (sessionCookie) {
+    if (!options?.verifyFirebaseSessionCookie && !isFirebaseAdminConfigured()) {
+      return {
+        user: null,
+        error: new Error("[Firebase Admin] Firebase Admin SDK is not configured in environment."),
+        authMethod: "none",
+      };
+    }
+
+    try {
+      const verifyFn = options?.verifyFirebaseSessionCookie || verifySessionCookie;
+      const decoded = await verifyFn(sessionCookie);
+
+      if (decoded?.uid) {
+        return {
+          user: normalizeFirebaseUser(decoded),
+          error: null,
+          authMethod: "firebase",
+        };
+      }
+
+      return {
+        user: null,
+        error: new Error("Firebase session verification produced empty user"),
+        authMethod: "none",
+      };
+    } catch (err: unknown) {
+      return {
+        user: null,
+        error: err instanceof Error ? err : new Error(String(err)),
+        authMethod: "none",
+      };
+    }
+  }
+
+  return {
+    user: null,
+    error: new Error("Missing authentication credentials"),
+    authMethod: "none",
+  };
+}
+
+/**
+ * Extracts and verifies the authenticated user from a Request or Next.js server context
+ * using Firebase Authentication, reporting the specific transport channel ("bearer" | "cookie").
  */
 export async function getFirebaseAuthenticatedUser(
   request?: Request
 ): Promise<FirebaseAuthUserResult> {
-  // If Firebase Admin credentials are not yet configured in environment, fail gracefully
   if (!isFirebaseAdminConfigured()) {
     return {
       user: null,
@@ -61,92 +268,48 @@ export async function getFirebaseAuthenticatedUser(
     };
   }
 
-  // 1. Try extracting Bearer ID token from Request or Next.js headers (Mobile)
-  let authHeader: string | null = null;
-
-  if (request?.headers) {
-    authHeader = request.headers.get("authorization");
-  }
-
-  if (!authHeader) {
-    try {
-      const headerStore = headers();
-      authHeader = headerStore.get("authorization");
-    } catch {
-      // headers() may throw if called outside of request context
-    }
-  }
-
-  if (authHeader?.startsWith("Bearer ") || authHeader?.startsWith("bearer ")) {
+  const authHeader = readAuthorizationHeader(request);
+  if (authHeader?.toLowerCase().startsWith("bearer ")) {
     const token = authHeader.substring(7).trim();
     if (token) {
       try {
         const decoded = await verifyIdToken(token);
-          const isVerified = Boolean(decoded.email_verified);
-          return {
-            user: {
-              id: decoded.uid,
-              email: decoded.email || null,
-              emailVerified: isVerified,
-              email_verified: isVerified,
-            },
-            error: null,
-            authMethod: "bearer",
-          };
+        return {
+          user: normalizeFirebaseUser(decoded),
+          error: null,
+          authMethod: "bearer",
+        };
       } catch (err: unknown) {
-        const error = err instanceof Error ? err : new Error(String(err));
         return {
           user: null,
-          error,
+          error: err instanceof Error ? err : new Error(String(err)),
           authMethod: "none",
         };
       }
     }
   }
 
-  // 2. Fall back to cookie-based session verification (Web)
-  let sessionCookie: string | null = null;
-
-  if (request?.headers) {
-    const cookieHeader = request.headers.get("cookie");
-    if (cookieHeader) {
-      const match = cookieHeader.match(
-        new RegExp(`(?:^|;\\s*)${FIREBASE_SESSION_COOKIE_NAME}=([^;]*)`)
-      );
-      if (match) {
-        sessionCookie = decodeURIComponent(match[1]);
-      }
-    }
-  }
-
-  if (!sessionCookie) {
-    try {
-      const cookieStore = cookies();
-      sessionCookie = cookieStore.get(FIREBASE_SESSION_COOKIE_NAME)?.value || null;
-    } catch {
-      // cookies() may throw outside request context
-    }
+  const { value: sessionCookie, malformed } = readSessionCookie(request);
+  if (malformed) {
+    return {
+      user: null,
+      error: new Error("Malformed Firebase session cookie"),
+      authMethod: "none",
+    };
   }
 
   if (sessionCookie) {
     try {
       const decoded = await verifySessionCookie(sessionCookie);
-      const isVerified = Boolean(decoded.email_verified);
       return {
-        user: {
-          id: decoded.uid,
-          email: decoded.email || null,
-          emailVerified: isVerified,
-          email_verified: isVerified,
-        },
+        user: normalizeFirebaseUser(decoded),
         error: null,
         authMethod: "cookie",
       };
     } catch (err: unknown) {
-      const error = err instanceof Error ? err : new Error(String(err));
       return {
         user: null,
-        error,
+        error: err instanceof Error ? err : new Error(String(err)),
         authMethod: "none",
       };
     }

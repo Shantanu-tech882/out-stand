@@ -101,16 +101,16 @@ export function PlanClient({
         dayIndex === 0
           ? "SUN"
           : dayIndex === 1
-          ? "MON"
-          : dayIndex === 2
-          ? "TUE"
-          : dayIndex === 3
-          ? "WED"
-          : dayIndex === 4
-          ? "THU"
-          : dayIndex === 5
-          ? "FRI"
-          : "SAT";
+            ? "MON"
+            : dayIndex === 2
+              ? "TUE"
+              : dayIndex === 3
+                ? "WED"
+                : dayIndex === 4
+                  ? "THU"
+                  : dayIndex === 5
+                    ? "FRI"
+                    : "SAT";
 
       if (groupedTasks[dayName]) {
         groupedTasks[dayName].push(task);
@@ -227,17 +227,16 @@ export function PlanClient({
           disabled={generating}
         >
           <span
-            className={`material-symbols-outlined text-[18px] ${
-              generating ? "animate-spin" : ""
-            }`}
+            className={`material-symbols-outlined text-[18px] ${generating ? "animate-spin" : ""
+              }`}
           >
             {generating ? "sync" : "auto_awesome"}
           </span>
           {generating
             ? "Generating AI Plan..."
             : activePlan
-            ? "Regenerate AI Plan"
-            : "Generate AI Plan"}
+              ? "Regenerate AI Plan"
+              : "Generate AI Plan"}
         </Button>
         <Button onClick={() => setIsRescheduleOpen(true)}>
           <span className="material-symbols-outlined text-[18px]">
@@ -264,9 +263,8 @@ export function PlanClient({
             className="gap-1.5"
           >
             <span
-              className={`material-symbols-outlined text-[16px] ${
-                generating ? "animate-spin" : ""
-              }`}
+              className={`material-symbols-outlined text-[16px] ${generating ? "animate-spin" : ""
+                }`}
             >
               {generating ? "sync" : "auto_awesome"}
             </span>
@@ -372,9 +370,8 @@ export function PlanClient({
                   dayTasks.map((task) => (
                     <Card
                       key={task.id}
-                      className={`p-md transition-all hover:border-primary duration-200 group relative overflow-hidden border-border bg-card ${
-                        task.completed ? "opacity-60" : ""
-                      }`}
+                      className={`p-md transition-all hover:border-primary duration-200 group relative overflow-hidden border-border bg-card ${task.completed ? "opacity-60" : ""
+                        }`}
                     >
                       <div className="flex justify-between items-start mb-2 gap-2">
                         <span className="text-label-sm px-2 py-0.5 rounded bg-accent text-foreground font-medium border border-border">
@@ -386,10 +383,10 @@ export function PlanClient({
                               task.completed
                                 ? "success"
                                 : task.priority === "HIGH"
-                                ? "high"
-                                : task.priority === "REVIEW"
-                                ? "review"
-                                : "medium"
+                                  ? "high"
+                                  : task.priority === "REVIEW"
+                                    ? "review"
+                                    : "medium"
                             }
                           >
                             {task.completed
@@ -401,16 +398,14 @@ export function PlanClient({
                               handleToggleTask(task.id, task.completed)
                             }
                             className="text-muted-foreground hover:text-primary transition-colors"
-                            aria-label={`Mark ${task.title} as ${
-                              task.completed ? "incomplete" : "complete"
-                            }`}
+                            aria-label={`Mark ${task.title} as ${task.completed ? "incomplete" : "complete"
+                              }`}
                           >
                             <span
-                              className={`material-symbols-outlined text-[20px] ${
-                                task.completed
+                              className={`material-symbols-outlined text-[20px] ${task.completed
                                   ? "text-primary"
                                   : "text-muted-foreground"
-                              }`}
+                                }`}
                               style={{
                                 fontVariationSettings: task.completed
                                   ? "'FILL' 1"
@@ -426,11 +421,10 @@ export function PlanClient({
                       </div>
 
                       <h4
-                        className={`text-body-md font-semibold mb-1 ${
-                          task.completed
+                        className={`text-body-md font-semibold mb-1 ${task.completed
                             ? "text-muted-foreground line-through decoration-border"
                             : "text-foreground"
-                        }`}
+                          }`}
                       >
                         {formatAcademicName(task.title)}
                       </h4>

@@ -3,12 +3,11 @@
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { createClient } from "@/lib/supabase/client";
 import {
   isFirebaseClientConfigured,
   getFirebaseAuth,
 } from "@/lib/firebase/client";
-import { signOut as firebaseSignOut } from "firebase/auth";
+import { onAuthStateChanged, signOut as firebaseSignOut } from "firebase/auth";
 import { APP_NAME } from "@smartstudy/shared";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -38,8 +37,6 @@ export function TopBar() {
 
   const userName = profile?.name || null;
 
-  const userCheckedRef = useRef(false);
-
   useEffect(() => {
     // Hydration-safe initial avatar load on client after mount
     const storedSync = getStoredAvatarSync(userId);
@@ -47,35 +44,27 @@ export function TopBar() {
   }, [userId]);
 
   useEffect(() => {
-    if (userCheckedRef.current) return;
-    userCheckedRef.current = true;
+    if (!isFirebaseClientConfigured()) return;
 
-    // 1. Check Firebase current user
-    if (isFirebaseClientConfigured()) {
-      try {
-        const auth = getFirebaseAuth();
-        if (auth.currentUser) {
-          if (auth.currentUser.email) setUserEmail(auth.currentUser.email);
-          setUserId(auth.currentUser.uid);
-          getStoredAvatar(auth.currentUser.uid).then((stored) => {
-            if (stored) setAvatar(stored);
-          });
-          return;
-        }
-      } catch {}
-    }
-
-    // 2. Compatibility check: Supabase current user
-    const supabase = createClient();
-    supabase.auth.getUser().then(({ data }) => {
-      if (data.user) {
-        setUserEmail(data.user.email || null);
-        setUserId(data.user.id);
-        getStoredAvatar(data.user.id).then((stored) => {
+    let unsubscribe: (() => void) | undefined;
+    try {
+      const auth = getFirebaseAuth();
+      const applyUser = (fbUser: typeof auth.currentUser) => {
+        if (!fbUser) return;
+        if (fbUser.email) setUserEmail(fbUser.email);
+        setUserId(fbUser.uid);
+        getStoredAvatar(fbUser.uid).then((stored) => {
           if (stored) setAvatar(stored);
         });
-      }
-    });
+      };
+
+      applyUser(auth.currentUser);
+      unsubscribe = onAuthStateChanged(auth, applyUser);
+    } catch {}
+
+    return () => {
+      if (unsubscribe) unsubscribe();
+    };
   }, []);
 
   useEffect(() => {
@@ -118,12 +107,6 @@ export function TopBar() {
         const auth = getFirebaseAuth();
         await firebaseSignOut(auth);
       }
-    } catch {}
-
-    // 3. Sign out Supabase client for full cleanup
-    try {
-      const supabase = createClient();
-      await supabase.auth.signOut();
     } catch {}
 
     router.push("/login");

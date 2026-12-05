@@ -3,25 +3,22 @@
  *
  * Phase 2 Server Authentication Abstraction Test Suite.
  *
- * Verifies the dual-authentication bridge in lib/supabase/auth-helper.ts:
- * 1. Valid Firebase Bearer token authentication
- * 2. Invalid Firebase token failure semantics (no silent fallthrough)
- * 3. Expired Firebase token failure semantics
- * 4. Malformed Authorization headers (Basic auth, empty token, non-3-part token)
- * 5. Missing authentication credentials
- * 6. Valid Supabase authentication (Bearer token & web cookie)
- * 7. Invalid Supabase authentication failure
+ * Verifies Firebase-only authentication in lib/firebase/auth-helper.ts:
+ * 1. inspectJwtIssuer identifies Firebase vs non-Firebase tokens
+ * 2. Valid Firebase Bearer token authentication (authMethod='firebase')
+ * 3. Invalid Firebase token failure semantics
+ * 4. Expired Firebase token failure semantics
+ * 5. Malformed Authorization headers (Basic auth, empty token, non-3-part token)
+ * 6. Missing authentication credentials
+ * 7. Firebase __session cookie verification & invalid cookie failure
  * 8. Firebase UID to user.id mapping compatibility
- * 9. Explicit authMethod = "firebase"
- * 10. Explicit authMethod = "supabase"
- * 11. Firebase __session cookie verification & invalid cookie failure
  */
 
 import assert from "node:assert/strict";
 import {
   getAuthenticatedUser,
   inspectJwtIssuer,
-} from "../../lib/supabase/auth-helper";
+} from "../../lib/firebase/auth-helper";
 
 let passedTests = 0;
 let failedTests = 0;
@@ -49,7 +46,7 @@ function createMockJwt(payload: Record<string, unknown>): string {
 
 async function runAllTests() {
   console.log("==================================================");
-  console.log("RUNNING SERVER AUTH ABSTRACTION TESTS (PHASE 2)");
+  console.log("RUNNING SERVER AUTH ABSTRACTION TESTS (FIREBASE)");
   console.log("==================================================\n");
 
   const mockFirebaseToken = createMockJwt({
@@ -60,17 +57,9 @@ async function runAllTests() {
     email_verified: true,
   });
 
-  const mockSupabaseToken = createMockJwt({
-    iss: "https://fhqwqrvmswuhkryiwzrq.supabase.co/auth/v1",
-    aud: "authenticated",
-    sub: "supabase-uuid-987-654",
-    email: "legacy@smartstudy.ai",
-  });
-
   // TEST 1: Inspect JWT Issuer router
-  await runTest("1. inspectJwtIssuer correctly identifies Firebase vs Supabase tokens", () => {
+  await runTest("1. inspectJwtIssuer identifies Firebase vs non-Firebase tokens", () => {
     assert.strictEqual(inspectJwtIssuer(mockFirebaseToken), "firebase");
-    assert.strictEqual(inspectJwtIssuer(mockSupabaseToken), "supabase");
     assert.strictEqual(inspectJwtIssuer("invalid.token"), "unknown");
     assert.strictEqual(inspectJwtIssuer(createMockJwt({ iss: "https://other.com" })), "unknown");
   });
@@ -101,26 +90,17 @@ async function runAllTests() {
     assert.strictEqual(result.authMethod, "firebase");
   });
 
-  // TEST 3: Invalid Firebase token failure semantics (MUST NOT fall through to Supabase)
-  await runTest("3. Invalid Firebase token fails immediately without falling through to Supabase", async () => {
+  // TEST 3: Invalid Firebase token failure semantics
+  await runTest("3. Invalid Firebase token fails clearly with authMethod='none'", async () => {
     const req = new Request("http://localhost:3000/api/tasks", {
       headers: {
         Authorization: `Bearer ${mockFirebaseToken}`,
       },
     });
 
-    let supabaseVerifierCalled = false;
-
     const result = await getAuthenticatedUser(req, {
       verifyFirebaseIdToken: async () => {
         throw new Error("Firebase ID token has invalid signature");
-      },
-      verifySupabaseToken: async () => {
-        supabaseVerifierCalled = true;
-        return {
-          data: { user: { id: "fake_fallback_id" } as any },
-          error: null,
-        };
       },
     });
 
@@ -128,11 +108,6 @@ async function runAllTests() {
     assert.strictEqual(result.authMethod, "none");
     assert.ok(result.error instanceof Error);
     assert.ok(result.error.message.includes("invalid signature"));
-    assert.strictEqual(
-      supabaseVerifierCalled,
-      false,
-      "Supabase verifier MUST NOT be called when a Firebase token fails verification"
-    );
   });
 
   // TEST 4: Expired Firebase token failure semantics
@@ -188,12 +163,7 @@ async function runAllTests() {
   // TEST 6: Missing credentials
   await runTest("6. Missing credentials returns unauthenticated result without throwing", async () => {
     const req = new Request("http://localhost:3000/api/tasks");
-    const result = await getAuthenticatedUser(req, {
-      verifySupabaseCookie: async () => ({
-        data: { user: null },
-        error: null,
-      }),
-    });
+    const result = await getAuthenticatedUser(req);
 
     assert.strictEqual(result.user, null);
     assert.strictEqual(result.authMethod, "none");
@@ -201,91 +171,8 @@ async function runAllTests() {
     assert.ok(result.error.message.includes("Missing authentication credentials"));
   });
 
-  // TEST 7: Valid Supabase Bearer authentication (Mobile compatibility)
-  await runTest("7. Valid Supabase Bearer token returns authenticated user with authMethod='supabase'", async () => {
-    const req = new Request("http://localhost:3000/api/tasks", {
-      headers: {
-        Authorization: `Bearer ${mockSupabaseToken}`,
-      },
-    });
-
-    const result = await getAuthenticatedUser(req, {
-      verifySupabaseToken: async (token) => {
-        assert.strictEqual(token, mockSupabaseToken);
-        return {
-          data: {
-            user: {
-              id: "supabase-uuid-987-654",
-              email: "legacy@smartstudy.ai",
-            } as any,
-          },
-          error: null,
-        };
-      },
-    });
-
-    assert.ok(result.user, "User must be returned");
-    assert.strictEqual(result.user.id, "supabase-uuid-987-654");
-    assert.strictEqual(result.user.email, "legacy@smartstudy.ai");
-    assert.strictEqual(result.error, null);
-    assert.strictEqual(result.authMethod, "supabase");
-  });
-
-  // TEST 8: Valid Supabase Cookie authentication (Web compatibility)
-  await runTest("8. Valid Supabase cookie session returns authenticated user with authMethod='supabase'", async () => {
-    const req = new Request("http://localhost:3000/api/tasks", {
-      headers: {
-        Cookie: "sb-access-token=mock_session_token",
-      },
-    });
-
-    const result = await getAuthenticatedUser(req, {
-      verifySupabaseCookie: async () => ({
-        data: {
-          user: {
-            id: "supabase-web-uuid-111",
-            email: "web@smartstudy.ai",
-          } as any,
-        },
-        error: null,
-      }),
-    });
-
-    assert.ok(result.user);
-    assert.strictEqual(result.user.id, "supabase-web-uuid-111");
-    assert.strictEqual(result.authMethod, "supabase");
-    assert.strictEqual(result.error, null);
-  });
-
-  // TEST 9: Invalid Supabase token fails immediately
-  await runTest("9. Invalid Supabase token fails without fallback to Firebase", async () => {
-    const req = new Request("http://localhost:3000/api/tasks", {
-      headers: {
-        Authorization: `Bearer ${mockSupabaseToken}`,
-      },
-    });
-
-    let firebaseVerifierCalled = false;
-
-    const result = await getAuthenticatedUser(req, {
-      verifySupabaseToken: async () => ({
-        data: { user: null },
-        error: { message: "Invalid or expired Supabase token" },
-      }),
-      verifyFirebaseIdToken: async () => {
-        firebaseVerifierCalled = true;
-        return { uid: "fake_fb_id" };
-      },
-    });
-
-    assert.strictEqual(result.user, null);
-    assert.strictEqual(result.authMethod, "none");
-    assert.ok(result.error instanceof Error);
-    assert.strictEqual(firebaseVerifierCalled, false, "Firebase must not be called when Supabase token fails");
-  });
-
-  // TEST 10: Firebase Web Session Cookie verification
-  await runTest("10. Valid Firebase __session cookie returns authenticated user with authMethod='firebase'", async () => {
+  // TEST 7: Firebase Web Session Cookie verification
+  await runTest("7. Valid Firebase __session cookie returns authenticated user with authMethod='firebase'", async () => {
     const req = new Request("http://localhost:3000/api/tasks", {
       headers: {
         Cookie: "__session=mock_firebase_session_cookie_string",
@@ -310,33 +197,27 @@ async function runAllTests() {
     assert.strictEqual(result.error, null);
   });
 
-  // TEST 11: Invalid Firebase Web Session Cookie fails strictly
-  await runTest("11. Invalid Firebase __session cookie fails immediately without falling through", async () => {
+  // TEST 8: Invalid Firebase Web Session Cookie fails strictly
+  await runTest("8. Invalid Firebase __session cookie fails strictly without falling through", async () => {
     const req = new Request("http://localhost:3000/api/tasks", {
       headers: {
-        Cookie: "__session=invalid_cookie; sb-access-token=valid_sb",
+        Cookie: "__session=invalid_cookie",
       },
     });
-
-    let supabaseCookieCalled = false;
 
     const result = await getAuthenticatedUser(req, {
       verifyFirebaseSessionCookie: async () => {
         throw new Error("Firebase session cookie revoked or invalid");
       },
-      verifySupabaseCookie: async () => {
-        supabaseCookieCalled = true;
-        return { data: { user: { id: "sb_user" } as any }, error: null };
-      },
     });
 
     assert.strictEqual(result.user, null);
     assert.strictEqual(result.authMethod, "none");
-    assert.strictEqual(supabaseCookieCalled, false, "Supabase cookie must not be evaluated if Firebase session cookie was presented and invalid");
+    assert.ok(result.error?.message.includes("revoked or invalid"));
   });
 
-  // TEST 12: Firebase UID user mapping compatibility with Prisma
-  await runTest("12. Firebase UID directly maps to user.id matching Prisma userId String", async () => {
+  // TEST 9: Firebase UID user mapping compatibility with Prisma
+  await runTest("9. Firebase UID directly maps to user.id matching Prisma userId String", async () => {
     const req = new Request("http://localhost:3000/api/tasks", {
       headers: {
         Authorization: `Bearer ${mockFirebaseToken}`,
@@ -351,10 +232,8 @@ async function runAllTests() {
     });
 
     assert.ok(result.user);
-    // Confirm the returned object has the exact contract shape required by all 28 API routes
     assert.strictEqual(typeof result.user.id, "string");
     assert.strictEqual(result.user.id, "5b8f2a1e-7c9d-4e3f-b2a1-e7c9d4e3fb2a");
-    // Verify an arbitrary API route operation:
     const queryClause = { userId: result.user.id };
     assert.strictEqual(queryClause.userId, "5b8f2a1e-7c9d-4e3f-b2a1-e7c9d4e3fb2a");
   });

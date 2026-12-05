@@ -15,12 +15,12 @@
  * 9. Session cookie verification in getAuthenticatedUser
  * 10. DELETE /api/auth/session clears session cookie (Max-Age=0)
  * 11. Middleware protected vs public route redirection logic
- * 12. Supabase compatibility fallback continues to function
+ * 12. Missing __session cookie rejects cleanly without legacy fallback
  */
 
 import assert from "node:assert/strict";
 import { POST as sessionPost, DELETE as sessionDelete } from "../../app/api/auth/session/route";
-import { getAuthenticatedUser } from "../../lib/supabase/auth-helper";
+import { getAuthenticatedUser } from "../../lib/firebase/auth-helper";
 import {
   parseGoogleAuthError,
   getGoogleAuthProvider,
@@ -370,30 +370,19 @@ async function runAllTests() {
     assert.deepStrictEqual(checkRouteAccess("/dashboard", true), { action: "proceed" });
   });
 
-  // TEST 13: Supabase compatibility remains functional
-  await runTest("13. Supabase fallback remains active when __session is absent", async () => {
+  // TEST 13: Requests without __session cookie fail cleanly (Firebase-only)
+  await runTest("13. Missing __session cookie fails closed without legacy cookie fallback", async () => {
     const req = new Request("http://localhost:3000/api/tasks", {
       headers: {
-        Cookie: "sb-mock-token=supabase_cookie_val",
+        Cookie: "sb-mock-token=legacy_cookie_val",
       },
     });
 
-    const result = await getAuthenticatedUser(req, {
-      verifySupabaseCookie: async () => ({
-        data: {
-          user: {
-            id: "supabase-legacy-uuid-444",
-            email: "legacy_user@smartstudy.ai",
-          } as any,
-        },
-        error: null,
-      }),
-    });
+    const result = await getAuthenticatedUser(req);
 
-    assert.ok(result.user);
-    assert.strictEqual(result.user.id, "supabase-legacy-uuid-444");
-    assert.strictEqual(result.authMethod, "supabase");
-    assert.strictEqual(result.error, null);
+    assert.strictEqual(result.user, null);
+    assert.strictEqual(result.authMethod, "none");
+    assert.ok(result.error instanceof Error);
   });
 
   // TEST 14: Google Auth provider configuration

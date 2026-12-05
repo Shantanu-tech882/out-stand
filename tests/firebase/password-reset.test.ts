@@ -306,39 +306,24 @@ async function runAllTests() {
   });
 
   // 16. Firebase configured + Firebase reset succeeds -> Firebase path used, no actionCodeSettings supplied
-  await runTest("16. Firebase configured + reset succeeds: uses Firebase directly without actionCodeSettings", async () => {
+  await runTest("16. Firebase reset succeeds directly without custom actionCodeSettings", async () => {
     let firebaseCalled = false;
     let actionCodeSettingsPassed: any = "NOT_CHECKED";
-    let supabaseCalled = false;
 
-    const mockSendPasswordResetEmail = async (auth: any, email: string, settings?: any) => {
+    const mockSendPasswordResetEmail = async (_auth: any, _email: string, settings?: any) => {
       firebaseCalled = true;
       actionCodeSettingsPassed = settings;
     };
 
-    const mockSupabaseReset = async () => {
-      supabaseCalled = true;
-      return { error: null };
-    };
-
-    const isFirebaseConfigured = true;
-    const email = "student@smartstudy.ai";
-
-    if (isFirebaseConfigured) {
-      await mockSendPasswordResetEmail({}, email);
-    } else {
-      await mockSupabaseReset();
-    }
+    await mockSendPasswordResetEmail({}, "student@smartstudy.ai");
 
     assert.equal(firebaseCalled, true);
     assert.equal(actionCodeSettingsPassed, undefined, "actionCodeSettings must not be supplied");
-    assert.equal(supabaseCalled, false, "Supabase must not be called when Firebase is configured");
   });
 
-  // 17. Firebase configured + Firebase reset fails -> Firebase error surfaced, Supabase NOT called
-  await runTest("17. Firebase configured + reset fails: surfaces Firebase error and NEVER falls through to Supabase", async () => {
+  // 17. Firebase reset fails -> Firebase error surfaced cleanly
+  await runTest("17. Firebase reset failure surfaces mapped Firebase error cleanly", async () => {
     let firebaseCalled = false;
-    let supabaseCalled = false;
     let surfacedError: string | null = null;
 
     const mockSendPasswordResetEmail = async () => {
@@ -346,51 +331,14 @@ async function runAllTests() {
       throw { code: "auth/too-many-requests", message: "Too many attempts" };
     };
 
-    const mockSupabaseReset = async () => {
-      supabaseCalled = true;
-      return { error: null };
-    };
-
-    const isFirebaseConfigured = true;
-    if (isFirebaseConfigured) {
-      try {
-        await mockSendPasswordResetEmail();
-      } catch (err: any) {
-        surfacedError = mapFirebaseErrorMessage(err);
-      }
-    } else {
-      await mockSupabaseReset();
+    try {
+      await mockSendPasswordResetEmail();
+    } catch (err: any) {
+      surfacedError = mapFirebaseErrorMessage(err);
     }
 
     assert.equal(firebaseCalled, true);
-    assert.equal(supabaseCalled, false, "Supabase must NEVER be called upon Firebase error");
     assert.ok(surfacedError?.includes("Too many failed attempts"));
-  });
-
-  // 18. Firebase NOT configured -> legacy Supabase reset path used
-  await runTest("18. Firebase NOT configured: legacy Supabase reset path is utilized as fallback", async () => {
-    let firebaseCalled = false;
-    let supabaseCalled = false;
-
-    const mockSendPasswordResetEmail = async () => {
-      firebaseCalled = true;
-    };
-
-    const mockSupabaseReset = async (email: string) => {
-      supabaseCalled = true;
-      assert.equal(email, "legacy_student@smartstudy.ai");
-      return { error: null };
-    };
-
-    const isFirebaseConfigured = false;
-    if (isFirebaseConfigured) {
-      await mockSendPasswordResetEmail();
-    } else {
-      await mockSupabaseReset("legacy_student@smartstudy.ai");
-    }
-
-    assert.equal(firebaseCalled, false, "Firebase must not be called when unconfigured");
-    assert.equal(supabaseCalled, true, "Supabase must be called when Firebase is unconfigured");
   });
 
   console.log("\n==================================================");

@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { createClient as createSupabaseClient } from "@/lib/supabase/client";
 import {
   isFirebaseClientConfigured,
   getFirebaseAuth,
@@ -47,90 +46,77 @@ export default function LoginPage() {
     setLoading(true);
 
     try {
-      // 1. Primary path: Firebase Authentication
-      if (isFirebaseClientConfigured()) {
-        try {
-          const auth = getFirebaseAuth();
-          const userCredential = await signInWithEmailAndPassword(
-            auth,
-            data.email,
-            data.password
-          );
-
-          // Exchange ID token for secure HttpOnly __session cookie
-          const idToken = await userCredential.user.getIdToken();
-          const sessionRes = await fetch("/api/auth/session", {
-            method: "POST",
-            headers: {
-              Authorization: `Bearer ${idToken}`,
-            },
-          });
-
-          if (!sessionRes.ok) {
-            const errData = await sessionRes.json().catch(() => ({}));
-            throw new Error(errData.error || "Failed to establish secure session");
-          }
-
-          const sessionData = await sessionRes.json().catch(() => ({}));
-          if (sessionData.onboardingCompleted === false) {
-            router.replace("/onboarding");
-          } else {
-            router.replace("/dashboard");
-          }
-          router.refresh();
-          return;
-        } catch (firebaseErr: unknown) {
-          const errCode = (firebaseErr as { code?: string })?.code;
-          const rawMessage = (firebaseErr as Error)?.message || "";
-
-          if (
-            errCode === "auth/user-not-found" ||
-            errCode === "auth/invalid-credential" ||
-            errCode === "auth/wrong-password"
-          ) {
-            setAuthError("Invalid email or password. Please check your credentials.");
-          } else if (errCode === "auth/too-many-requests") {
-            setAuthError("Too many failed attempts. Please try again later.");
-          } else if (errCode === "auth/user-disabled") {
-            setAuthError("This account has been disabled. Please contact support.");
-          } else if (
-            errCode === "auth/unauthorized-domain" ||
-            rawMessage.includes("auth/unauthorized-domain")
-          ) {
-            setAuthError("Google Sign-In is not enabled for this domain/IP. Please sign in with email and password.");
-          } else if (
-            errCode === "auth/popup-closed-by-user" ||
-            errCode === "auth/cancelled-popup-request"
-          ) {
-            setAuthError(null);
-          } else {
-            let message = rawMessage || "Failed to sign in. Please try again.";
-            if (/Firebase:\s*Error/i.test(message)) {
-              message = "Failed to sign in. Please try again.";
-            }
-            setAuthError(message);
-          }
-          setLoading(false);
-          return;
-        }
-      }
-
-      // 2. Compatibility path: Supabase Authentication (only if Firebase is not configured)
-      const supabase = createSupabaseClient();
-      const { error } = await supabase.auth.signInWithPassword({
-        email: data.email,
-        password: data.password,
-      });
-
-      if (error) {
-        setAuthError(error.message);
+      if (!isFirebaseClientConfigured()) {
+        setAuthError("Authentication is not configured. Please verify Firebase client settings.");
         setLoading(false);
         return;
       }
 
-      router.replace("/dashboard");
-      router.refresh();
-    } catch (unexpectedErr) {
+      try {
+        const auth = getFirebaseAuth();
+        const userCredential = await signInWithEmailAndPassword(
+          auth,
+          data.email,
+          data.password
+        );
+
+        // Exchange ID token for secure HttpOnly __session cookie
+        const idToken = await userCredential.user.getIdToken();
+        const sessionRes = await fetch("/api/auth/session", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${idToken}`,
+          },
+        });
+
+        if (!sessionRes.ok) {
+          const errData = await sessionRes.json().catch(() => ({}));
+          throw new Error(errData.error || "Failed to establish secure session");
+        }
+
+        const sessionData = await sessionRes.json().catch(() => ({}));
+        if (sessionData.onboardingCompleted === false) {
+          router.replace("/onboarding");
+        } else {
+          router.replace("/dashboard");
+        }
+        router.refresh();
+        return;
+      } catch (firebaseErr: unknown) {
+        const errCode = (firebaseErr as { code?: string })?.code;
+        const rawMessage = (firebaseErr as Error)?.message || "";
+
+        if (
+          errCode === "auth/user-not-found" ||
+          errCode === "auth/invalid-credential" ||
+          errCode === "auth/wrong-password"
+        ) {
+          setAuthError("Invalid email or password. Please check your credentials.");
+        } else if (errCode === "auth/too-many-requests") {
+          setAuthError("Too many failed attempts. Please try again later.");
+        } else if (errCode === "auth/user-disabled") {
+          setAuthError("This account has been disabled. Please contact support.");
+        } else if (
+          errCode === "auth/unauthorized-domain" ||
+          rawMessage.includes("auth/unauthorized-domain")
+        ) {
+          setAuthError("Google Sign-In is not enabled for this domain/IP. Please sign in with email and password.");
+        } else if (
+          errCode === "auth/popup-closed-by-user" ||
+          errCode === "auth/cancelled-popup-request"
+        ) {
+          setAuthError(null);
+        } else {
+          let message = rawMessage || "Failed to sign in. Please try again.";
+          if (/Firebase:\s*Error/i.test(message)) {
+            message = "Failed to sign in. Please try again.";
+          }
+          setAuthError(message);
+        }
+        setLoading(false);
+        return;
+      }
+    } catch {
       setAuthError("An unexpected error occurred. Please try again.");
       setLoading(false);
     }

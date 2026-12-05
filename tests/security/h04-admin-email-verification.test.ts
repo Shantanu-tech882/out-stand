@@ -3,20 +3,17 @@
  *
  * Verifies that administrator privilege assignment strictly enforces:
  * 1. Authoritative email verification (emailVerified === true).
- * 2. Supabase verification strictly uses Boolean(user.email_confirmed_at) with no generic confirmed_at fallback.
- * 3. Separate allowlists: SMARTSTUDY_ADMIN_EMAILS vs SMARTSTUDY_ADMIN_UIDS (no UID in email allowlist, no cross-matching).
- * 4. Firebase verification freshness: stale claims or email changes fail closed before granting admin privileges.
- * 5. Authentication normalization: normalized user always exposes boolean emailVerified across Firebase and Supabase.
- * 6. Ordinary users cannot obtain free admin credits.
- * 7. Legitimate PRO and ULTRA subscriptions remain completely intact.
+ * 2. Separate allowlists: SMARTSTUDY_ADMIN_EMAILS vs SMARTSTUDY_ADMIN_UIDS (no UID in email allowlist, no cross-matching).
+ * 3. Firebase verification freshness: stale claims or email changes fail closed before granting admin privileges.
+ * 4. Authentication normalization: normalized user always exposes boolean emailVerified.
+ * 5. Ordinary users cannot obtain free admin credits.
+ * 6. Legitimate PRO and ULTRA subscriptions remain completely intact.
  */
 
 import { isUserAdmin, getUserSubscription } from "../../lib/ai/subscription-engine";
 import { validateAndReserveCredit } from "../../lib/ai/credit-engine";
 import * as firebaseAuthHelper from "../../lib/firebase/auth-helper";
-import * as supabaseAuthHelper from "../../lib/supabase/auth-helper";
 import * as firebaseAdminModule from "../../lib/firebase/admin";
-import { createClient } from "@supabase/supabase-js";
 
 interface TestStats {
   passed: number;
@@ -179,7 +176,7 @@ async function main() {
     });
 
     // =========================================================================
-    // SECTION 2: Authentication Normalization (Firebase & Supabase)
+    // SECTION 2: Authentication Normalization (Firebase)
     // =========================================================================
 
     await runTest("10. Firebase Bearer token: email_verified: true -> emailVerified: true (boolean)", async () => {
@@ -269,114 +266,6 @@ async function main() {
       } finally {
         firebaseAdminModule.__setTestCookieVerifier(null);
       }
-    });
-
-    await runTest("14. Supabase Bearer token: email_confirmed_at timestamp -> emailVerified: true", async () => {
-      const fakeToken = "header.payload.signature";
-      const req = new Request("http://localhost:3000/api/test", {
-        headers: { Authorization: `Bearer ${fakeToken}` },
-      });
-
-      const res = await supabaseAuthHelper.getAuthenticatedUser(req, {
-        verifySupabaseToken: async () => ({
-          data: {
-            user: {
-              id: "sb_user_1",
-              email: "admin@study.ai",
-              email_confirmed_at: "2026-01-15T12:00:00Z",
-            } as any,
-          },
-          error: null,
-        }),
-      });
-
-      assert(res.user !== null, "User should authenticate");
-      assert(res.user!.emailVerified === true, "Supabase confirmed_at timestamp must yield emailVerified: true");
-      assert(typeof res.user!.emailVerified === "boolean", "Must strictly be boolean");
-    });
-
-    await runTest("15. Supabase Bearer token: email_confirmed_at: null -> emailVerified: false", async () => {
-      const fakeToken = "header.payload.signature";
-      const req = new Request("http://localhost:3000/api/test", {
-        headers: { Authorization: `Bearer ${fakeToken}` },
-      });
-
-      const res = await supabaseAuthHelper.getAuthenticatedUser(req, {
-        verifySupabaseToken: async () => ({
-          data: {
-            user: {
-              id: "sb_user_2",
-              email: "admin@study.ai",
-              email_confirmed_at: null,
-            } as any,
-          },
-          error: null,
-        }),
-      });
-
-      assert(res.user !== null, "User should authenticate");
-      assert(res.user!.emailVerified === false, "Null email_confirmed_at must yield emailVerified: false");
-      assert(typeof res.user!.emailVerified === "boolean", "Must strictly be boolean");
-    });
-
-    await runTest("16. Supabase verification: generic confirmed_at fallback is STRICTLY FORBIDDEN", async () => {
-      const fakeToken = "header.payload.signature";
-      const req = new Request("http://localhost:3000/api/test", {
-        headers: { Authorization: `Bearer ${fakeToken}` },
-      });
-
-      const res = await supabaseAuthHelper.getAuthenticatedUser(req, {
-        verifySupabaseToken: async () => ({
-          data: {
-            user: {
-              id: "sb_user_3",
-              email: "admin@study.ai",
-              email_confirmed_at: null,
-              confirmed_at: "2026-01-15T12:00:00Z", // Generic fallback that MUST NOT override email_confirmed_at
-            } as any,
-          },
-          error: null,
-        }),
-      });
-
-      assert(res.user !== null, "User should authenticate");
-      assert(res.user!.emailVerified === false, "Generic confirmed_at must NEVER bypass unconfirmed email");
-    });
-
-    await runTest("17. Supabase Cookie authentication: confirmed vs unconfirmed cookie session", async () => {
-      // 17a: Confirmed Supabase cookie session
-      const reqConfirmed = new Request("http://localhost:3000/api/test");
-      const resConfirmed = await supabaseAuthHelper.getAuthenticatedUser(reqConfirmed, {
-        verifySupabaseCookie: async () => ({
-          data: {
-            user: {
-              id: "sb_cookie_user_1",
-              email: "admin@study.ai",
-              email_confirmed_at: "2026-01-15T12:00:00Z",
-            } as any,
-          },
-          error: null,
-        }),
-      });
-      assert(resConfirmed.user !== null, "Should authenticate via cookie");
-      assert(resConfirmed.user!.emailVerified === true, "Confirmed cookie must yield emailVerified: true");
-
-      // 17b: Unconfirmed Supabase cookie session
-      const reqUnconfirmed = new Request("http://localhost:3000/api/test");
-      const resUnconfirmed = await supabaseAuthHelper.getAuthenticatedUser(reqUnconfirmed, {
-        verifySupabaseCookie: async () => ({
-          data: {
-            user: {
-              id: "sb_cookie_user_2",
-              email: "admin@study.ai",
-              email_confirmed_at: null,
-            } as any,
-          },
-          error: null,
-        }),
-      });
-      assert(resUnconfirmed.user !== null, "Should authenticate via cookie");
-      assert(resUnconfirmed.user!.emailVerified === false, "Unconfirmed cookie must yield emailVerified: false");
     });
 
     // =========================================================================

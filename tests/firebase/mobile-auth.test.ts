@@ -21,15 +21,13 @@
 import assert from "node:assert/strict";
 
 // Populate safe test environment variables before evaluating mobile modules
-process.env.EXPO_PUBLIC_SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL || "https://test.supabase.co";
-process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || "mock-anon-key";
 process.env.EXPO_PUBLIC_FIREBASE_API_KEY = "test-mobile-api-key";
 process.env.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN = "test-mobile.firebaseapp.com";
 process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID = "test-mobile-project";
 process.env.EXPO_PUBLIC_FIREBASE_APP_ID = "1:123456789:android:abcdef";
 
 import { mapFirebaseErrorMessage } from "../../apps/mobile/hooks/useAuth";
-import { getAuthenticatedUser } from "../../lib/supabase/auth-helper";
+import { getAuthenticatedUser } from "../../lib/firebase/auth-helper";
 import {
   sanitizeSecureStoreKey,
   SecureStorageAdapter,

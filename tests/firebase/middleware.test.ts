@@ -54,18 +54,9 @@ const API_ROUTES = [
 ];
 
 async function main(): Promise<void> {
-  const previousUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const previousAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  const previousPublishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-
-  delete process.env.NEXT_PUBLIC_SUPABASE_URL;
-  delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  delete process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-
   let passedTests = 0;
 
-  try {
-    // 1. Unauthenticated requests to all 11 protected route roots redirect to /login (307)
+  // 1. Unauthenticated requests to all 11 protected route roots redirect to /login (307)
     for (const route of PROTECTED_ROOTS) {
       const req = new NextRequest(`https://smartstudy.test${route}`);
       const res = await updateSession(req);
@@ -180,20 +171,7 @@ async function main(): Promise<void> {
       passedTests++;
     }
 
-    console.log(`PASS: All ${passedTests} middleware route protection & boundary test cases passed successfully.`);
-  } finally {
-    if (previousUrl === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_URL;
-    else process.env.NEXT_PUBLIC_SUPABASE_URL = previousUrl;
-
-    if (previousAnonKey === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-    else process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = previousAnonKey;
-
-    if (previousPublishableKey === undefined) {
-      delete process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-    } else {
-      process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = previousPublishableKey;
-    }
-  }
+  console.log(`PASS: All ${passedTests} middleware route protection & boundary test cases passed successfully.`);
 }
 
 main().catch((error: unknown) => {
