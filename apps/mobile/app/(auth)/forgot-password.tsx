@@ -3,8 +3,8 @@
  *
  * Forgot Password screen for SmartStudy AI Mobile.
  *
- * Sends a Supabase password-recovery email to the provided address.
- * The recovery email contains a link that deep-links back to the
+ * Sends a Firebase password-recovery email to the provided address.
+ * The recovery email contains a link that redirects back to the
  * reset-password screen.
  *
  * REDIRECT URL STRATEGY

@@ -1,14 +1,9 @@
 /**
  * apps/mobile/lib/firebase/client.ts
  *
- * Mobile Firebase Client Foundation for SmartStudy AI (React Native / Expo).
+ * Mobile Firebase Client for SmartStudy AI (React Native / Expo).
  * Provides client-side Firebase Authentication configured with hardware-backed
  * SecureStore persistence.
- *
- * NOTE FOR PHASE 1:
- * This module establishes the mobile Firebase foundation only.
- * Existing Supabase mobile authentication (apps/mobile/lib/supabase/client.ts and
- * apps/mobile/hooks/useAuth.tsx) remains active and unmodified during Phase 1.
  */
 
 import { initializeApp, getApps, getApp, type FirebaseApp } from "firebase/app";
@@ -147,7 +142,6 @@ export function getFirebaseMobileAuth(): Auth {
 
 /**
  * Retrieves the current Firebase ID token for Authorization: Bearer <token> headers.
- * Mirrored from the getAccessToken() pattern in mobile Supabase client.
  *
  * @param forceRefresh - Force token refresh if expired or near expiration
  */

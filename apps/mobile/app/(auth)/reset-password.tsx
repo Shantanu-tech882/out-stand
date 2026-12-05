@@ -3,48 +3,23 @@
  *
  * Password Reset screen for SmartStudy AI Mobile.
  *
- * Entry point for the Supabase password-recovery deep link:
+ * Entry point for the Firebase password-recovery deep link:
  *   Expo Go:       exp://<lan-ip>:<port>/--/reset-password
  *   Standalone:    smartstudy://reset-password
- *
- * ── URL FORMAT SUPPORT ───────────────────────────────────────────────────────
- *
- * Supabase issues recovery links in two possible formats:
- *
- * A) PKCE / Authorization-Code flow (current default for new Supabase projects):
- *      https://<project>.supabase.co/auth/v1/verify?
- *        token=<otp>&type=recovery&redirect_to=<appLink>
- *    After Supabase verifies the OTP, it issues a *second* redirect to:
- *      <appLink>?code=<pkce-code>
- *    → We extract the `code` query parameter and pass it to:
- *        supabase.auth.exchangeCodeForSession(code)
- *
- * B) Implicit / hash-token flow (older Supabase projects or explicit config):
- *      <appLink>#access_token=<t>&refresh_token=<t>&type=recovery&...
- *    → We extract `access_token` and `refresh_token` from the URL hash and
- *      call:
- *        supabase.auth.setSession({ access_token, refresh_token })
- *
- * C) PASSWORD_RECOVERY auth event:
- *    If the Supabase JS SDK processes the token automatically (e.g. on Web),
- *    it emits a PASSWORD_RECOVERY event.  We listen for this in both
- *    useAuth.tsx (global) and locally, and transition to the "ready" state.
  *
  * ── FLOW ──────────────────────────────────────────────────────────────────────
  *  1. Screen mounts in "waiting" state (spinner shown).
  *  2. Deep link arrives (cold-start via Linking.getInitialURL, or warm-start
- *     via Linking.addEventListener, or PASSWORD_RECOVERY auth event).
- *  3. extractRecoveryToken() parses the URL for code/hash tokens.
- *  4. We call exchangeCodeForSession(code) or setSession(tokens).
- *  5. On success → screen transitions to "ready" (password form shown).
- *  6. User enters and confirms a new password.
- *  7. supabase.auth.updateUser({ password }) is called.
- *  8. Success → router.replace("/(auth)/login").
+ *     via Linking.addEventListener) with `?oobCode=...` or `?code=...`.
+ *  3. verifyPasswordResetCode() checks the action code against Firebase Auth.
+ *  4. On success → screen transitions to "ready" (password form shown).
+ *  5. User enters and confirms a new password.
+ *  6. confirmPasswordReset() completes the update cleanly.
+ *  7. Success → router.replace("/(auth)/login").
  *
  * ── SECURITY NOTES ───────────────────────────────────────────────────────────
  *  - Passwords are NEVER logged.
- *  - Access / refresh tokens are NEVER logged or displayed.
- *  - Recovery tokens are consumed by the Supabase SDK internally.
+ *  - Reset action codes are NEVER logged or displayed.
  */
 
 import React, { useState, useEffect, useCallback } from "react";
@@ -69,7 +44,6 @@ import {
   verifyPasswordResetCode,
   confirmPasswordReset,
 } from "firebase/auth";
-import { supabase } from "../../lib/supabase/client";
 import { colors, spacing, borderRadius, typography } from "../../constants/theme";
 
 const MIN_PASSWORD_LENGTH = 6;
@@ -85,8 +59,8 @@ type ScreenState = "waiting" | "ready" | "loading" | "success" | "error";
 function parseQueryParams(url: string): Record<string, string> {
   try {
     // Normalize: replace custom scheme so URL constructor can parse it
-    // e.g. "smartstudy://reset-password?code=abc" or
-    //       "exp://192.168.1.1:8081/--/reset-password?code=abc"
+    // e.g. "smartstudy://reset-password?oobCode=abc" or
+    //       "exp://192.168.1.1:8081/--/reset-password?oobCode=abc"
     const normalized = url.replace(/^[^:]+:\/\/[^?#]*/, "https://placeholder.invalid/path");
     const parsed = new URL(normalized);
     const params: Record<string, string> = {};
@@ -109,69 +83,12 @@ function parseQueryParams(url: string): Record<string, string> {
 }
 
 /**
- * Safely parse hash fragment parameters from a URL string.
+ * Inspect a deep-link URL and extract a Firebase password reset action code
+ * (`?oobCode=...` or `?code=...`).
  */
-function parseHashParams(url: string): Record<string, string> {
-  const params: Record<string, string> = {};
-  const hashIndex = url.indexOf("#");
-  if (hashIndex === -1) return params;
-
-  const hash = url.slice(hashIndex + 1);
-  const pairs = hash.split("&");
-  for (const pair of pairs) {
-    const eqIndex = pair.indexOf("=");
-    if (eqIndex === -1) continue;
-    const key = decodeURIComponent(pair.slice(0, eqIndex));
-    const value = decodeURIComponent(pair.slice(eqIndex + 1));
-    if (key) params[key] = value;
-  }
-  return params;
-}
-
-/**
- * Result of attempting to extract recovery tokens from a URL.
- */
-type RecoveryTokenResult =
-  | { type: "firebase"; oobCode: string }
-  | { type: "code"; code: string }
-  | { type: "hash"; accessToken: string; refreshToken: string }
-  | { type: "none" };
-
-/**
- * Inspect a deep-link URL and extract recovery token format.
- *
- * Priority:
- *   1. Query param  ?oobCode=…        → Firebase Auth flow
- *   2. Query param  ?code=…           → Firebase / Supabase PKCE flow
- *   3. Hash param   #access_token=…   → Implicit/hash flow (type must be "recovery")
- */
-function extractRecoveryToken(url: string): RecoveryTokenResult {
+function extractActionCode(url: string): string | null {
   const query = parseQueryParams(url);
-
-  // 1. Firebase explicit oobCode parameter
-  if (query["oobCode"]) {
-    return { type: "firebase", oobCode: query["oobCode"] };
-  }
-
-  // 2. Query code (could be Firebase or Supabase PKCE)
-  if (query["code"]) {
-    return { type: "code", code: query["code"] };
-  }
-
-  // 3. Hash-based tokens
-  const hash = parseHashParams(url);
-  if (hash["access_token"] && hash["refresh_token"]) {
-    const tokenType = hash["type"];
-    if (!tokenType || tokenType === "recovery") {
-      return {
-        type: "hash",
-        accessToken: hash["access_token"],
-        refreshToken: hash["refresh_token"],
-      };
-    }
-  }
-
-  return { type: "none" };
+  return query["oobCode"] || query["code"] || null;
 }
 
 // ── Component ─────────────────────────────────────────────────────────────────
@@ -189,86 +106,39 @@ export default function ResetPasswordScreen() {
   const [apiError, setApiError] = useState<string | null>(null);
 
   /**
-   * Process an incoming deep-link URL and attempt to verify the recovery token.
-   * Supports both Firebase oobCode and Supabase tokens.
+   * Process an incoming deep-link URL and verify the Firebase oobCode.
    */
   const processRecoveryUrl = useCallback(async (url: string) => {
-    // Ignore empty URLs
     if (!url) return;
 
-    const token = extractRecoveryToken(url);
+    const actionCode = extractActionCode(url);
+    if (!actionCode) {
+      return;
+    }
 
-    if (token.type === "none") {
+    if (!isFirebaseMobileConfigured()) {
+      setApiError("Password reset is unavailable because authentication is not configured.");
+      setScreenState("error");
       return;
     }
 
     try {
-      if (token.type === "firebase" || token.type === "code") {
-        const actionCode = token.type === "firebase" ? token.oobCode : token.code;
-
-        // Try Firebase verification first if configured
-        if (isFirebaseMobileConfigured()) {
-          try {
-            const auth = getFirebaseMobileAuth();
-            const email = await verifyPasswordResetCode(auth, actionCode);
-            setAccountEmail(email);
-            setFirebaseOobCode(actionCode);
-            setScreenState("ready");
-            return;
-          } catch (firebaseErr: unknown) {
-            // If code was passed and Firebase rejected it, try Supabase PKCE fallback
-            if (token.type === "code") {
-              try {
-                const { error: sbError } = await supabase.auth.exchangeCodeForSession(actionCode);
-                if (!sbError) {
-                  setScreenState("ready");
-                  return;
-                }
-              } catch {}
-            }
-
-            const errCode = (firebaseErr as { code?: string })?.code;
-            if (errCode === "auth/expired-action-code") {
-              setApiError("This password reset link has expired. Please request a new one.");
-            } else if (errCode === "auth/invalid-action-code") {
-              setApiError("This password reset link is invalid or has already been used.");
-            } else if (errCode === "auth/user-disabled") {
-              setApiError("This user account has been disabled. Please contact support.");
-            } else {
-              setApiError("Unable to verify reset link. Please request a new one.");
-            }
-            setScreenState("error");
-            return;
-          }
-        }
-
-        // Supabase-only verification fallback
-        if (token.type === "code") {
-          const { error: sbError } = await supabase.auth.exchangeCodeForSession(actionCode);
-          if (sbError) {
-            setApiError("This recovery link has expired or already been used. Please request a new one.");
-            setScreenState("error");
-            return;
-          }
-          setScreenState("ready");
-          return;
-        }
-      } else if (token.type === "hash") {
-        const { error } = await supabase.auth.setSession({
-          access_token: token.accessToken,
-          refresh_token: token.refreshToken,
-        });
-        if (error) {
-          setApiError(
-            "This recovery link has expired or already been used. Please request a new one."
-          );
-          setScreenState("error");
-          return;
-        }
-        setScreenState("ready");
+      const auth = getFirebaseMobileAuth();
+      const email = await verifyPasswordResetCode(auth, actionCode);
+      setAccountEmail(email);
+      setFirebaseOobCode(actionCode);
+      setScreenState("ready");
+    } catch (firebaseErr: unknown) {
+      const errCode = (firebaseErr as { code?: string })?.code;
+      if (errCode === "auth/expired-action-code") {
+        setApiError("This password reset link has expired. Please request a new one.");
+      } else if (errCode === "auth/invalid-action-code") {
+        setApiError("This password reset link is invalid or has already been used.");
+      } else if (errCode === "auth/user-disabled") {
+        setApiError("This user account has been disabled. Please contact support.");
+      } else {
+        setApiError("Unable to verify reset link. Please request a new one.");
       }
-    } catch {
-      setApiError("Failed to process recovery link. Please request a new one.");
       setScreenState("error");
     }
   }, []);
@@ -290,24 +160,9 @@ export default function ResetPasswordScreen() {
       }
     });
 
-    // ── 3. Supabase PASSWORD_RECOVERY auth event ───────────────────────────
-    // Fires when the Supabase SDK detects a recovery session (e.g. after
-    // exchangeCodeForSession or if detectSessionInUrl is true on Web).
-    const {
-      data: { subscription: authSubscription },
-    } = supabase.auth.onAuthStateChange((event) => {
-      if (!isMounted) return;
-      if (event === "PASSWORD_RECOVERY") {
-        setScreenState((current) =>
-          current === "waiting" ? "ready" : current
-        );
-      }
-    });
-
     return () => {
       isMounted = false;
       linkSubscription.remove();
-      authSubscription.unsubscribe();
     };
   }, [processRecoveryUrl]);
 
@@ -341,57 +196,32 @@ export default function ResetPasswordScreen() {
 
     if (!validate()) return;
 
+    if (!firebaseOobCode || !isFirebaseMobileConfigured()) {
+      setApiError("Missing or invalid password reset code. Please request a new link.");
+      setScreenState("error");
+      return;
+    }
+
     setScreenState("loading");
 
     try {
-      // 1. Firebase password reset
-      if (firebaseOobCode) {
-        try {
-          const auth = getFirebaseMobileAuth();
-          await confirmPasswordReset(auth, firebaseOobCode, newPassword);
-          setNewPassword("");
-          setConfirmPassword("");
-          setFirebaseOobCode(null);
-          setScreenState("success");
-          return;
-        } catch (err: unknown) {
-          const errCode = (err as { code?: string })?.code;
-          if (errCode === "auth/weak-password") {
-            setApiError("Password must be at least 6 characters.");
-          } else if (errCode === "auth/expired-action-code") {
-            setApiError("This reset code has expired. Please request a new one.");
-          } else if (errCode === "auth/invalid-action-code") {
-            setApiError("This reset code is invalid. Please request a new one.");
-          } else {
-            setApiError((err as Error)?.message || "Failed to update password. Please try again.");
-          }
-          setScreenState("ready");
-          return;
-        }
-      }
-
-      // 2. Supabase password reset fallback
-      const { error } = await supabase.auth.updateUser({
-        password: newPassword,
-      });
-
-      if (error) {
-        setApiError(
-          error.message.includes("same password")
-            ? "Your new password must be different from your current password."
-            : "Failed to update password. The recovery session may have expired."
-        );
-        setScreenState("ready");
-        return;
-      }
-
-      // Clear sensitive state immediately after successful update
+      const auth = getFirebaseMobileAuth();
+      await confirmPasswordReset(auth, firebaseOobCode, newPassword);
       setNewPassword("");
       setConfirmPassword("");
-      await supabase.auth.signOut().catch(() => {});
+      setFirebaseOobCode(null);
       setScreenState("success");
-    } catch {
-      setApiError("A network error occurred. Please try again.");
+    } catch (err: unknown) {
+      const errCode = (err as { code?: string })?.code;
+      if (errCode === "auth/weak-password") {
+        setApiError("Password must be at least 6 characters.");
+      } else if (errCode === "auth/expired-action-code") {
+        setApiError("This reset code has expired. Please request a new one.");
+      } else if (errCode === "auth/invalid-action-code") {
+        setApiError("This reset code is invalid. Please request a new one.");
+      } else {
+        setApiError((err as Error)?.message || "Failed to update password. Please try again.");
+      }
       setScreenState("ready");
     }
   };

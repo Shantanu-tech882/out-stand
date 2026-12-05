@@ -5,10 +5,8 @@
  * Synchronizes with Firebase Authentication state changes and manages session persistence
  * via hardware-backed SecureStore.
  *
- * PHASE 4 MIGRATION:
  * - Primary Auth: Firebase Authentication (createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut)
  * - Session: Firebase currentUser & ID token (auto-refreshed by Firebase SDK)
- * - Compatibility: Preserves isPasswordRecovery flag for the deferred password reset flow
  */
 
 import React, { createContext, useContext, useEffect, useState } from "react";
@@ -25,14 +23,13 @@ import {
   getFirebaseMobileAuth,
   isFirebaseMobileConfigured,
 } from "../lib/firebase/client";
-import { supabase } from "../lib/supabase/client";
 import type { MobileAuthUser, MobileAuthSession } from "../types";
 
 export interface AuthContextType {
   user: MobileAuthUser | null;
   session: MobileAuthSession | null;
   isLoading: boolean;
-  /** True while a legacy PASSWORD_RECOVERY session is active (deferred to future phase). */
+  /** Retained for route-guard parity while a recovery screen is active. */
   isPasswordRecovery: boolean;
   signIn: (email: string, password: string) => Promise<{ error?: string }>;
   signUp: (email: string, password: string, fullName?: string) => Promise<{ error?: string }>;
@@ -83,7 +80,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<MobileAuthUser | null>(null);
   const [session, setSession] = useState<MobileAuthSession | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [isPasswordRecovery, setIsPasswordRecovery] = useState<boolean>(false);
+  const isPasswordRecovery = false;
 
   useEffect(() => {
     let isMounted = true;
@@ -151,32 +148,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     }
 
-    // 3. Optional listener for deferred password-recovery flow (Phase 4 keeps Supabase recovery active)
-    let unsubscribeSupabase: (() => void) | null = null;
-    try {
-      const {
-        data: { subscription },
-      } = supabase.auth.onAuthStateChange((event) => {
-        if (!isMounted) return;
-
-        if (event === "PASSWORD_RECOVERY") {
-          setIsPasswordRecovery(true);
-          setIsLoading(false);
-        } else if (isPasswordRecovery) {
-          setIsPasswordRecovery(false);
-        }
-      });
-      unsubscribeSupabase = () => subscription.unsubscribe();
-    } catch {
-      // Supabase unconfigured or offline
-    }
-
     return () => {
       isMounted = false;
       if (unsubscribeFirebase) unsubscribeFirebase();
-      if (unsubscribeSupabase) unsubscribeSupabase();
     };
-  }, [isPasswordRecovery]);
+  }, []);
 
   const signIn = async (email: string, password: string): Promise<{ error?: string }> => {
     try {
@@ -261,12 +237,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch (error) {
       console.warn("[Auth] Firebase sign-out error:", error);
     } finally {
-      // Clear legacy Supabase session if one existed
-      try {
-        await supabase.auth.signOut();
-      } catch {
-        // Ignored
-      }
       setSession(null);
       setUser(null);
     }
@@ -278,41 +248,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return { error: "Please enter your email address." };
     }
 
-    if (isFirebaseMobileConfigured()) {
-      try {
-        const auth = getFirebaseMobileAuth();
-        await sendPasswordResetEmail(auth, trimmed);
-        return {};
-      } catch (err: unknown) {
-        const errCode = (err as { code?: string })?.code;
-        // User enumeration defense: treat "user not found" as success
-        if (
-          errCode === "auth/user-not-found" ||
-          errCode === "auth/invalid-email"
-        ) {
-          return {};
-        }
-        const message = mapFirebaseErrorMessage(err);
-        return { error: message };
-      }
+    if (!isFirebaseMobileConfigured()) {
+      return { error: "Password reset is unavailable because authentication is not configured." };
     }
 
-    // Supabase fallback (strictly when Firebase is NOT configured)
     try {
-      const { error } = await supabase.auth.resetPasswordForEmail(trimmed);
-      if (error) {
-        const isUserEnumeration =
-          error.message.toLowerCase().includes("not found") ||
-          error.message.toLowerCase().includes("no user") ||
-          error.message.toLowerCase().includes("invalid email");
-        if (isUserEnumeration) {
-          return {};
-        }
-        return { error: error.message };
-      }
+      const auth = getFirebaseMobileAuth();
+      await sendPasswordResetEmail(auth, trimmed);
       return {};
     } catch (err: unknown) {
-      return { error: (err as Error)?.message || "A network error occurred." };
+      const errCode = (err as { code?: string })?.code;
+      // User enumeration defense: treat "user not found" as success
+      if (
+        errCode === "auth/user-not-found" ||
+        errCode === "auth/invalid-email"
+      ) {
+        return {};
+      }
+      const message = mapFirebaseErrorMessage(err);
+      return { error: message };
     }
   };
 

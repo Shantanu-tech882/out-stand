@@ -4,7 +4,7 @@
  * Centralized, lightweight HTTP client for the SmartStudy Mobile App.
  *
  * Features:
- * - Automatically injects Supabase Bearer JWT via Authorization header
+ * - Automatically injects Firebase ID Token via Authorization Bearer header
  * - Configurable base URL via EXPO_PUBLIC_API_URL
  * - Handles JSON serialization/deserialization
  * - Maps HTTP status codes to typed errors (UnauthorizedError, etc.)
@@ -14,7 +14,6 @@
 import Constants from "expo-constants";
 import { Platform } from "react-native";
 import { getFirebaseIdToken } from "../firebase/client";
-import { getAccessToken as getSupabaseAccessToken } from "../supabase/client";
 import {
   ApiError,
   UnauthorizedError,
@@ -139,16 +138,9 @@ class ApiClient {
       headers["Content-Type"] = "application/json";
     }
 
-    // Attach Bearer JWT if required
+    // Attach Firebase ID Token Bearer header if required
     if (requiresAuth) {
-      // 1. Prioritize Firebase ID token (Phase 4 Mobile Auth)
-      let token = await getFirebaseIdToken();
-
-      // 2. Fall back to Supabase access token for backward compatibility
-      if (!token) {
-        token = await getSupabaseAccessToken();
-      }
-
+      const token = await getFirebaseIdToken();
       if (token) {
         headers["Authorization"] = `Bearer ${token}`;
       }
