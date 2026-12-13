@@ -134,6 +134,29 @@
   }
 }
 
+/* Clean thin dark scrollbar for Sidebar navigation */
+.sidebar-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-hover) transparent;
+}
+
+.sidebar-scrollbar::-webkit-scrollbar {
+  width: 6px;
+}
+
+.sidebar-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.sidebar-scrollbar::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 9999px;
+}
+
+.sidebar-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: var(--border-hover);
+}
+
 /* Custom checkbox checkmark */
 .checkbox-custom:checked {
   background-image: none;

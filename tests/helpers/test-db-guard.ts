@@ -17,6 +17,21 @@
  */
 
 /**
+ * Redacts credentials (specifically the password) from a database URL before logging or throwing.
+ */
+export function maskDatabaseUrl(rawUrl: string): string {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.password) {
+      parsed.password = "***";
+    }
+    return parsed.toString();
+  } catch {
+    return rawUrl.replace(/(:\/\/[^:@/\s]+:)([^@/\s]+)(@)/g, "$1***$3");
+  }
+}
+
+/**
  * Rejects execution if NODE_ENV is set to 'production'.
  */
 export function assertNotProduction(callerSuite: string): void {
@@ -59,7 +74,7 @@ export function validateTestDatabaseUrl(url: string | undefined | null, callerSu
   for (const pattern of remotePatterns) {
     if (trimmed.includes(pattern)) {
       throw new Error(
-        `[FATAL TEST DATABASE SAFETY VIOLATION] Suite '${callerSuite}' attempted to target remote cloud host matching '${pattern}'. Remote databases are strictly forbidden for integration tests! Rejected URL: ${url}`
+        `[FATAL TEST DATABASE SAFETY VIOLATION] Suite '${callerSuite}' attempted to target remote cloud host matching '${pattern}'. Remote databases are strictly forbidden for integration tests! Rejected URL: ${maskDatabaseUrl(url)}`
       );
     }
   }
@@ -74,7 +89,7 @@ export function validateTestDatabaseUrl(url: string | undefined | null, callerSu
     for (const keyword of forbiddenKeywords) {
       if (host.includes(keyword) || pathname.includes(keyword)) {
         throw new Error(
-          `[FATAL TEST DATABASE SAFETY VIOLATION] Suite '${callerSuite}' rejected database URL containing forbidden environment label '${keyword}'. Rejected URL: ${url}`
+          `[FATAL TEST DATABASE SAFETY VIOLATION] Suite '${callerSuite}' rejected database URL containing forbidden environment label '${keyword}'. Rejected URL: ${maskDatabaseUrl(url)}`
         );
       }
     }
@@ -107,7 +122,7 @@ export function validateTestDatabaseUrl(url: string | undefined | null, callerSu
       throw err;
     }
     throw new Error(
-      `[FATAL TEST DATABASE SAFETY VIOLATION] Suite '${callerSuite}' provided malformed database URL: ${url}. Error: ${err.message}`
+      `[FATAL TEST DATABASE SAFETY VIOLATION] Suite '${callerSuite}' provided malformed database URL: ${maskDatabaseUrl(url)}. Error: ${err.message}`
     );
   }
 
@@ -171,7 +186,7 @@ export function enforceSafeTestDatabase(callerSuite: string): string {
       targetTest.pathname !== targetDb.pathname
     ) {
       throw new Error(
-        `[FATAL TEST DATABASE SAFETY VIOLATION] Suite '${callerSuite}' detected conflicting database configurations: TEST_DATABASE_URL (${safeTestUrl}) and DATABASE_URL (${safeDbUrl}) point to different database targets. Set both to the same isolated test database or unset DATABASE_URL to avoid ambiguity.`
+        `[FATAL TEST DATABASE SAFETY VIOLATION] Suite '${callerSuite}' detected conflicting database configurations: TEST_DATABASE_URL (${maskDatabaseUrl(safeTestUrl)}) and DATABASE_URL (${maskDatabaseUrl(safeDbUrl)}) point to different database targets. Set both to the same isolated test database or unset DATABASE_URL to avoid ambiguity.`
       );
     }
   }
@@ -216,7 +231,7 @@ export function getSafeTestDbUrlOrSkip(callerSuite: string): string | null {
       targetTest.pathname !== targetDb.pathname
     ) {
       throw new Error(
-        `[FATAL TEST DATABASE SAFETY VIOLATION] Suite '${callerSuite}' detected conflicting database configurations: TEST_DATABASE_URL (${safeTestUrl}) and DATABASE_URL (${dbUrl}) point to different database targets. Set both to the same isolated test database or unset DATABASE_URL to avoid ambiguity.`
+        `[FATAL TEST DATABASE SAFETY VIOLATION] Suite '${callerSuite}' detected conflicting database configurations: TEST_DATABASE_URL (${maskDatabaseUrl(safeTestUrl)}) and DATABASE_URL (${maskDatabaseUrl(dbUrl)}) point to different database targets. Set both to the same isolated test database or unset DATABASE_URL to avoid ambiguity.`
       );
     }
   }

@@ -147,9 +147,34 @@ export async function DELETE(
       return NextResponse.json({ error: "Subject not found" }, { status: 404 });
     }
 
-    await prisma.subject.delete({
-      where: { id },
-    });
+    const topicIds = (
+      await prisma.topic.findMany({
+        where: { subjectId: id },
+        select: { id: true },
+      })
+    ).map((t) => t.id);
+
+    await prisma.$transaction([
+      ...(topicIds.length > 0
+        ? [
+            prisma.flashcard.updateMany({
+              where: { topicId: { in: topicIds }, deck: { userId: backend.userId } },
+              data: { topicId: null },
+            }),
+            prisma.flashcardDeck.updateMany({
+              where: { topicId: { in: topicIds }, userId: backend.userId },
+              data: { topicId: null },
+            }),
+          ]
+        : []),
+      prisma.flashcardDeck.updateMany({
+        where: { subjectId: id, userId: backend.userId },
+        data: { subjectId: null },
+      }),
+      prisma.subject.delete({
+        where: { id },
+      }),
+    ]);
 
     return NextResponse.json({ success: true });
   } catch (error) {

@@ -5,7 +5,7 @@
  *
  * Verifies that:
  * 1. createPaymentOrder calls POST https://api.razorpay.com/v1/orders with HTTP Basic Auth.
- * 2. Amount in paise (price * 100) and currency "INR" are sent authoritatively.
+ * 2. Amount in paise (price * 100) and currency "INR" are sent authoritatively (PRO: ₹399, ULTRA: ₹899, Packs: ₹100/₹200/₹350/₹800).
  * 3. The genuine order ID (order_...) returned by Razorpay is stored in Payment.providerOrderId and returned.
  * 4. Missing credentials fail closed with an explicit error without contacting API or creating records.
  * 5. Provider HTTP error (e.g. 500) fails cleanly without creating any orphan PENDING payment record.
@@ -15,10 +15,143 @@
  */
 
 import assert from "node:assert/strict";
-import { enforceSafeTestDatabase } from "../helpers/test-db-guard";
-import { prisma } from "../../lib/prisma";
-import { createPaymentOrder } from "../../lib/billing/payment-service";
-import { getUserSubscription } from "../../lib/ai/subscription-engine";
+import { enforceSafeTestDatabase, getSafeTestDbUrlOrSkip } from "../helpers/test-db-guard";
+
+// ---------------------------------------------------------------------------
+// In-Memory Mock Prisma for Environments Without Local PostgreSQL
+// ---------------------------------------------------------------------------
+
+interface MockPaymentRow {
+  id: string;
+  userId: string;
+  provider: string;
+  providerPaymentId: string | null;
+  providerOrderId: string | null;
+  amount: number;
+  currency: string;
+  type: string;
+  tier: string | null;
+  creditsPurchased: number | null;
+  status: string;
+  metadata: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+interface MockSubRow {
+  id: string;
+  userId: string;
+  tier: string;
+  monthlyCredits: number;
+  extraCredits: number;
+  pendingCredits: number;
+  version: number;
+  renewsAt: Date;
+  activePaymentId: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const mockPayments = new Map<string, MockPaymentRow>();
+const mockSubs = new Map<string, MockSubRow>();
+
+const mockPrisma: any = {
+  payment: {
+    create: async ({ data }: any) => {
+      const p: MockPaymentRow = {
+        id: data.id || `pmt_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        userId: data.userId,
+        provider: data.provider || "RAZORPAY",
+        providerPaymentId: data.providerPaymentId ?? null,
+        providerOrderId: data.providerOrderId ?? null,
+        amount: data.amount,
+        currency: data.currency || "INR",
+        type: data.type,
+        tier: data.tier ?? null,
+        creditsPurchased: data.creditsPurchased ?? null,
+        status: data.status || "PENDING",
+        metadata: data.metadata ?? null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      };
+      mockPayments.set(p.id, p);
+      return { ...p };
+    },
+    findUnique: async ({ where }: any) => {
+      for (const p of Array.from(mockPayments.values())) {
+        if (where.id && p.id === where.id) return { ...p };
+        if (where.providerOrderId && p.providerOrderId === where.providerOrderId) return { ...p };
+      }
+      return null;
+    },
+    count: async ({ where }: any) => {
+      let c = 0;
+      for (const p of Array.from(mockPayments.values())) {
+        if (where?.userId && p.userId !== where.userId) continue;
+        c++;
+      }
+      return c;
+    },
+    deleteMany: async ({ where }: any) => {
+      let c = 0;
+      if (where?.id?.in) {
+        for (const id of where.id.in) {
+          if (mockPayments.delete(id)) c++;
+        }
+      }
+      return { count: c };
+    },
+  },
+  userSubscription: {
+    findUnique: async ({ where }: any) => {
+      const s = mockSubs.get(where.userId);
+      return s ? { ...s } : null;
+    },
+    create: async ({ data }: any) => {
+      const s: MockSubRow = {
+        id: `sub_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        userId: data.userId,
+        tier: data.tier || "FREE",
+        monthlyCredits: data.monthlyCredits ?? 10,
+        extraCredits: data.extraCredits ?? 0,
+        pendingCredits: data.pendingCredits ?? 0,
+        version: data.version ?? 1,
+        renewsAt: new Date(data.renewsAt),
+        activePaymentId: data.activePaymentId ?? null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      };
+      mockSubs.set(data.userId, s);
+      return { ...s };
+    },
+    deleteMany: async ({ where }: any) => {
+      let c = 0;
+      if (where?.userId?.in) {
+        for (const uid of where.userId.in) {
+          if (mockSubs.delete(uid)) c++;
+        }
+      }
+      return { count: c };
+    },
+  },
+  aIUsageLog: {
+    aggregate: async () => ({ _sum: { creditsUsed: 0 } }),
+  },
+  aICreditReservation: {
+    aggregate: async () => ({ _sum: { creditsReserved: 0 } }),
+  },
+};
+
+const useLiveDatabase = (() => {
+  const safeUrl = getSafeTestDbUrlOrSkip("sec03-order-creation");
+  if (!safeUrl) return false;
+  enforceSafeTestDatabase("sec03-order-creation");
+  return true;
+})();
+
+if (!useLiveDatabase) {
+  (globalThis as any).prisma = mockPrisma;
+}
 
 interface TestContext {
   userIds: string[];
@@ -42,7 +175,10 @@ function createTestUserId(prefix: string): string {
   return id;
 }
 
+let prisma: any;
+
 async function cleanupTestData() {
+  if (!prisma) return;
   if (context.paymentIds.length > 0) {
     await prisma.payment.deleteMany({
       where: { id: { in: context.paymentIds } },
@@ -77,16 +213,25 @@ async function runTest(name: string, fn: () => Promise<void>) {
 
 async function main() {
   console.log("=== SEC-03: GENUINE RAZORPAY ORDER CREATION SECURITY TESTS ===\n");
-  enforceSafeTestDatabase("sec03-order-creation");
+  if (useLiveDatabase) {
+    console.log("Database Backend: Live Isolated PostgreSQL (TEST_DATABASE_URL verified)\n");
+  } else {
+    console.log("Database Backend: In-Memory Mock (TEST_DATABASE_URL not set)\n");
+  }
+
+  const prismaMod = await import("../../lib/prisma");
+  prisma = prismaMod.prisma;
+  const { createPaymentOrder } = await import("../../lib/billing/payment-service");
+  const { getUserSubscription } = await import("../../lib/ai/subscription-engine");
 
   const testKeyId = "rzp_test_sec03_key";
   const testKeySecret = "test_sec03_secret_123456789";
 
   try {
     // -------------------------------------------------------------------------
-    // TEST 1: Authentic Order Creation with Correct Amount, Currency, and Auth
+    // TEST 1: Authentic Order Creation with Current Pricing (PRO ₹399, ULTRA ₹899)
     // -------------------------------------------------------------------------
-    await runTest("1. createPaymentOrder calls Razorpay API and persists genuine order ID", async () => {
+    await runTest("1. createPaymentOrder calls Razorpay API and persists genuine order ID with current subscription pricing", async () => {
       process.env.RAZORPAY_KEY_ID = testKeyId;
       process.env.RAZORPAY_KEY_SECRET = testKeySecret;
 
@@ -125,9 +270,9 @@ async function main() {
         tier: "PRO",
       });
 
-      // Verify returned fields
+      // Verify returned fields (PRO = ₹399)
       assert.strictEqual(result.orderId, expectedRazorpayOrderId);
-      assert.strictEqual(result.amount, 499);
+      assert.strictEqual(result.amount, 399);
       assert.strictEqual(result.currency, "INR");
       assert.strictEqual(result.keyId, testKeyId);
 
@@ -138,7 +283,7 @@ async function main() {
         captured.request.authHeader,
         `Basic ${Buffer.from(`${testKeyId}:${testKeySecret}`).toString("base64")}`
       );
-      assert.strictEqual(captured.request.body.amount, 49900); // 499 * 100 paise
+      assert.strictEqual(captured.request.body.amount, 39900); // ₹399 * 100 paise
       assert.strictEqual(captured.request.body.currency, "INR");
       assert.strictEqual(captured.request.body.notes.userId, userId);
 
@@ -151,38 +296,34 @@ async function main() {
 
       assert.strictEqual(dbPayment.userId, userId);
       assert.strictEqual(dbPayment.status, "PENDING");
-      assert.strictEqual(dbPayment.amount, 499);
+      assert.strictEqual(dbPayment.amount, 399);
       assert.strictEqual(dbPayment.type, "SUBSCRIPTION");
 
       // Verify NO entitlement is granted at order creation time
       const sub = await getUserSubscription(userId);
       assert.strictEqual(sub.tier, "FREE", "User tier must remain FREE before payment verification");
       assert.strictEqual(sub.extraCredits, 0);
-    });
 
-    // -------------------------------------------------------------------------
-    // TEST 2: Credit Pack Order Creation in Paise
-    // -------------------------------------------------------------------------
-    await runTest("2. createPaymentOrder for credit pack calculates exact paise", async () => {
-      process.env.RAZORPAY_KEY_ID = testKeyId;
-      process.env.RAZORPAY_KEY_SECRET = testKeySecret;
-
-      const userId = createTestUserId("pack_order");
-      const expectedOrderId = `order_pack_mock_${Date.now()}`;
-      let capturedBody: any = null;
-
+      // Verify ULTRA tier (₹899 = 89900 paise)
+      const ultraOrderId = `order_rzp_ultra_${Date.now()}`;
       global.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
         const urlStr = typeof url === "string" ? url : url.toString();
         if (urlStr.includes("api.razorpay.com/v1/orders")) {
-          capturedBody = init?.body ? JSON.parse(init.body as string) : null;
+          const body = init?.body ? JSON.parse(init.body as string) : null;
+          captured.request = {
+            url: urlStr,
+            method: init?.method || "GET",
+            authHeader: (init?.headers as Record<string, string>)?.["Authorization"],
+            body,
+          };
           return {
             ok: true,
             status: 200,
             json: async () => ({
-              id: expectedOrderId,
+              id: ultraOrderId,
               entity: "order",
-              amount: capturedBody.amount,
-              currency: capturedBody.currency,
+              amount: body.amount,
+              currency: body.currency,
               status: "created",
             }),
           } as Response;
@@ -190,22 +331,73 @@ async function main() {
         return context.originalFetch(url, init);
       }) as typeof global.fetch;
 
-      const result = await createPaymentOrder({
-        userId,
-        type: "CREDIT_PACK",
-        creditPackId: "pack-100", // ₹99
+      const ultraUserId = createTestUserId("ultra_order");
+      const ultraResult = await createPaymentOrder({
+        userId: ultraUserId,
+        type: "SUBSCRIPTION",
+        tier: "ULTRA",
       });
+      assert.strictEqual(ultraResult.amount, 899);
+      assert.strictEqual(captured.request?.body.amount, 89900);
+      const ultraDb = await prisma.payment.findUnique({ where: { providerOrderId: ultraOrderId } });
+      if (ultraDb) context.paymentIds.push(ultraDb.id);
+    });
 
-      assert.strictEqual(result.orderId, expectedOrderId);
-      assert.strictEqual(result.amount, 99);
-      assert.strictEqual(capturedBody.amount, 9900); // ₹99 = 9900 paise
+    // -------------------------------------------------------------------------
+    // TEST 2: Credit Pack Order Creation in Paise (₹100 / ₹200 / ₹350 / ₹800)
+    // -------------------------------------------------------------------------
+    await runTest("2. createPaymentOrder for all credit packs calculates exact paise", async () => {
+      process.env.RAZORPAY_KEY_ID = testKeyId;
+      process.env.RAZORPAY_KEY_SECRET = testKeySecret;
 
-      const dbPayment = await prisma.payment.findUnique({
-        where: { providerOrderId: expectedOrderId },
-      });
-      assert.ok(dbPayment);
-      context.paymentIds.push(dbPayment.id);
-      assert.strictEqual(dbPayment.creditsPurchased, 100);
+      const packs = [
+        { id: "pack-50", expectedInr: 100, expectedPaise: 10000, credits: 50 },
+        { id: "pack-100", expectedInr: 200, expectedPaise: 20000, credits: 100 },
+        { id: "pack-200", expectedInr: 350, expectedPaise: 35000, credits: 200 },
+        { id: "pack-500", expectedInr: 800, expectedPaise: 80000, credits: 500 },
+      ];
+
+      for (const pack of packs) {
+        const userId = createTestUserId(`pack_${pack.id}`);
+        const expectedOrderId = `order_${pack.id}_${Date.now()}`;
+        let capturedBody: any = null;
+
+        global.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+          const urlStr = typeof url === "string" ? url : url.toString();
+          if (urlStr.includes("api.razorpay.com/v1/orders")) {
+            capturedBody = init?.body ? JSON.parse(init.body as string) : null;
+            return {
+              ok: true,
+              status: 200,
+              json: async () => ({
+                id: expectedOrderId,
+                entity: "order",
+                amount: capturedBody.amount,
+                currency: capturedBody.currency,
+                status: "created",
+              }),
+            } as Response;
+          }
+          return context.originalFetch(url, init);
+        }) as typeof global.fetch;
+
+        const result = await createPaymentOrder({
+          userId,
+          type: "CREDIT_PACK",
+          creditPackId: pack.id,
+        });
+
+        assert.strictEqual(result.orderId, expectedOrderId);
+        assert.strictEqual(result.amount, pack.expectedInr);
+        assert.strictEqual(capturedBody.amount, pack.expectedPaise);
+
+        const dbPayment = await prisma.payment.findUnique({
+          where: { providerOrderId: expectedOrderId },
+        });
+        assert.ok(dbPayment);
+        context.paymentIds.push(dbPayment.id);
+        assert.strictEqual(dbPayment.creditsPurchased, pack.credits);
+      }
     });
 
     // -------------------------------------------------------------------------

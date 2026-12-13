@@ -95,22 +95,37 @@ export async function POST(request: Request) {
       });
     }
 
-    const updatedCard = await prisma.flashcard.findUnique({
-      where: { id: cardId },
-    });
-
     if (card.topicId) {
-      await prisma.topic.update({
-        where: { id: card.topicId },
+      const topicUpdate = await prisma.topic.updateMany({
+        where: {
+          id: card.topicId,
+          subject: { userId: user.id },
+        },
         data: {
           reviewStage: nextStage,
           lastReviewedAt: now,
           nextReviewAt,
         },
-      }).catch((topicErr) => {
-        console.warn(`[FLASHCARD REVIEW] Failed to update topic ${card.topicId}:`, topicErr);
       });
+
+      if (topicUpdate.count === 0) {
+        // Referenced topic no longer exists; silently clear stale topicId on card and deck
+        await Promise.all([
+          prisma.flashcard.updateMany({
+            where: { id: card.id, deck: { userId: user.id }, topicId: card.topicId },
+            data: { topicId: null },
+          }),
+          prisma.flashcardDeck.updateMany({
+            where: { id: card.deckId, userId: user.id, topicId: card.topicId },
+            data: { topicId: null },
+          }),
+        ]);
+      }
     }
+
+    const updatedCard = await prisma.flashcard.findUnique({
+      where: { id: cardId },
+    });
 
     // Award Gamification XP for completing review (guaranteed idempotent: exactly once per review window)
     let xpAwarded = 40;

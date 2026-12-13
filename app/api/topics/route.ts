@@ -125,7 +125,17 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ error: "Topic not found" }, { status: 404 });
     }
 
-    await prisma.topic.delete({ where: { id } });
+    await prisma.$transaction([
+      prisma.flashcard.updateMany({
+        where: { topicId: id, deck: { userId: backend.userId } },
+        data: { topicId: null },
+      }),
+      prisma.flashcardDeck.updateMany({
+        where: { topicId: id, userId: backend.userId },
+        data: { topicId: null },
+      }),
+      prisma.topic.delete({ where: { id } }),
+    ]);
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Error deleting topic:", error);

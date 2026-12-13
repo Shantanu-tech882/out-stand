@@ -1,11 +1,16 @@
 import { NextResponse } from "next/server";
+import crypto from "crypto";
 import { reconcileHeldPayments } from "@/lib/billing/payment-service";
 
 export const dynamic = "force-dynamic";
 
+export async function GET(request: Request) {
+  return POST(request);
+}
+
 /**
  * Internal scheduled cron route to reconcile held payments and recover from webhook retry exhaustion.
- * Strictly protected by CRON_SECRET bearer authorization.
+ * Strictly protected by CRON_SECRET authorization.
  */
 export async function POST(request: Request) {
   try {
@@ -16,7 +21,24 @@ export async function POST(request: Request) {
     }
 
     const authHeader = request.headers.get("authorization");
-    if (!authHeader || authHeader !== `Bearer ${cronSecret}`) {
+    let token = "";
+    if (authHeader && authHeader.startsWith("Bearer ")) {
+      token = authHeader.substring(7).trim();
+    } else {
+      token = (request.headers.get("x-cron-secret") || "").trim();
+    }
+
+    if (!token) {
+      return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+    }
+
+    const expectedBuffer = Buffer.from(cronSecret);
+    const tokenBuffer = Buffer.from(token);
+
+    if (
+      expectedBuffer.length !== tokenBuffer.length ||
+      !crypto.timingSafeEqual(expectedBuffer, tokenBuffer)
+    ) {
       return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
     }
 

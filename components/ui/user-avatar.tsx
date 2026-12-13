@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import Image from "next/image";
 import { AVATAR_PRESETS } from "@/lib/avatar-storage";
 
 interface UserAvatarProps {
@@ -52,10 +53,13 @@ export function UserAvatar({
         suppressHydrationWarning
         className={`relative rounded-full overflow-hidden shrink-0 inline-flex items-center justify-center bg-surface-2 border border-border/80 shadow-inner ${sizeClass} ${className}`}
       >
-        <img
+        <Image
           src={avatar}
           alt={name ? `${name}'s avatar` : "User avatar"}
-          className="w-full h-full object-cover"
+          fill
+          unoptimized
+          sizes="96px"
+          className="object-cover"
         />
       </span>
     );
