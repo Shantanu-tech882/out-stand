@@ -44,7 +44,7 @@ export function GenerateDeckModal({
   const [selectedSubjectId, setSelectedSubjectId] = useState<string>(preselectedSubjectId || "");
   const [selectedTopicId, setSelectedTopicId] = useState<string>(preselectedTopicId || "");
   const [count, setCount] = useState<number>(5);
-  const [selectedModelId, setSelectedModelId] = useState<string>("smartstudy-fast");
+  const [selectedModelId, setSelectedModelId] = useState<string>("fast");
 
   const [models, setModels] = useState<AIModelItem[]>([]);
   const [creditsRemaining, setCreditsRemaining] = useState<number | null>(null);
@@ -71,10 +71,10 @@ export function GenerateDeckModal({
         if (!isMounted) return;
         if (fetchedModels.length > 0) {
           setModels(fetchedModels);
-          // Set default model to smartstudy-fast if present
-          const hasFast = fetchedModels.some((m) => m.id === "smartstudy-fast");
+          // Set default model to fast if present
+          const hasFast = fetchedModels.some((m) => m.id === "fast");
           if (hasFast) {
-            setSelectedModelId("smartstudy-fast");
+            setSelectedModelId("fast");
           } else {
             setSelectedModelId(fetchedModels[0].id);
           }
@@ -98,7 +98,7 @@ export function GenerateDeckModal({
   const selectedSubject = subjects.find((s) => s.id === selectedSubjectId);
   const availableTopics = selectedSubject?.topics || [];
   const currentModel = models.find((m) => m.id === selectedModelId);
-  const creditCost = currentModel?.creditCost || 1;
+  const creditCost = currentModel?.creditCost || 2;
   const hasInsufficientCredits =
     creditsRemaining !== null && creditsRemaining < creditCost;
 
@@ -107,7 +107,7 @@ export function GenerateDeckModal({
     setSelectedSubjectId("");
     setSelectedTopicId("");
     setCount(5);
-    setSelectedModelId("smartstudy-fast");
+    setSelectedModelId("fast");
     setError(null);
     setGenerating(false);
   };
@@ -373,9 +373,16 @@ export function GenerateDeckModal({
                               !isAuthorized && styles.modelCardLocked,
                             ]}
                             onPress={() => {
-                              if (isAuthorized) setSelectedModelId(m.id);
+                              if (isAuthorized) {
+                                setSelectedModelId(m.id);
+                                if (error) setError(null);
+                              } else {
+                                setError(
+                                  `${m.displayName} requires the ${m.requiredTier} plan. Upgrade on the web portal to unlock.`
+                                );
+                              }
                             }}
-                            disabled={!isAuthorized || generating}
+                            disabled={generating}
                             activeOpacity={0.7}
                           >
                             <View style={styles.modelHeader}>
@@ -388,21 +395,13 @@ export function GenerateDeckModal({
                               >
                                 {m.displayName}
                               </Text>
-                              <View
-                                style={[
-                                  styles.creditBadge,
-                                  isSelected && styles.creditBadgeSelected,
-                                ]}
-                              >
-                                <Text
-                                  style={[
-                                    styles.creditBadgeText,
-                                    isSelected && styles.creditBadgeTextSelected,
-                                  ]}
-                                >
-                                  {m.creditCost} {m.creditCost === 1 ? "credit" : "credits"}
-                                </Text>
-                              </View>
+                              {!isAuthorized && (
+                                <View style={styles.creditBadge}>
+                                  <Text style={styles.creditBadgeText}>
+                                    🔒 {m.requiredTier}
+                                  </Text>
+                                </View>
+                              )}
                             </View>
 
                             <Text style={styles.modelDesc} numberOfLines={2}>
@@ -445,7 +444,7 @@ export function GenerateDeckModal({
                       <ActivityIndicator size="small" color="#ffffff" />
                     ) : (
                       <Text style={styles.submitBtnText}>
-                        Generate ({creditCost} {creditCost === 1 ? "credit" : "credits"})
+                        Generate Deck
                       </Text>
                     )}
                   </TouchableOpacity>

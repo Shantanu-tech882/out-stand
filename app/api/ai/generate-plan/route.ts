@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAuthenticatedUser } from "@/lib/firebase/auth-helper";
 import { prisma } from "@/lib/prisma";
-import { getAIProvider, resolveActualModelDefinition } from "@/lib/ai/providers/factory";
+import { getAIProvider } from "@/lib/ai/providers/factory";
 import { AIProviderError } from "@/lib/ai/providers/types";
 import { persistValidatedStudyPlan } from "@/lib/ai/plan-persistence";
 import {
@@ -9,6 +9,10 @@ import {
   settleCreditReservation,
   releaseCreditReservation,
 } from "@/lib/ai/credit-engine";
+import {
+  isKnownOrLegacyModelId,
+  resolveCanonicalModelId,
+} from "@/lib/ai/model-registry";
 import { SubscriptionDatabaseError } from "@/lib/ai/subscription-engine";
 import type {
   PlanningContextInput,
@@ -29,7 +33,7 @@ import {
 
 export async function POST(request: Request) {
   let userId = "";
-  let modelId = "smartstudy-fast";
+  let modelId = "fast";
   let reservationId = "";
 
   try {
@@ -54,7 +58,15 @@ export async function POST(request: Request) {
     } catch {
       // Empty body allowed
     }
-    if (body?.modelId) modelId = body.modelId;
+    if (body?.modelId !== undefined && body?.modelId !== null && body?.modelId !== "") {
+      if (typeof body.modelId !== "string" || !isKnownOrLegacyModelId(body.modelId)) {
+        return NextResponse.json(
+          { error: "Invalid AI model selected.", code: "INVALID_MODEL" },
+          { status: 400 }
+        );
+      }
+      modelId = resolveCanonicalModelId(body.modelId);
+    }
 
     const creditCheck = await validateAndReserveCredit(userId, modelId, user.email, "PLAN", {
       isEmailVerified: user.emailVerified,
@@ -191,21 +203,19 @@ export async function POST(request: Request) {
     };
 
     // Execute AI generation using dynamic provider
-    const provider = getAIProvider(modelId);
+    const provider = getAIProvider(creditCheck.modelDef.id);
     const validatedPlan = await provider.generateStudyPlan(planningContext);
 
     // Persist plan inside transaction
     const activePlan = await persistValidatedStudyPlan(user.id, validatedPlan);
 
-    // Align credit deduction with actual provider used (e.g. Gemini 2 credits on fallback)
-    const actualModelDef = resolveActualModelDefinition(modelId, provider);
-    const actualCredits = Math.min(creditCheck.modelDef.creditCost, actualModelDef.creditCost);
+    const actualCredits = creditCheck.userSub.isAdmin ? 0 : creditCheck.creditsRequired;
 
     // Phase 2: Settle reservation (PENDING → SETTLED, create linked AIUsageLog)
     await settleCreditReservation({
       reservationId,
       creditsUsed: actualCredits,
-      modelId: actualModelDef.id,
+      modelId: creditCheck.modelDef.id,
     });
 
     return NextResponse.json({

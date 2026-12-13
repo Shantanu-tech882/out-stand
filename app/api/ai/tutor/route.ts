@@ -1,12 +1,18 @@
 import { NextResponse } from "next/server";
 import { getAuthenticatedUser } from "@/lib/firebase/auth-helper";
-import { getAIProvider, resolveActualModelDefinition } from "@/lib/ai/providers/factory";
+import { getAIProvider } from "@/lib/ai/providers/factory";
 import { AIProviderError } from "@/lib/ai/providers/types";
 import {
   validateAndReserveCredit,
   settleCreditReservation,
   releaseCreditReservation,
+  computeTutorContextLength,
+  normalizeExplanationDepth,
 } from "@/lib/ai/credit-engine";
+import {
+  isKnownOrLegacyModelId,
+  resolveCanonicalModelId,
+} from "@/lib/ai/model-registry";
 import { SubscriptionDatabaseError } from "@/lib/ai/subscription-engine";
 import {
   checkRateLimit,
@@ -16,7 +22,7 @@ import {
 
 export async function POST(request: Request) {
   let userId = "";
-  let modelId = "smartstudy-fast";
+  let modelId = "fast";
   let reservationId = "";
 
   try {
@@ -37,7 +43,16 @@ export async function POST(request: Request) {
     userId = user.id;
     const body = await request.json();
     const { messages, subjectName, topicName, mode, modelId: requestedModelId } = body;
-    if (requestedModelId) modelId = requestedModelId;
+
+    if (requestedModelId !== undefined && requestedModelId !== null && requestedModelId !== "") {
+      if (typeof requestedModelId !== "string" || !isKnownOrLegacyModelId(requestedModelId)) {
+        return NextResponse.json(
+          { error: "Invalid AI model selected.", code: "INVALID_MODEL" },
+          { status: 400 }
+        );
+      }
+      modelId = resolveCanonicalModelId(requestedModelId);
+    }
 
     if (!Array.isArray(messages) || messages.length === 0) {
       return NextResponse.json(
@@ -46,11 +61,20 @@ export async function POST(request: Request) {
       );
     }
 
+    const explanationDepth = normalizeExplanationDepth(mode);
+    const contextLength = computeTutorContextLength({
+      messages,
+      subjectName,
+      topicName,
+    });
+
     const creditCheck = await validateAndReserveCredit(userId, modelId, user.email, "TUTOR", {
       isEmailVerified: user.emailVerified,
+      explanationDepth,
+      contextLength,
     });
     if (!creditCheck.allowed) {
-      // Insufficient credits: return 403 immediately (no settlement/release needed)
+      // Insufficient credits or unauthorized tier: return 403 immediately
       return NextResponse.json(
         { error: creditCheck.errorMessage, code: creditCheck.errorCode },
         { status: 403 }
@@ -58,23 +82,22 @@ export async function POST(request: Request) {
     }
 
     reservationId = creditCheck.reservationId!;
-    const provider = getAIProvider(modelId);
+    const provider = getAIProvider(creditCheck.modelDef.id);
     const reply = await provider.generateTutorResponse({
       messages,
       subjectName,
       topicName,
-      mode,
+      mode: explanationDepth,
     });
 
-    // Align credit deduction with actual provider used (e.g. Gemini 2 credits on fallback)
-    const actualModelDef = resolveActualModelDefinition(modelId, provider);
-    const actualCredits = Math.min(creditCheck.modelDef.creditCost, actualModelDef.creditCost);
+    // Deterministic settlement using exact reserved credit cost
+    const actualCredits = creditCheck.userSub.isAdmin ? 0 : creditCheck.creditsRequired;
 
     // Phase 2: Settle reservation (PENDING → SETTLED, create linked AIUsageLog)
     await settleCreditReservation({
       reservationId,
       creditsUsed: actualCredits,
-      modelId: actualModelDef.id,
+      modelId: creditCheck.modelDef.id,
     });
 
     return NextResponse.json({ reply });

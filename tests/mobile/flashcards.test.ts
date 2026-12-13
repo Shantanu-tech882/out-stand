@@ -7,7 +7,7 @@
  * 1. Spaced Repetition Invariant & Canonical Intervals ([1, 3, 7, 14] days, stage 5 terminal null)
  * 2. Spaced Repetition Rating-to-Stage Transitions in review route (Again: 1, Hard: keep, Good: +1, Easy: +2)
  * 3. Backend Endpoints: GET/POST/DELETE /api/flashcards, POST /api/flashcards/generate, POST /api/flashcards/review
- * 4. AI Model Registry Contract (smartstudy-fast 1 credit default, gemini 2, advanced 3, reasoning 8)
+ * 4. AI Model Registry Contract (3 canonical models: fast 2cr, advance 4cr, thinking 5cr)
  * 5. Mobile Flashcard Service: full implementation with apiClient contracts
  * 6. Mobile Types: FlashcardDeckItem, FlashcardItem, AddCardInput, EditCardInput, AIModelItem, BillingUsageResponse
  * 7. Expo Router Stack Registration: flashcards/index and flashcards/[id] in apps/mobile/app/_layout.tsx
@@ -127,17 +127,31 @@ async function runAllTests() {
   });
 
   // TEST 4: AI Model Registry Contract
-  await runTest("4. AI models registry defines smartstudy-fast as 1-credit default along with tiered models", async () => {
+  await runTest("4. AI models registry defines strictly 3 canonical models (fast, advance, thinking)", async () => {
     const modelsPath = path.resolve(ROOT_DIR, "packages/shared/types/ai-models.ts");
     assert.ok(fs.existsSync(modelsPath), "packages/shared/types/ai-models.ts must exist");
 
     const sharedModels = await import("../../packages/shared/types/ai-models");
     assert.ok(Array.isArray(sharedModels.DEFAULT_AI_MODELS), "DEFAULT_AI_MODELS must be an array");
+    assert.equal(sharedModels.DEFAULT_AI_MODELS.length, 3, "DEFAULT_AI_MODELS must have strictly 3 models");
 
-    const fastModel = sharedModels.DEFAULT_AI_MODELS.find((m) => m.id === "smartstudy-fast");
-    assert.ok(fastModel, "Must define smartstudy-fast model");
-    assert.equal(fastModel!.creditCost, 1, "smartstudy-fast must cost 1 credit");
-    assert.equal(fastModel!.requiredTier, "FREE", "smartstudy-fast must be available on FREE tier");
+    const fastModel = sharedModels.DEFAULT_AI_MODELS.find((m) => m.id === "fast");
+    assert.ok(fastModel, "Must define fast model");
+    assert.equal(fastModel!.displayName, "Fast");
+    assert.equal(fastModel!.creditCost, 2, "fast must cost 2 credits for generation");
+    assert.equal(fastModel!.requiredTier, "FREE", "fast must be available on FREE tier");
+
+    const advanceModel = sharedModels.DEFAULT_AI_MODELS.find((m) => m.id === "advance");
+    assert.ok(advanceModel, "Must define advance model");
+    assert.equal(advanceModel!.displayName, "Advance");
+    assert.equal(advanceModel!.creditCost, 4, "advance must cost 4 credits for generation");
+    assert.equal(advanceModel!.requiredTier, "PRO");
+
+    const thinkingModel = sharedModels.DEFAULT_AI_MODELS.find((m) => m.id === "thinking");
+    assert.ok(thinkingModel, "Must define thinking model");
+    assert.equal(thinkingModel!.displayName, "Thinking");
+    assert.equal(thinkingModel!.creditCost, 5, "thinking must cost 5 credits for generation");
+    assert.equal(thinkingModel!.requiredTier, "ULTRA");
   });
 
   // TEST 5: Mobile Flashcard Service Contract
@@ -277,7 +291,7 @@ async function runAllTests() {
 
     assert.ok(content.includes("flashcardService.getAIModels()"), "Must load dynamic AI models from backend");
     assert.ok(content.includes("flashcardService.getBillingUsage()"), "Must load billing credit usage");
-    assert.ok(content.includes("smartstudy-fast"), "Must default to smartstudy-fast model");
+    assert.ok(content.includes('useState<string>("fast")'), "Must default to fast model");
     assert.ok(content.includes("[5, 10, 15]"), "Must support 5, 10, 15 card counts");
     assert.ok(content.includes("creditBar"), "Must render credit bar indicator");
   });

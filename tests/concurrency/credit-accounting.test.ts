@@ -513,10 +513,10 @@ async function main() {
       const initialSub = await getUserSubscription(userId);
       assert(initialSub.creditsRemaining === 1, `Expected 1 credit remaining, got ${initialSub.creditsRemaining}`);
 
-      // Fire 2 concurrent reservations for 1 credit each
+      // Fire 2 concurrent reservations for 1 credit each (Tutor Fast + Beginner)
       const [res1, res2] = await Promise.all([
-        validateAndReserveCredit(userId, "smartstudy-fast"),
-        validateAndReserveCredit(userId, "smartstudy-fast"),
+        validateAndReserveCredit(userId, "fast", null, "TUTOR", { explanationDepth: "beginner" }),
+        validateAndReserveCredit(userId, "fast", null, "TUTOR", { explanationDepth: "beginner" }),
       ]);
 
       const successes = [res1, res2].filter((r) => r.allowed);
@@ -547,7 +547,7 @@ async function main() {
 
       // Fire 10 concurrent reservations (1 credit each)
       const promises = Array.from({ length: 10 }, () =>
-        validateAndReserveCredit(userId, "smartstudy-fast")
+        validateAndReserveCredit(userId, "fast", null, "TUTOR", { explanationDepth: "beginner" })
       );
       const results = await Promise.all(promises);
 
@@ -589,17 +589,17 @@ async function main() {
         data: { monthlyCredits: 0, extraCredits: 2 },
       });
 
-      // Model with cost 2 (smartstudy-gemini)
-      const reserveResult = await validateAndReserveCredit(userId, "smartstudy-gemini");
+      // Feature generation with Fast costs 2 credits
+      const reserveResult = await validateAndReserveCredit(userId, "fast", null, "SUMMARIZE");
       assert(reserveResult.allowed === true, "Expected 2-credit reservation to succeed");
-      assert(reserveResult.modelDef.creditCost === 2, "Expected creditCost 2");
+      assert(reserveResult.creditsRequired === 2, "Expected creditsRequired 2");
 
       const subMid = await getUserSubscription(userId);
       assert(subMid.pendingCredits === 2, `Expected pendingCredits = 2, got ${subMid.pendingCredits}`);
       assert(subMid.creditsRemaining === 0, `Expected creditsRemaining = 0, got ${subMid.creditsRemaining}`);
 
       // Next reservation for 1 credit must fail immediately
-      const nextReserve = await validateAndReserveCredit(userId, "smartstudy-fast");
+      const nextReserve = await validateAndReserveCredit(userId, "fast", null, "TUTOR", { explanationDepth: "beginner" });
       assert(nextReserve.allowed === false, "Expected next reservation to be rejected");
       assert(nextReserve.errorCode === "INSUFFICIENT_CREDITS", `Expected INSUFFICIENT_CREDITS, got ${nextReserve.errorCode}`);
 
@@ -620,7 +620,7 @@ async function main() {
       const userId = createTestUserId("dup_settle");
       await setUserSubscriptionTier(userId, "FREE");
 
-      const reserveResult = await validateAndReserveCredit(userId, "smartstudy-fast");
+      const reserveResult = await validateAndReserveCredit(userId, "fast", null, "TUTOR", { explanationDepth: "beginner" });
       assert(reserveResult.allowed === true, "Reservation should succeed");
       const reservationId = reserveResult.reservationId!;
 
@@ -652,7 +652,7 @@ async function main() {
       const subBefore = await getUserSubscription(userId);
       const initialRemaining = subBefore.creditsRemaining;
 
-      const reserveResult = await validateAndReserveCredit(userId, "smartstudy-fast");
+      const reserveResult = await validateAndReserveCredit(userId, "fast", null, "TUTOR", { explanationDepth: "beginner" });
       assert(reserveResult.allowed === true, "Reservation should succeed");
       const reservationId = reserveResult.reservationId!;
 
@@ -685,7 +685,7 @@ async function main() {
       await setUserSubscriptionTier(userId, "FREE");
 
       // Part A: Settle first, then attempt release
-      const resA = await validateAndReserveCredit(userId, "smartstudy-fast");
+      const resA = await validateAndReserveCredit(userId, "fast", null, "TUTOR", { explanationDepth: "beginner" });
       assert(resA.allowed === true, "resA allowed");
       await settleCreditReservation({ reservationId: resA.reservationId! });
 
@@ -694,7 +694,7 @@ async function main() {
       assert(releaseAttempt.alreadySettled === true, "Must flag alreadySettled");
 
       // Part B: Release first, then attempt settle
-      const resB = await validateAndReserveCredit(userId, "smartstudy-fast");
+      const resB = await validateAndReserveCredit(userId, "fast", null, "TUTOR", { explanationDepth: "beginner" });
       assert(resB.allowed === true, "resB allowed");
       await releaseCreditReservation({ reservationId: resB.reservationId! });
 
@@ -719,7 +719,7 @@ async function main() {
       });
 
       // Create reservation at T0 in Cycle 1
-      const reserveResult = await validateAndReserveCredit(userId, "smartstudy-fast", null, "TUTOR", { now: t0 });
+      const reserveResult = await validateAndReserveCredit(userId, "fast", null, "TUTOR", { now: t0, explanationDepth: "beginner" });
       assert(reserveResult.allowed === true, "Reservation in cycle 1 must succeed");
       const reservationId = reserveResult.reservationId!;
 
@@ -777,7 +777,7 @@ async function main() {
       await setUserSubscriptionTier(userId, "FREE", { now: t0 });
 
       // Create reservation and backdate createdAt to T0 so watchdog time queries work
-      const reserveResult = await validateAndReserveCredit(userId, "smartstudy-fast", null, "TUTOR", { now: t0 });
+      const reserveResult = await validateAndReserveCredit(userId, "fast", null, "TUTOR", { now: t0, explanationDepth: "beginner" });
       assert(reserveResult.allowed === true, "Reservation must succeed");
       const reservationId = reserveResult.reservationId!;
 
@@ -817,8 +817,156 @@ async function main() {
       assert(reconciled === 0, `reconciled pending sum must be 0, got ${reconciled}`);
     });
 
+    // -------------------------------------------------------------
+    // SCENARIO 9: Deterministic Tutor Credit Cost Matrix + Context Surcharges
+    // -------------------------------------------------------------
+    await runTest("9. Tutor credit matrix across all 9 (model, depth) pairs & context surcharges", async () => {
+      const { calculateCreditCost, DEFAULT_AI_MODELS, resolveCanonicalModelId } = await import("../../lib/ai/model-registry");
+
+      // Strictly 3 clean models
+      assert(DEFAULT_AI_MODELS.length === 3, `Expected 3 models, got ${DEFAULT_AI_MODELS.length}`);
+      assert(DEFAULT_AI_MODELS.map((m) => m.displayName).join(",") === "Fast,Advance,Thinking", "Display names must be Fast, Advance, Thinking");
+
+      // Legacy ID resolution
+      assert(resolveCanonicalModelId("smartstudy-fast") === "fast", "smartstudy-fast -> fast");
+      assert(resolveCanonicalModelId("smartstudy-gemini") === "fast", "smartstudy-gemini -> fast");
+      assert(resolveCanonicalModelId("smartstudy-advanced") === "advance", "smartstudy-advanced -> advance");
+      assert(resolveCanonicalModelId("smartstudy-reasoning") === "thinking", "smartstudy-reasoning -> thinking");
+
+      const cases: Array<{
+        modelId: string;
+        depth: "beginner" | "intermediate" | "advanced";
+        ctx: number;
+        expected: number;
+      }> = [
+        // Fast (FREE+): 1 / 2 / 4, +0 surcharge regardless of context length
+        { modelId: "fast", depth: "beginner", ctx: 500, expected: 1 },
+        { modelId: "fast", depth: "intermediate", ctx: 500, expected: 2 },
+        { modelId: "fast", depth: "advanced", ctx: 500, expected: 4 },
+        { modelId: "fast", depth: "beginner", ctx: 10000, expected: 1 },
+        { modelId: "fast", depth: "advanced", ctx: 10000, expected: 4 },
+
+        // Advance (PRO+): 2 / 4 / 6, +1 if >2000 chars
+        { modelId: "advance", depth: "beginner", ctx: 2000, expected: 2 },
+        { modelId: "advance", depth: "intermediate", ctx: 2000, expected: 4 },
+        { modelId: "advance", depth: "advanced", ctx: 2000, expected: 6 },
+        { modelId: "advance", depth: "beginner", ctx: 2001, expected: 3 },
+        { modelId: "advance", depth: "intermediate", ctx: 2001, expected: 5 },
+        { modelId: "advance", depth: "advanced", ctx: 8000, expected: 7 },
+
+        // Thinking (ULTRA): 3 / 5 / 8, +1 if >2000, +2 if >6000
+        { modelId: "thinking", depth: "beginner", ctx: 2000, expected: 3 },
+        { modelId: "thinking", depth: "intermediate", ctx: 2000, expected: 5 },
+        { modelId: "thinking", depth: "advanced", ctx: 2000, expected: 8 },
+        { modelId: "thinking", depth: "beginner", ctx: 2001, expected: 4 },
+        { modelId: "thinking", depth: "intermediate", ctx: 6000, expected: 6 },
+        { modelId: "thinking", depth: "advanced", ctx: 6001, expected: 10 },
+      ];
+
+      for (const c of cases) {
+        const calc = calculateCreditCost({
+          modelId: c.modelId,
+          feature: "TUTOR",
+          explanationDepth: c.depth,
+          contextLength: c.ctx,
+        });
+        assert(
+          calc.totalCredits === c.expected,
+          `Tutor (${c.modelId}, ${c.depth}, ctx=${c.ctx}) expected ${c.expected}, got ${calc.totalCredits}`
+        );
+      }
+
+      // Verify reservation + settlement parity for Thinking + Advanced + >6000 context (10 credits)
+      const ultraUser = createTestUserId("tutor_matrix_ultra");
+      await setUserSubscriptionTier(ultraUser, "ULTRA");
+      const res = await validateAndReserveCredit(ultraUser, "thinking", null, "TUTOR", {
+        explanationDepth: "advanced",
+        contextLength: 6500,
+      });
+      assert(res.allowed === true && res.creditsRequired === 10, `Expected 10 reserved credits, got ${res.creditsRequired}`);
+      await settleCreditReservation({
+        reservationId: res.reservationId!,
+        creditsUsed: res.creditsRequired,
+        modelId: res.modelDef.id,
+      });
+      const subAfter = await getUserSubscription(ultraUser);
+      assert(subAfter.creditsUsed === 10, `Expected 10 committed credits, got ${subAfter.creditsUsed}`);
+    });
+
+    // -------------------------------------------------------------
+    // SCENARIO 10: Fixed Feature Generation Costs (2 / 4 / 5)
+    // -------------------------------------------------------------
+    await runTest("10. Feature generation costs (2 / 4 / 5) for Notes, Quizzes, Flashcards, and Plan", async () => {
+      const ultraUser = createTestUserId("feat_costs");
+      await setUserSubscriptionTier(ultraUser, "ULTRA");
+
+      const features = ["SUMMARIZE", "QUIZ", "FLASHCARDS", "PLAN"] as const;
+      const modelExpectations: Array<{ modelId: string; cost: number }> = [
+        { modelId: "fast", cost: 2 },
+        { modelId: "advance", cost: 4 },
+        { modelId: "thinking", cost: 5 },
+      ];
+
+      let expectedTotalUsed = 0;
+      for (const feature of features) {
+        for (const { modelId, cost } of modelExpectations) {
+          const res = await validateAndReserveCredit(ultraUser, modelId, null, feature, {
+            // Even if someone tries passing depth/context, feature generation cost is strictly fixed by model
+            explanationDepth: "advanced",
+            contextLength: 9000,
+          });
+          assert(res.allowed === true, `${feature} + ${modelId} must succeed`);
+          assert(res.creditsRequired === cost, `${feature} + ${modelId} expected ${cost} credits, got ${res.creditsRequired}`);
+          await settleCreditReservation({
+            reservationId: res.reservationId!,
+            creditsUsed: res.creditsRequired,
+            modelId: res.modelDef.id,
+          });
+          expectedTotalUsed += cost;
+        }
+      }
+
+      const sub = await getUserSubscription(ultraUser);
+      assert(sub.creditsUsed === expectedTotalUsed, `Expected total credits used ${expectedTotalUsed}, got ${sub.creditsUsed}`);
+    });
+
+    // -------------------------------------------------------------
+    // SCENARIO 11: Tier Access Enforcement (FREE / PRO / ULTRA)
+    // -------------------------------------------------------------
+    await runTest("11. Tier access enforcement blocks unauthorized models cleanly", async () => {
+      const freeUser = createTestUserId("tier_free");
+      const proUser = createTestUserId("tier_pro");
+      const ultraUser = createTestUserId("tier_ultra");
+
+      await setUserSubscriptionTier(freeUser, "FREE");
+      await setUserSubscriptionTier(proUser, "PRO");
+      await setUserSubscriptionTier(ultraUser, "ULTRA");
+
+      // FREE: Fast allowed, Advance & Thinking blocked (including legacy IDs)
+      assert((await validateAndReserveCredit(freeUser, "fast", null, "QUIZ")).allowed === true, "FREE must allow fast");
+      const freeAdv = await validateAndReserveCredit(freeUser, "advance", null, "QUIZ");
+      assert(freeAdv.allowed === false && freeAdv.errorCode === "UNAUTHORIZED_MODEL_TIER", "FREE must block advance");
+      const freeLegacyAdv = await validateAndReserveCredit(freeUser, "smartstudy-advanced", null, "QUIZ");
+      assert(freeLegacyAdv.allowed === false && freeLegacyAdv.errorCode === "UNAUTHORIZED_MODEL_TIER", "FREE must block legacy smartstudy-advanced");
+      const freeThink = await validateAndReserveCredit(freeUser, "thinking", null, "QUIZ");
+      assert(freeThink.allowed === false && freeThink.errorCode === "UNAUTHORIZED_MODEL_TIER", "FREE must block thinking");
+
+      // PRO: Fast & Advance allowed, Thinking blocked
+      assert((await validateAndReserveCredit(proUser, "fast", null, "QUIZ")).allowed === true, "PRO must allow fast");
+      assert((await validateAndReserveCredit(proUser, "advance", null, "QUIZ")).allowed === true, "PRO must allow advance");
+      const proThink = await validateAndReserveCredit(proUser, "thinking", null, "QUIZ");
+      assert(proThink.allowed === false && proThink.errorCode === "UNAUTHORIZED_MODEL_TIER", "PRO must block thinking");
+      const proLegacyThink = await validateAndReserveCredit(proUser, "smartstudy-reasoning", null, "QUIZ");
+      assert(proLegacyThink.allowed === false && proLegacyThink.errorCode === "UNAUTHORIZED_MODEL_TIER", "PRO must block legacy smartstudy-reasoning");
+
+      // ULTRA: All 3 allowed
+      assert((await validateAndReserveCredit(ultraUser, "fast", null, "QUIZ")).allowed === true, "ULTRA must allow fast");
+      assert((await validateAndReserveCredit(ultraUser, "advance", null, "QUIZ")).allowed === true, "ULTRA must allow advance");
+      assert((await validateAndReserveCredit(ultraUser, "thinking", null, "QUIZ")).allowed === true, "ULTRA must allow thinking");
+    });
+
     console.log("\n=======================================================");
-    console.log("ALL 8 CONCURRENCY & INTEGRITY TEST SCENARIOS PASSED!");
+    console.log("ALL 11 CONCURRENCY & INTEGRITY TEST SCENARIOS PASSED!");
     console.log("=======================================================");
   } finally {
     await cleanupTestData();

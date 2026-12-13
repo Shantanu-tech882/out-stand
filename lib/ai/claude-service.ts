@@ -29,7 +29,7 @@ export async function generateStudyPlanWithClaude(
   if (!apiKey || !apiKey.trim()) {
     // If Gemini or NVIDIA is configured, fall back via the unified provider factory
     if (process.env.GEMINI_API_KEY?.trim() || process.env.NVIDIA_API_KEY?.trim()) {
-      const fallbackProvider = getAIProvider("smartstudy-reasoning");
+      const fallbackProvider = getAIProvider("thinking");
       return fallbackProvider.generateStudyPlan(context);
     }
 

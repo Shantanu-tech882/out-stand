@@ -266,7 +266,7 @@ Return ONLY valid JSON array with no extra text:
 
   getActualModelDefinition(): AIModelDefinition {
     return getModelDefinition(
-      this.modelName.includes("nemotron") ? "smartstudy-advanced" : "smartstudy-fast"
+      this.modelName.includes("nemotron") ? "advance" : "fast"
     );
   }
 

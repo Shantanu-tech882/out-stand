@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { PageHeader } from "@/components/layout/page-header";
 import { Card } from "@/components/ui/card";
@@ -9,6 +9,9 @@ import { useUserData } from "@/components/providers/user-data-provider";
 import {
   DEFAULT_AI_MODELS,
   isTierAuthorized,
+  resolveCanonicalModelId,
+  calculateCreditCost,
+  computeTutorContextLength,
   type AIModelDefinition,
   type SubscriptionTier,
 } from "@smartstudy/shared";
@@ -40,6 +43,12 @@ interface UserSubscription {
   isAdmin?: boolean;
 }
 
+const TIER_LABELS: Record<SubscriptionTier, string> = {
+  FREE: "Free",
+  PRO: "Pro",
+  ULTRA: "Ultra",
+};
+
 export function TutorClient({
   initialSubjects,
   initialSubscription,
@@ -51,10 +60,13 @@ export function TutorClient({
   const [selectedSubjectId, setSelectedSubjectId] = useState<string>("");
   const [selectedTopicId, setSelectedTopicId] = useState<string>("");
   const [mode, setMode] = useState<"beginner" | "intermediate" | "advanced">("intermediate");
-  const [selectedModelId, setSelectedModelId] = useState<string>("smartstudy-fast");
+  const [selectedModelId, setSelectedModelId] = useState<string>("fast");
+  const [isModelMenuOpen, setIsModelMenuOpen] = useState(false);
+  const [lockedModelPrompt, setLockedModelPrompt] = useState<AIModelDefinition | null>(null);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const modelDropdownRef = useRef<HTMLDivElement>(null);
 
   const subscription = (sharedSub as unknown as UserSubscription) || initialSubscription;
   const availableModels: AIModelDefinition[] =
@@ -85,12 +97,35 @@ export function TutorClient({
     );
   }, []);
 
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        modelDropdownRef.current &&
+        !modelDropdownRef.current.contains(event.target as Node)
+      ) {
+        setIsModelMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setIsModelMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, []);
+
   const activeSubject = initialSubjects.find((s) => s.id === selectedSubjectId);
   const activeTopics = activeSubject?.topics || [];
   const activeTopic = activeTopics.find((t) => t.id === selectedTopicId);
 
+  const canonicalSelectedId = resolveCanonicalModelId(selectedModelId);
   const currentModel =
-    availableModels.find((m) => m.id === selectedModelId) ||
+    availableModels.find((m) => m.id === canonicalSelectedId) ||
     availableModels[0] ||
     DEFAULT_AI_MODELS[0];
 
@@ -102,9 +137,42 @@ export function TutorClient({
           currentModel.requiredTier,
           subscription?.isAdmin
         );
-  const totalAllowedCredits = (subscription?.monthlyCredits || 10) + (subscription?.extraCredits || 0);
+
+  const estimatedContextLength = computeTutorContextLength({
+    messages: [
+      ...messages.map((m) => ({
+        role: m.sender === "user" ? "user" : "assistant",
+        content: m.text,
+      })),
+      ...(input.trim() ? [{ role: "user", content: input.trim() }] : []),
+    ],
+    subjectName: activeSubject?.name,
+    topicName: activeTopic?.name,
+  });
+
+  const requiredCredits = calculateCreditCost({
+    modelId: currentModel.id,
+    feature: "TUTOR",
+    explanationDepth: mode,
+    contextLength: estimatedContextLength,
+  }).totalCredits;
+
+  const totalAllowedCredits =
+    (subscription?.monthlyCredits || 10) + (subscription?.extraCredits || 0);
   const remainingCredits = subscription ? subscription.creditsRemaining : 10;
-  const isCreditExhausted = remainingCredits < currentModel.creditCost;
+  const isCreditExhausted =
+    !subscription?.isAdmin && remainingCredits < requiredCredits;
+
+  const handleSelectModel = (model: AIModelDefinition, isAuth: boolean) => {
+    setIsModelMenuOpen(false);
+    if (!isAuth) {
+      setLockedModelPrompt(model);
+      return;
+    }
+    setLockedModelPrompt(null);
+    setSelectedModelId(model.id);
+    setErrorMsg(null);
+  };
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -112,18 +180,23 @@ export function TutorClient({
 
     // Client-side entitlement check before request
     if (!isModelAuthorized) {
-      setErrorMsg(`Model '${currentModel.displayName}' requires a ${currentModel.requiredTier} plan. Upgrade to Pro/Ultra to access.`);
+      setErrorMsg(
+        `Model '${currentModel.displayName}' requires a ${currentModel.requiredTier} plan. Upgrade to unlock.`
+      );
       return;
     }
 
     if (isCreditExhausted) {
-      setErrorMsg(`You've reached your ${subscription?.tier || "Free"} AI limit (${remainingCredits} credits remaining, ${currentModel.creditCost} required). Upgrade to Pro for more credits.`);
+      setErrorMsg(
+        `You don't have enough AI credits (${remainingCredits} remaining, ${requiredCredits} required). Upgrade for more credits.`
+      );
       return;
     }
 
     const userText = input.trim();
     setInput("");
     setErrorMsg(null);
+    setLockedModelPrompt(null);
 
     const newMsg: Message = {
       sender: "user",
@@ -162,7 +235,7 @@ export function TutorClient({
           subjectName: activeSubject?.name,
           topicName: activeTopic?.name,
           mode,
-          modelId: selectedModelId,
+          modelId: currentModel.id,
         }),
       });
 
@@ -172,10 +245,17 @@ export function TutorClient({
         setMessages((prev) => prev.slice(0, -1));
         setInput(userText);
 
-        if (res.status === 403 && data.error && !data.error.includes("NVIDIA") && !data.error.includes("API status")) {
+        if (
+          res.status === 403 &&
+          data.error &&
+          !data.error.includes("NVIDIA") &&
+          !data.error.includes("API status")
+        ) {
           setErrorMsg(data.error);
         } else {
-          setErrorMsg("We are under heavy usage. Please try again shortly or upgrade for priority access.");
+          setErrorMsg(
+            "We are under heavy usage. Please try again shortly or upgrade for priority access."
+          );
         }
         return;
       }
@@ -195,7 +275,9 @@ export function TutorClient({
       // Roll back the optimistic message and restore input
       setMessages((prev) => prev.slice(0, -1));
       setInput(userText);
-      setErrorMsg("We are under heavy usage. Please try again shortly or upgrade for priority access.");
+      setErrorMsg(
+        "We are under heavy usage. Please try again shortly or upgrade for priority access."
+      );
     } finally {
       setLoading(false);
     }
@@ -205,45 +287,78 @@ export function TutorClient({
     <div className="flex flex-col h-[calc(100vh-6rem)]">
       <PageHeader
         title="AI Study Tutor"
-        description="Interactive context-aware academic assistant powered by multi-provider SaaS AI models."
+        description="Interactive context-aware academic assistant tailored to your explanation depth."
       />
 
       {/* Controls & Credit Bar */}
       <Card className="p-4 mb-4 flex flex-wrap gap-4 items-center justify-between bg-card border-border">
         <div className="flex flex-wrap gap-4 items-center flex-1">
           {/* AI Model Selector */}
-          <div className="min-w-[220px]">
-            <label className="text-label-sm text-muted-foreground block mb-1 font-semibold flex justify-between items-center">
-              <span>AI MODEL</span>
-              <span className="text-[10px] text-primary font-bold uppercase">
-                {currentModel.creditCost} {currentModel.creditCost === 1 ? "CREDIT" : "CREDITS"}
-              </span>
+          <div ref={modelDropdownRef} className="min-w-[180px] relative">
+            <label className="text-label-sm text-muted-foreground block mb-1 font-semibold">
+              AI MODEL
             </label>
-            <select
-              value={selectedModelId}
-              onChange={(e) => {
-                setSelectedModelId(e.target.value);
-                setErrorMsg(null);
-              }}
-              className="w-full bg-background border border-border rounded-lg px-3 py-1.5 text-label-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary font-semibold"
+            <button
+              type="button"
+              aria-haspopup="listbox"
+              aria-expanded={isModelMenuOpen}
+              onClick={() => setIsModelMenuOpen((prev) => !prev)}
+              className="w-full bg-background border border-border rounded-lg px-3 py-1.5 text-label-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary font-semibold flex items-center justify-between gap-2 hover:border-primary/50 transition-colors"
             >
-              {availableModels.map((m) => {
-                const isAuth =
-                  typeof m.isAuthorized === "boolean"
-                    ? m.isAuthorized
-                    : isTierAuthorized(
-                        (subscription?.tier || "FREE") as SubscriptionTier,
-                        m.requiredTier,
-                        subscription?.isAdmin
-                      );
-                return (
-                  <option key={m.id} value={m.id} disabled={!m.available || !isAuth}>
-                    {!isAuth ? "🔒 " : "• "}
-                    {m.displayName} ({m.creditCost} {m.creditCost === 1 ? "credit" : "credits"}) — {m.requiredTier}
-                  </option>
-                );
-              })}
-            </select>
+              <span className="truncate">{currentModel.displayName}</span>
+              <span className="material-symbols-outlined text-base text-muted-foreground shrink-0">
+                {isModelMenuOpen ? "expand_less" : "expand_more"}
+              </span>
+            </button>
+
+            {isModelMenuOpen && (
+              <div
+                role="listbox"
+                aria-label="AI Model"
+                className="absolute left-0 right-0 z-50 mt-1 bg-card border border-border rounded-lg shadow-xl py-1 overflow-hidden min-w-[200px]"
+              >
+                {availableModels.map((m) => {
+                  const isAuth =
+                    typeof m.isAuthorized === "boolean"
+                      ? m.isAuthorized
+                      : isTierAuthorized(
+                          (subscription?.tier || "FREE") as SubscriptionTier,
+                          m.requiredTier,
+                          subscription?.isAdmin
+                        );
+                  const isSelected = m.id === currentModel.id;
+
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      role="option"
+                      aria-selected={isSelected}
+                      onClick={() => handleSelectModel(m, isAuth)}
+                      className={`w-full text-left px-3 py-2 text-body-sm flex items-center justify-between gap-2 transition-colors ${
+                        isSelected
+                          ? "bg-primary/10 text-primary font-semibold"
+                          : isAuth
+                          ? "text-foreground hover:bg-surface-1"
+                          : "text-muted-foreground hover:bg-surface-1/70"
+                      }`}
+                    >
+                      <span className="truncate">{m.displayName}</span>
+                      {!isAuth ? (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-surface-2 border border-border text-muted-foreground shrink-0">
+                          <span className="material-symbols-outlined text-[12px]">lock</span>
+                          <span>{TIER_LABELS[m.requiredTier]}</span>
+                        </span>
+                      ) : isSelected ? (
+                        <span className="material-symbols-outlined text-sm text-primary shrink-0">
+                          check
+                        </span>
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           {/* Subject Selector */}
@@ -289,11 +404,13 @@ export function TutorClient({
         <div className="flex flex-wrap gap-4 items-center">
           {/* Credit Indicator Pill */}
           <div className="flex flex-col items-end">
-            <span className="text-label-sm text-muted-foreground block mb-1 font-semibold">AI CREDITS</span>
+            <span className="text-label-sm text-muted-foreground block mb-1 font-semibold">
+              AI CREDITS
+            </span>
             <div className="flex items-center gap-2 bg-surface-1 border border-border px-3 py-1 rounded-lg">
               <span className="material-symbols-outlined text-primary text-base">bolt</span>
               <span className="text-xs font-bold text-foreground">
-                {remainingCredits} / {totalAllowedCredits}
+                {subscription?.isAdmin ? "Unlimited" : `${remainingCredits} / ${totalAllowedCredits}`}
               </span>
               <span className="text-[10px] bg-primary/10 text-primary font-bold px-1.5 py-0.5 rounded uppercase">
                 {subscription?.tier || "FREE"}
@@ -303,7 +420,9 @@ export function TutorClient({
 
           {/* Explanation Mode Selector */}
           <div>
-            <label className="text-label-sm text-muted-foreground block mb-1 font-semibold">EXPLANATION DEPTH</label>
+            <label className="text-label-sm text-muted-foreground block mb-1 font-semibold">
+              EXPLANATION DEPTH
+            </label>
             <div className="flex bg-surface-1 p-1 rounded-lg border border-border">
               {(["beginner", "intermediate", "advanced"] as const).map((m) => (
                 <button
@@ -324,6 +443,34 @@ export function TutorClient({
         </div>
       </Card>
 
+      {/* Locked Model Upgrade Prompt Banner */}
+      {lockedModelPrompt && (
+        <Card className="p-3 mb-4 border-amber-500/30 bg-amber-500/10 text-foreground text-body-sm flex flex-wrap justify-between items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2">
+            <span className="material-symbols-outlined text-lg text-amber-500">lock</span>
+            <span>
+              <strong>{lockedModelPrompt.displayName}</strong> requires the{" "}
+              <strong>{TIER_LABELS[lockedModelPrompt.requiredTier]}</strong> plan. Upgrade to unlock it.
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <Link
+              href="/pricing"
+              className="px-3 py-1 bg-primary text-primary-foreground text-xs font-bold rounded-lg hover:opacity-90 transition-opacity"
+            >
+              Upgrade to {TIER_LABELS[lockedModelPrompt.requiredTier]}
+            </Link>
+            <button
+              type="button"
+              onClick={() => setLockedModelPrompt(null)}
+              className="text-xs underline hover:no-underline text-muted-foreground ml-2"
+            >
+              Dismiss
+            </button>
+          </div>
+        </Card>
+      )}
+
       {/* Model Authorization / Limit / Error Banner */}
       {(!isModelAuthorized || isCreditExhausted || errorMsg) && (
         <Card className="p-3 mb-4 border-destructive/30 bg-destructive/10 text-destructive text-body-sm flex flex-wrap justify-between items-center gap-3 shrink-0">
@@ -333,10 +480,18 @@ export function TutorClient({
               {!isModelAuthorized
                 ? `Model '${currentModel.displayName}' requires a ${currentModel.requiredTier} subscription plan.`
                 : isCreditExhausted
-                ? "You've used all your Free AI credits."
-                : (errorMsg?.includes("NVIDIA") || errorMsg?.includes("API status") || errorMsg?.includes("Failed") || errorMsg?.includes("heavy usage") || errorMsg?.includes("HTTP") || errorMsg?.includes("Error"))
+                ? remainingCredits <= 0
+                  ? `You've used all your ${subscription?.tier || "Free"} AI credits.`
+                  : `You need ${requiredCredits} credits for this request (${remainingCredits} remaining).`
+                : errorMsg?.includes("NVIDIA") ||
+                  errorMsg?.includes("API status") ||
+                  errorMsg?.includes("Failed") ||
+                  errorMsg?.includes("heavy usage") ||
+                  errorMsg?.includes("HTTP") ||
+                  errorMsg?.includes("Error")
                 ? "We are under heavy usage. Please try again shortly or upgrade for priority access."
-                : errorMsg || "We are under heavy usage. Please try again shortly or upgrade for priority access."}
+                : errorMsg ||
+                  "We are under heavy usage. Please try again shortly or upgrade for priority access."}
             </span>
           </div>
           <div className="flex items-center gap-2">
@@ -346,7 +501,7 @@ export function TutorClient({
                   href="/pricing"
                   className="px-3 py-1 bg-primary text-primary-foreground text-xs font-bold rounded-lg hover:opacity-90 transition-opacity"
                 >
-                  Upgrade to Pro
+                  Upgrade Plan
                 </Link>
                 <Link
                   href="/pricing"
@@ -450,7 +605,7 @@ export function TutorClient({
             !isModelAuthorized
               ? `Select an authorized model or upgrade to ${currentModel.requiredTier}...`
               : isCreditExhausted
-              ? "Free AI limit reached. Upgrade to Pro to ask more questions..."
+              ? "Insufficient credits for this depth/model. Adjust settings or upgrade..."
               : "Ask your study question or request an explanation..."
           }
           disabled={!isModelAuthorized || isCreditExhausted}

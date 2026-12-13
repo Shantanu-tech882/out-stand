@@ -11,7 +11,37 @@ import {
   getModelDefinition,
   AIModelDefinition,
   isTierAuthorized,
+  calculateCreditCost,
+  computeTutorContextLength,
+  normalizeExplanationDepth,
+  TUTOR_CREDIT_MATRIX,
+  FEATURE_GENERATION_CREDITS,
+  TUTOR_CONTEXT_SURCHARGE_THRESHOLDS,
+  type CanonicalAIModelId,
+  type ExplanationDepth,
+  type AIFeatureType,
+  type CreditCalculationInput,
+  type CreditCalculationResult,
 } from "./model-registry";
+
+export {
+  calculateCreditCost,
+  computeTutorContextLength,
+  normalizeExplanationDepth,
+  TUTOR_CREDIT_MATRIX,
+  FEATURE_GENERATION_CREDITS,
+  TUTOR_CONTEXT_SURCHARGE_THRESHOLDS,
+  type CanonicalAIModelId,
+  type ExplanationDepth,
+  type AIFeatureType,
+  type CreditCalculationInput,
+  type CreditCalculationResult,
+};
+
+export interface ReserveCreditOptions extends GetUserSubscriptionOptions {
+  explanationDepth?: ExplanationDepth | string;
+  contextLength?: number;
+}
 
 export interface CreditValidationResult {
   allowed: boolean;
@@ -23,6 +53,8 @@ export interface CreditValidationResult {
     | "DATABASE_UNAVAILABLE";
   errorMessage?: string;
   modelDef: AIModelDefinition;
+  creditsRequired: number;
+  creditCalculation: CreditCalculationResult;
   userSub: UserEntitlementStatus;
 }
 
@@ -147,9 +179,16 @@ export async function validateAndReserveCredit(
   modelId?: string,
   userEmail?: string | null,
   feature: string = "TUTOR",
-  options?: GetUserSubscriptionOptions
+  options?: ReserveCreditOptions
 ): Promise<CreditValidationResult> {
-  const modelDef = getModelDefinition(modelId);
+  const creditCalculation = calculateCreditCost({
+    modelId,
+    feature,
+    explanationDepth: options?.explanationDepth,
+    contextLength: options?.contextLength,
+  });
+  const modelDef = creditCalculation.modelDef;
+  const requiredCredits = creditCalculation.totalCredits;
   const now = options?.now ?? new Date();
 
   const executeReservation = async (tx: Prisma.TransactionClient): Promise<CreditValidationResult> => {
@@ -178,6 +217,8 @@ export async function validateAndReserveCredit(
         allowed: true,
         reservationId: reservation.id,
         modelDef,
+        creditsRequired: 0,
+        creditCalculation,
         userSub,
       };
     }
@@ -190,17 +231,21 @@ export async function validateAndReserveCredit(
         errorCode: "UNAUTHORIZED_MODEL_TIER",
         errorMessage: `Model '${modelDef.displayName}' requires a ${modelDef.requiredTier} subscription plan. Upgrade to access.`,
         modelDef,
+        creditsRequired: requiredCredits,
+        creditCalculation,
         userSub,
       };
     }
 
     // Credit balance check against remaining credits (which accounts for committed + active pending)
-    if (userSub.creditsRemaining < modelDef.creditCost) {
+    if (userSub.creditsRemaining < requiredCredits) {
       return {
         allowed: false,
         errorCode: "INSUFFICIENT_CREDITS",
-        errorMessage: `Insufficient AI credits (${userSub.creditsRemaining} remaining, ${modelDef.creditCost} required). Upgrade to Pro for more credits.`,
+        errorMessage: `Insufficient AI credits (${userSub.creditsRemaining} remaining, ${requiredCredits} required). Upgrade to Pro for more credits.`,
         modelDef,
+        creditsRequired: requiredCredits,
+        creditCalculation,
         userSub,
       };
     }
@@ -211,7 +256,7 @@ export async function validateAndReserveCredit(
         userId,
         modelId: modelDef.id,
         feature,
-        creditsReserved: modelDef.creditCost,
+        creditsReserved: requiredCredits,
         status: "PENDING",
         billingCycleStart: userSub.billingCycleStart,
         billingCycleEnd: userSub.billingCycleEnd,
@@ -219,11 +264,11 @@ export async function validateAndReserveCredit(
     });
 
     // Update denormalized pendingCredits counter
-    if (modelDef.creditCost > 0) {
+    if (requiredCredits > 0) {
       await tx.userSubscription.update({
         where: { userId },
         data: {
-          pendingCredits: { increment: modelDef.creditCost },
+          pendingCredits: { increment: requiredCredits },
           version: { increment: 1 },
         },
       });
@@ -233,10 +278,12 @@ export async function validateAndReserveCredit(
       allowed: true,
       reservationId: reservation.id,
       modelDef,
+      creditsRequired: requiredCredits,
+      creditCalculation,
       userSub: {
         ...userSub,
-        pendingCredits: userSub.pendingCredits + modelDef.creditCost,
-        creditsRemaining: Math.max(0, userSub.creditsRemaining - modelDef.creditCost),
+        pendingCredits: userSub.pendingCredits + requiredCredits,
+        creditsRemaining: Math.max(0, userSub.creditsRemaining - requiredCredits),
       },
     };
   };

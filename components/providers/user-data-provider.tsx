@@ -9,7 +9,9 @@ import {
   useRef,
   ReactNode,
 } from "react";
-export type SubscriptionTier = "FREE" | "PRO" | "ULTRA";
+import type { AIModelDefinition, SubscriptionTier } from "@smartstudy/shared";
+
+export type { AIModelDefinition, SubscriptionTier };
 
 export interface UserEntitlementStatus {
   tier: SubscriptionTier;
@@ -19,18 +21,6 @@ export interface UserEntitlementStatus {
   creditsRemaining: number;
   renewsAt: string | Date;
   isAdmin?: boolean;
-}
-
-export interface AIModelDefinition {
-  id: string;
-  provider: "NVIDIA_NIM" | "ANTHROPIC" | "GEMINI";
-  displayName: string;
-  description: string;
-  capability: "FAST" | "ADVANCED" | "REASONING" | "PREMIUM";
-  creditCost: number;
-  available: boolean;
-  requiredTier: SubscriptionTier;
-  isAuthorized?: boolean;
 }
 
 interface UserProfile {

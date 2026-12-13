@@ -240,18 +240,21 @@ async function runAll() {
     assert.equal(SUBSCRIPTION_ENTITLEMENTS.FREE.priceInr, 0);
     assert.equal(SUBSCRIPTION_ENTITLEMENTS.FREE.pricePaise, 0);
     assert.ok(SUBSCRIPTION_ENTITLEMENTS.FREE.features.some((f) => f.includes("10 AI Credits")));
+    assert.ok(SUBSCRIPTION_ENTITLEMENTS.FREE.features.includes("Access to Fast model"));
 
     // PRO Tier
     assert.equal(SUBSCRIPTION_ENTITLEMENTS.PRO.monthlyCredits, 500);
     assert.equal(SUBSCRIPTION_ENTITLEMENTS.PRO.priceInr, 399);
     assert.equal(SUBSCRIPTION_ENTITLEMENTS.PRO.pricePaise, 39900);
     assert.ok(SUBSCRIPTION_ENTITLEMENTS.PRO.features.some((f) => f.includes("500 AI Credits")));
+    assert.ok(SUBSCRIPTION_ENTITLEMENTS.PRO.features.includes("Access to Advance model"));
 
     // ULTRA Tier
     assert.equal(SUBSCRIPTION_ENTITLEMENTS.ULTRA.monthlyCredits, 1000);
     assert.equal(SUBSCRIPTION_ENTITLEMENTS.ULTRA.priceInr, 899);
     assert.equal(SUBSCRIPTION_ENTITLEMENTS.ULTRA.pricePaise, 89900);
     assert.ok(SUBSCRIPTION_ENTITLEMENTS.ULTRA.features.some((f) => f.includes("1,000 AI Credits")));
+    assert.ok(SUBSCRIPTION_ENTITLEMENTS.ULTRA.features.includes("Access to Thinking model"));
   });
 
   await test("1.2 Single Source of Truth: 4 Quick Top-Up Credit Packs", async () => {

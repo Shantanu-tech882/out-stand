@@ -51,7 +51,7 @@ export function FlashcardsClient({
   const [topicId, setTopicId] = useState("");
   const [noteId, setNoteId] = useState("");
   const [count, setCount] = useState(5);
-  const [modelId, setModelId] = useState("smartstudy-fast");
+  const [modelId, setModelId] = useState("fast");
   const [generating, setGenerating] = useState(false);
   const [genError, setGenError] = useState<string | null>(null);
 

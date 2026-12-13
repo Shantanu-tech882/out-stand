@@ -122,7 +122,7 @@ export function NotesClient({
     }
   };
 
-  const [modelId, setModelId] = useState("smartstudy-fast");
+  const [modelId, setModelId] = useState("fast");
 
   const handleSummarize = async (note: Note, customModelId?: string) => {
     const activeModelId = customModelId || modelId;

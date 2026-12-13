@@ -128,7 +128,7 @@ export function PlanClient({
   const plannedHours = Math.floor(totalPlannedMinutes / 60);
   const plannedMins = totalPlannedMinutes % 60;
 
-  const [modelId, setModelId] = useState("smartstudy-fast");
+  const [modelId, setModelId] = useState("fast");
 
   // Trigger AI Plan Generation / Regeneration
   const handleGeneratePlan = async () => {

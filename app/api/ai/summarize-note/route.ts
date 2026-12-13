@@ -1,13 +1,17 @@
 import { NextResponse } from "next/server";
 import { getAuthenticatedUser } from "@/lib/firebase/auth-helper";
 import { prisma } from "@/lib/prisma";
-import { getAIProvider, resolveActualModelDefinition } from "@/lib/ai/providers/factory";
+import { getAIProvider } from "@/lib/ai/providers/factory";
 import { AIProviderError } from "@/lib/ai/providers/types";
 import {
   validateAndReserveCredit,
   settleCreditReservation,
   releaseCreditReservation,
 } from "@/lib/ai/credit-engine";
+import {
+  isKnownOrLegacyModelId,
+  resolveCanonicalModelId,
+} from "@/lib/ai/model-registry";
 import { SubscriptionDatabaseError } from "@/lib/ai/subscription-engine";
 import {
   checkRateLimit,
@@ -17,7 +21,7 @@ import {
 
 export async function POST(request: Request) {
   let userId = "";
-  let modelId = "smartstudy-fast";
+  let modelId = "fast";
   let reservationId = "";
 
   try {
@@ -38,7 +42,16 @@ export async function POST(request: Request) {
     userId = user.id;
     const body = await request.json();
     const { noteId, content, modelId: requestedModelId } = body;
-    if (requestedModelId) modelId = requestedModelId;
+
+    if (requestedModelId !== undefined && requestedModelId !== null && requestedModelId !== "") {
+      if (typeof requestedModelId !== "string" || !isKnownOrLegacyModelId(requestedModelId)) {
+        return NextResponse.json(
+          { error: "Invalid AI model selected.", code: "INVALID_MODEL" },
+          { status: 400 }
+        );
+      }
+      modelId = resolveCanonicalModelId(requestedModelId);
+    }
 
     if (!content || typeof content !== "string" || !content.trim()) {
       return NextResponse.json(
@@ -59,7 +72,7 @@ export async function POST(request: Request) {
     }
 
     reservationId = creditCheck.reservationId!;
-    const provider = getAIProvider(modelId);
+    const provider = getAIProvider(creditCheck.modelDef.id);
     const result = await provider.generateNoteSummary(content);
 
     // If noteId provided, update Note model
@@ -78,15 +91,13 @@ export async function POST(request: Request) {
       }
     }
 
-    // Align credit deduction with actual provider used (e.g. Gemini 2 credits on fallback)
-    const actualModelDef = resolveActualModelDefinition(modelId, provider);
-    const actualCredits = Math.min(creditCheck.modelDef.creditCost, actualModelDef.creditCost);
+    const actualCredits = creditCheck.userSub.isAdmin ? 0 : creditCheck.creditsRequired;
 
     // Phase 2: Settle reservation (PENDING → SETTLED, create linked AIUsageLog)
     await settleCreditReservation({
       reservationId,
       creditsUsed: actualCredits,
-      modelId: actualModelDef.id,
+      modelId: creditCheck.modelDef.id,
     });
 
     return NextResponse.json(result);

@@ -8,9 +8,31 @@ import {
 } from "./types";
 import type { PlanningContextInput } from "../prompts";
 import type { AIPlanResponse } from "../../validations/ai-plan";
-import { getModelDefinition, type AIModelDefinition } from "@smartstudy/shared";
+import {
+  getModelDefinition,
+  resolveCanonicalModelId,
+  type AIModelDefinition,
+  type CanonicalAIModelId,
+} from "@smartstudy/shared";
+import {
+  buildFlashcardsSystemPrompt,
+  buildNoteSummarySystemPrompt,
+  buildQuizSystemPrompt,
+  buildStudyPlanSystemPrompt,
+  buildTutorSystemPrompt,
+  getFeatureGenerationConfig,
+  getModelExecutionProfile,
+  getTutorGenerationConfig,
+} from "../prompt-config";
+import { extractJsonText } from "./gemini-provider";
 
 export class AnthropicProvider implements AIProvider {
+  public readonly modelId: CanonicalAIModelId;
+
+  constructor(modelId: string = "thinking") {
+    this.modelId = resolveCanonicalModelId(modelId);
+  }
+
   private getApiKey(): string {
     const key = process.env.ANTHROPIC_API_KEY;
     if (!key || !key.trim()) {
@@ -24,9 +46,15 @@ export class AnthropicProvider implements AIProvider {
 
   private async callMessagesApi(
     systemPrompt: string,
-    messages: Array<{ role: "user" | "assistant"; content: string }>
+    messages: Array<{ role: "user" | "assistant"; content: string }>,
+    options?: { maxTokens?: number; temperature?: number; model?: string }
   ): Promise<string> {
     const apiKey = this.getApiKey();
+    const profile = getModelExecutionProfile(this.modelId);
+    const maxTokens = options?.maxTokens ?? profile.tutorMaxOutputTokens.intermediate;
+    const temperature = options?.temperature ?? profile.temperature;
+    const anthropicModel = options?.model ?? profile.anthropicModel;
+
     try {
       const res = await fetch("https://api.anthropic.com/v1/messages", {
         method: "POST",
@@ -36,9 +64,9 @@ export class AnthropicProvider implements AIProvider {
           "content-type": "application/json",
         },
         body: JSON.stringify({
-          model: "claude-3-5-sonnet-20241022",
-          max_tokens: 3000,
-          temperature: 0.3,
+          model: anthropicModel,
+          max_tokens: maxTokens,
+          temperature,
           system: systemPrompt,
           messages,
         }),
@@ -71,36 +99,41 @@ export class AnthropicProvider implements AIProvider {
     mode?: "beginner" | "intermediate" | "advanced";
   }): Promise<string> {
     const mode = params.mode || "intermediate";
-    const subjectContext = params.subjectName ? ` Subject: ${params.subjectName}.` : "";
-    const topicContext = params.topicName ? ` Topic: ${params.topicName}.` : "";
-
-    const systemPrompt = `You are SmartStudy AI's expert university tutor. Help the student master academic concepts.${subjectContext}${topicContext} 
-Target Explanation Depth: ${mode.toUpperCase()} (beginner = simple analogies, intermediate = clear conceptual breakdown, advanced = deep technical/formulaic depth).
-Be encouraging, structured, concise, and pedagogical. Use markdown formatting with clear headings or bullet points where appropriate.`;
+    const systemPrompt = buildTutorSystemPrompt({
+      modelId: this.modelId,
+      mode,
+      subjectName: params.subjectName,
+      topicName: params.topicName,
+    });
+    const callConfig = getTutorGenerationConfig(this.modelId, mode);
 
     const apiMessages = params.messages.map((m) => ({
       role: m.role,
       content: m.content,
     }));
 
-    return this.callMessagesApi(systemPrompt, apiMessages);
+    return this.callMessagesApi(systemPrompt, apiMessages, {
+      maxTokens: callConfig.maxOutputTokens,
+      temperature: callConfig.temperature,
+      model: callConfig.anthropicModel,
+    });
   }
 
   async generateNoteSummary(noteContent: string): Promise<NoteSummaryResult> {
-    const systemPrompt = `You are an expert study assistant. Summarize the user's study note into structured JSON.
-Return ONLY valid JSON matching this exact structure:
-{
-  "summary": "Concise 2-3 sentence overview.",
-  "keyConcepts": ["Concept 1", "Concept 2"],
-  "definitions": [{"term": "Term 1", "definition": "Definition 1"}],
-  "examTips": ["Important tip for exam"]
-}`;
+    const systemPrompt = buildNoteSummarySystemPrompt(this.modelId);
+    const callConfig = getFeatureGenerationConfig(this.modelId, "summary");
 
-    const raw = await this.callMessagesApi(systemPrompt, [
-      { role: "user", content: `Study Note Content:\n\n${noteContent}` },
-    ]);
+    const raw = await this.callMessagesApi(
+      systemPrompt,
+      [{ role: "user", content: `Study Note Content:\n\n${noteContent}` }],
+      {
+        maxTokens: callConfig.maxOutputTokens,
+        temperature: callConfig.temperature,
+        model: callConfig.anthropicModel,
+      }
+    );
 
-    const cleaned = raw.replace(/^```json\s*/, "").replace(/\s*```$/, "");
+    const cleaned = extractJsonText(raw);
     try {
       const parsed = JSON.parse(cleaned);
       return {
@@ -124,8 +157,6 @@ Return ONLY valid JSON matching this exact structure:
     count?: number;
     difficulty?: string;
   }): Promise<GeneratedQuizQuestion[]> {
-    const count = params.count || 5;
-    const difficulty = params.difficulty || "MEDIUM";
     const contextStr = [
       params.subjectName && `Subject: ${params.subjectName}`,
       params.topicName && `Topic: ${params.topicName}`,
@@ -134,23 +165,24 @@ Return ONLY valid JSON matching this exact structure:
       .filter(Boolean)
       .join("\n");
 
-    const systemPrompt = `Generate a ${count}-question study quiz (${difficulty} difficulty).
-Return ONLY valid JSON matching this structure:
-[
-  {
-    "question": "Question text?",
-    "type": "MCQ",
-    "options": ["Option A", "Option B", "Option C", "Option D"],
-    "answer": "Option A",
-    "explanation": "Explanation of why this is correct."
-  }
-]`;
+    const systemPrompt = buildQuizSystemPrompt({
+      modelId: this.modelId,
+      count: params.count,
+      difficulty: params.difficulty,
+    });
+    const callConfig = getFeatureGenerationConfig(this.modelId, "quiz");
 
-    const raw = await this.callMessagesApi(systemPrompt, [
-      { role: "user", content: `Context:\n${contextStr}` },
-    ]);
+    const raw = await this.callMessagesApi(
+      systemPrompt,
+      [{ role: "user", content: `Context:\n${contextStr}` }],
+      {
+        maxTokens: callConfig.maxOutputTokens,
+        temperature: callConfig.temperature,
+        model: callConfig.anthropicModel,
+      }
+    );
 
-    const cleaned = raw.replace(/^```json\s*/, "").replace(/\s*```$/, "");
+    const cleaned = extractJsonText(raw);
     try {
       const parsed = JSON.parse(cleaned);
       if (!Array.isArray(parsed)) throw new Error("Expected JSON array");
@@ -175,7 +207,6 @@ Return ONLY valid JSON matching this structure:
     noteContent?: string;
     count?: number;
   }): Promise<GeneratedFlashcard[]> {
-    const count = params.count || 5;
     const contextStr = [
       params.subjectName && `Subject: ${params.subjectName}`,
       params.topicName && `Topic: ${params.topicName}`,
@@ -184,17 +215,23 @@ Return ONLY valid JSON matching this structure:
       .filter(Boolean)
       .join("\n");
 
-    const systemPrompt = `Generate ${count} revision flashcards (front prompt/question, back concise answer).
-Return ONLY valid JSON matching this exact structure:
-[
-  { "front": "Concept/Question", "back": "Clear concise answer" }
-]`;
+    const systemPrompt = buildFlashcardsSystemPrompt({
+      modelId: this.modelId,
+      count: params.count,
+    });
+    const callConfig = getFeatureGenerationConfig(this.modelId, "flashcards");
 
-    const raw = await this.callMessagesApi(systemPrompt, [
-      { role: "user", content: `Context:\n${contextStr}` },
-    ]);
+    const raw = await this.callMessagesApi(
+      systemPrompt,
+      [{ role: "user", content: `Context:\n${contextStr}` }],
+      {
+        maxTokens: callConfig.maxOutputTokens,
+        temperature: callConfig.temperature,
+        model: callConfig.anthropicModel,
+      }
+    );
 
-    const cleaned = raw.replace(/^```json\s*/, "").replace(/\s*```$/, "");
+    const cleaned = extractJsonText(raw);
     try {
       const parsed = JSON.parse(cleaned);
       if (!Array.isArray(parsed)) throw new Error("Expected JSON array");
@@ -211,7 +248,7 @@ Return ONLY valid JSON matching this exact structure:
   }
 
   async generateStudyPlan(context: PlanningContextInput): Promise<AIPlanResponse> {
-    const { SYSTEM_PROMPT, buildPlanningUserPrompt } = await import("../prompts");
+    const { buildPlanningUserPrompt } = await import("../prompts");
     const { aiPlanSchema } = await import("../../validations/ai-plan");
 
     if (!context.subjects.length || !context.topics.length) {
@@ -221,17 +258,20 @@ Return ONLY valid JSON matching this exact structure:
       );
     }
 
+    const systemPrompt = buildStudyPlanSystemPrompt(this.modelId);
+    const callConfig = getFeatureGenerationConfig(this.modelId, "plan");
     const userPrompt = buildPlanningUserPrompt(context);
-    const raw = await this.callMessagesApi(SYSTEM_PROMPT, [
-      { role: "user", content: userPrompt },
-    ]);
+    const raw = await this.callMessagesApi(
+      systemPrompt,
+      [{ role: "user", content: userPrompt }],
+      {
+        maxTokens: callConfig.maxOutputTokens,
+        temperature: callConfig.temperature,
+        model: callConfig.anthropicModel,
+      }
+    );
 
-    let cleaned = raw.trim();
-    if (cleaned.startsWith("```json")) {
-      cleaned = cleaned.replace(/^```json\s*/, "").replace(/\s*```$/, "");
-    } else if (cleaned.startsWith("```")) {
-      cleaned = cleaned.replace(/^```\s*/, "").replace(/\s*```$/, "");
-    }
+    const cleaned = extractJsonText(raw);
 
     let parsedJson: unknown;
     try {
@@ -255,7 +295,7 @@ Return ONLY valid JSON matching this exact structure:
   }
 
   getActualModelDefinition(): AIModelDefinition {
-    return getModelDefinition("smartstudy-reasoning");
+    return getModelDefinition(this.modelId);
   }
 
   getActualProviderName(): "ANTHROPIC" {

@@ -63,7 +63,7 @@ export function QuizzesClient({
   const [noteId, setNoteId] = useState("");
   const [difficulty, setDifficulty] = useState("MEDIUM");
   const [count, setCount] = useState(5);
-  const [modelId, setModelId] = useState("smartstudy-fast");
+  const [modelId, setModelId] = useState("fast");
   const [generating, setGenerating] = useState(false);
   const [genError, setGenError] = useState<string | null>(null);
 

@@ -61,6 +61,12 @@ function isKeyConfigured(val: string | undefined): boolean {
   return typeof val === "string" && val.trim().length > 0;
 }
 
+function isAnthropicPreferredForThinking(): boolean {
+  return (
+    process.env.AI_THINKING_PROVIDER?.trim().toUpperCase() === "ANTHROPIC"
+  );
+}
+
 function warnFallbackOnce(requested: string, fallback: string): void {
   const warningKey = `${requested}->${fallback}`;
   if (!warnedFallbacks.has(warningKey)) {
@@ -94,7 +100,7 @@ export class ResilientAIProvider implements AIProvider {
     ) {
       return (this.lastUsedProvider as any).getActualModelDefinition();
     }
-    return getModelDefinition("smartstudy-gemini");
+    return getModelDefinition("fast");
   }
 
   getActualProviderName(): "GEMINI" | "NVIDIA_NIM" | "ANTHROPIC" {
@@ -196,130 +202,77 @@ export function getAIProvider(modelId?: string): AIProvider {
   const modelDef = getModelDefinition(modelId);
 
   const hasGemini = isKeyConfigured(process.env.GEMINI_API_KEY);
-  // If NVIDIA auth previously failed with 401/403, do not attempt NVIDIA again
   const hasNvidia =
     isKeyConfigured(process.env.NVIDIA_API_KEY) && !failedAuthProviders.has("NVIDIA_NIM");
   const hasAnthropic = isKeyConfigured(process.env.ANTHROPIC_API_KEY);
+  const preferAnthropicForThinking =
+    modelDef.id === "thinking" && isAnthropicPreferredForThinking();
 
-  // If NONE of the provider API keys are configured, fail closed with the requested provider's missing key error
+  // Fail closed when no provider API keys are configured
   if (!hasGemini && !hasNvidia && !hasAnthropic) {
-    if (modelDef.provider === "GEMINI") {
+    if (preferAnthropicForThinking) {
       throw new AIProviderError(
-        "Gemini API key is missing. Please set GEMINI_API_KEY in your environment.",
-        "GEMINI_API_KEY_MISSING"
-      );
-    }
-    if (modelDef.provider === "NVIDIA_NIM") {
-      throw new AIProviderError(
-        "NVIDIA NIM API key is missing. Please set NVIDIA_API_KEY in your environment.",
-        "NVIDIA_API_KEY_MISSING"
+        "Anthropic API key is missing. Please set ANTHROPIC_API_KEY in your environment.",
+        "ANTHROPIC_API_KEY_MISSING"
       );
     }
     throw new AIProviderError(
-      "Anthropic API key is missing. Please set ANTHROPIC_API_KEY in your environment.",
-      "ANTHROPIC_API_KEY_MISSING"
+      "Gemini API key is missing. Please set GEMINI_API_KEY in your environment.",
+      "GEMINI_API_KEY_MISSING"
     );
   }
 
-  // Determine effective provider:
-  // If the requested provider's key is present, use it directly.
-  // Otherwise, fall back to an available provider (prefer GEMINI, then NVIDIA_NIM, then ANTHROPIC).
-  let effectiveProvider: "GEMINI" | "NVIDIA_NIM" | "ANTHROPIC";
+  // Optional Anthropic extensibility for Thinking tier when explicitly enabled
+  if (preferAnthropicForThinking) {
+    if (hasAnthropic) {
+      const anthropicProvider = new AnthropicProvider("thinking");
+      if (hasGemini) {
+        return new ResilientAIProvider(
+          anthropicProvider,
+          "ANTHROPIC",
+          new GeminiProvider("thinking"),
+          "GEMINI"
+        );
+      }
+      return anthropicProvider;
+    }
 
-  if (modelDef.provider === "GEMINI" && hasGemini) {
-    effectiveProvider = "GEMINI";
-  } else if (modelDef.provider === "NVIDIA_NIM" && hasNvidia) {
-    effectiveProvider = "NVIDIA_NIM";
-  } else if (modelDef.provider === "ANTHROPIC" && hasAnthropic) {
-    effectiveProvider = "ANTHROPIC";
-  } else {
-    // Fallback required: prefer GEMINI, then NVIDIA_NIM, then ANTHROPIC
     if (hasGemini) {
-      effectiveProvider = "GEMINI";
-    } else if (hasNvidia) {
-      effectiveProvider = "NVIDIA_NIM";
-    } else {
-      effectiveProvider = "ANTHROPIC";
+      warnFallbackOnce("ANTHROPIC", "GEMINI");
+      return new GeminiProvider("thinking");
     }
-    warnFallbackOnce(modelDef.provider, effectiveProvider);
   }
 
-  // Fallback candidate for runtime failover (prefer Gemini)
-  const fallbackProviderInstance = hasGemini ? new GeminiProvider() : null;
-  const fallbackProviderName = hasGemini ? "GEMINI" : null;
-
-  if (effectiveProvider === "GEMINI") {
-    return new GeminiProvider();
+  // Primary unified Gemini routing for Fast, Advance, and Thinking
+  if (hasGemini) {
+    return new GeminiProvider(modelDef.id);
   }
 
-  if (effectiveProvider === "NVIDIA_NIM") {
+  // Graceful fallback when GEMINI_API_KEY is not configured
+  if (modelDef.id === "thinking" && hasAnthropic) {
+    warnFallbackOnce("GEMINI", "ANTHROPIC");
+    return new AnthropicProvider("thinking");
+  }
+
+  if (hasNvidia) {
+    warnFallbackOnce("GEMINI", "NVIDIA_NIM");
     const nimModel = "nvidia/llama-3.1-nemotron-70b-instruct";
-    const nimProvider = new NvidiaNimProvider(nimModel);
-    if (fallbackProviderInstance) {
-      return new ResilientAIProvider(
-        nimProvider,
-        "NVIDIA_NIM",
-        fallbackProviderInstance,
-        fallbackProviderName
-      );
-    }
-    return nimProvider;
+    return new NvidiaNimProvider(nimModel);
   }
 
-  const anthropicProvider = new AnthropicProvider();
-  if (fallbackProviderInstance) {
-    return new ResilientAIProvider(
-      anthropicProvider,
-      "ANTHROPIC",
-      fallbackProviderInstance,
-      fallbackProviderName
-    );
-  }
-  return anthropicProvider;
+  warnFallbackOnce("GEMINI", "ANTHROPIC");
+  return new AnthropicProvider(modelDef.id);
 }
 
 /**
- * Resolves the effective AIModelDefinition for a model ID based on available API keys.
- * If the requested provider's API key is not configured (or NVIDIA auth failed),
- * it returns the fallback provider's model definition (smartstudy-gemini, 2 credits).
+ * Resolves the effective AIModelDefinition for a model ID (normalizing legacy IDs).
  */
 export function getEffectiveModelDefinition(modelId?: string): AIModelDefinition {
-  const modelDef = getModelDefinition(modelId);
-
-  const hasGemini = isKeyConfigured(process.env.GEMINI_API_KEY);
-  const hasNvidia =
-    isKeyConfigured(process.env.NVIDIA_API_KEY) && !failedAuthProviders.has("NVIDIA_NIM");
-  const hasAnthropic = isKeyConfigured(process.env.ANTHROPIC_API_KEY);
-
-  // If requested is Gemini, stays Gemini
-  if (modelDef.provider === "GEMINI") {
-    return modelDef;
-  }
-
-  // If requested is Anthropic but key not configured, fallback to Gemini (prefer) or Nvidia
-  if (modelDef.provider === "ANTHROPIC" && !hasAnthropic) {
-    if (hasGemini) {
-      return getModelDefinition("smartstudy-gemini");
-    }
-    if (hasNvidia) {
-      return getModelDefinition("smartstudy-advanced");
-    }
-  }
-
-  // If requested is NVIDIA NIM but key not configured or auth failed, fallback to Gemini
-  if (modelDef.provider === "NVIDIA_NIM" && !hasNvidia) {
-    if (hasGemini) {
-      return getModelDefinition("smartstudy-gemini");
-    }
-  }
-
-  return modelDef;
+  return getModelDefinition(modelId);
 }
 
 /**
  * Resolves the actual AIModelDefinition that served (or will serve) the request.
- * Prioritizes the provider's runtime report (e.g. if ResilientAIProvider fell back to Gemini),
- * then falls back to static provider key evaluation via getEffectiveModelDefinition.
  */
 export function resolveActualModelDefinition(
   requestedModelId?: string,
