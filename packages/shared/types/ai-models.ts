@@ -24,6 +24,42 @@ export type AIFeatureType =
   | "FLASHCARD"
   | "PLAN";
 
+export type CanonicalAIFeatureKey =
+  | "TUTOR"
+  | "SUMMARY"
+  | "QUIZ"
+  | "FLASHCARDS"
+  | "PLAN";
+
+export const AI_FEATURE_LABELS: Record<CanonicalAIFeatureKey, string> = {
+  TUTOR: "AI Study Tutor",
+  SUMMARY: "Note Summarizer",
+  QUIZ: "Quiz Generator",
+  FLASHCARDS: "Flashcards Generator",
+  PLAN: "Study Plan Generator",
+};
+
+const LEGACY_FEATURE_KEY_MAP: Record<string, CanonicalAIFeatureKey> = {
+  TUTOR: "TUTOR",
+  SUMMARY: "SUMMARY",
+  SUMMARIZE: "SUMMARY",
+  QUIZ: "QUIZ",
+  QUIZZES: "QUIZ",
+  FLASHCARDS: "FLASHCARDS",
+  FLASHCARD: "FLASHCARDS",
+  PLAN: "PLAN",
+};
+
+export function resolveCanonicalFeatureKey(feature?: string): CanonicalAIFeatureKey {
+  if (!feature || typeof feature !== "string") return "TUTOR";
+  const normalized = feature.trim().toUpperCase();
+  return LEGACY_FEATURE_KEY_MAP[normalized] || "TUTOR";
+}
+
+export function getAIFeatureLabel(feature?: string): string {
+  return AI_FEATURE_LABELS[resolveCanonicalFeatureKey(feature)];
+}
+
 export interface AIModelDefinition {
   id: string;
   provider: "NVIDIA_NIM" | "ANTHROPIC" | "GEMINI";

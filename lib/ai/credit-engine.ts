@@ -14,6 +14,8 @@ import {
   calculateCreditCost,
   computeTutorContextLength,
   normalizeExplanationDepth,
+  resolveCanonicalModelId,
+  resolveCanonicalFeatureKey,
   TUTOR_CREDIT_MATRIX,
   FEATURE_GENERATION_CREDITS,
   TUTOR_CONTEXT_SURCHARGE_THRESHOLDS,
@@ -333,7 +335,12 @@ export async function settleCreditReservation(
       };
     }
 
-    const actualModelId = params.modelId || reservation.modelId;
+    const canonicalModelId = resolveCanonicalModelId(params.modelId || reservation.modelId);
+    const canonicalFeature = resolveCanonicalFeatureKey(reservation.feature);
+    const actualCreditsUsed =
+      params.creditsUsed !== undefined
+        ? Math.max(0, params.creditsUsed)
+        : reservation.creditsReserved;
 
     // State transition: PENDING or STALE_UNKNOWN -> SETTLED
     const updatedReservation = await tx.aICreditReservation.update({
@@ -341,11 +348,12 @@ export async function settleCreditReservation(
       data: {
         status: "SETTLED",
         settledAt: now,
-        ...(params.modelId ? { modelId: params.modelId } : {}),
+        modelId: canonicalModelId,
+        creditsReserved: actualCreditsUsed,
       },
     });
 
-    // Decrement pendingCredits
+    // Decrement pendingCredits by original reserved amount
     if (reservation.creditsReserved > 0) {
       await tx.userSubscription.update({
         where: { userId: reservation.userId },
@@ -356,22 +364,25 @@ export async function settleCreditReservation(
       });
     }
 
-    // Determine actual credits used
-    const actualCreditsUsed =
-      params.creditsUsed !== undefined
-        ? Math.max(0, params.creditsUsed)
-        : reservation.creditsReserved;
-
-    // Create linked AIUsageLog with unique reservationId
-    await tx.aIUsageLog.create({
-      data: {
+    // Atomically increment compact AIUsageSummary counters (no per-event log row)
+    await tx.aIUsageSummary.upsert({
+      where: {
+        userId_feature_modelId: {
+          userId: reservation.userId,
+          feature: canonicalFeature,
+          modelId: canonicalModelId,
+        },
+      },
+      create: {
         userId: reservation.userId,
-        modelId: actualModelId,
-        feature: reservation.feature,
+        feature: canonicalFeature,
+        modelId: canonicalModelId,
         creditsUsed: actualCreditsUsed,
-        status: "SUCCESS",
-        errorMessage: params.errorMessage || null,
-        reservationId: reservation.id,
+        requestCount: 1,
+      },
+      update: {
+        creditsUsed: { increment: actualCreditsUsed },
+        requestCount: { increment: 1 },
       },
     });
 
@@ -455,19 +466,6 @@ export async function releaseCreditReservation(
         },
       });
     }
-
-    // Record FAILED usage log with 0 credits
-    await tx.aIUsageLog.create({
-      data: {
-        userId: reservation.userId,
-        modelId: reservation.modelId,
-        feature: reservation.feature,
-        creditsUsed: 0,
-        status: "FAILED",
-        errorMessage: params.failureReason || "Reservation released",
-        reservationId: reservation.id,
-      },
-    });
 
     return {
       success: true,
@@ -596,19 +594,6 @@ export async function reconcileStaleReservations(options?: {
           },
         });
       }
-
-      // Record FAILED usage log
-      await tx.aIUsageLog.create({
-        data: {
-          userId: res.userId,
-          modelId: res.modelId,
-          feature: res.feature,
-          creditsUsed: 0,
-          status: "FAILED",
-          errorMessage: "Reservation expired after 24h timeout",
-          reservationId: res.id,
-        },
-      });
     }
 
     return {
@@ -625,7 +610,7 @@ export async function reconcileStaleReservations(options?: {
 }
 
 /**
- * Legacy non-reserved usage logger (used for unauthorized or direct error logging).
+ * Direct aggregated usage recorder (records successful calls into AIUsageSummary without per-event logs).
  */
 export async function recordUsage(params: {
   userId: string;
@@ -636,19 +621,36 @@ export async function recordUsage(params: {
   errorMessage?: string;
   reservationId?: string | null;
 }) {
+  if (params.status !== "SUCCESS") {
+    return;
+  }
+
   try {
-    await prisma.aIUsageLog.create({
-      data: {
+    const canonicalModelId = resolveCanonicalModelId(params.modelId);
+    const canonicalFeature = resolveCanonicalFeatureKey(params.feature);
+    const credits = Math.max(0, params.creditsUsed);
+
+    await prisma.aIUsageSummary.upsert({
+      where: {
+        userId_feature_modelId: {
+          userId: params.userId,
+          feature: canonicalFeature,
+          modelId: canonicalModelId,
+        },
+      },
+      create: {
         userId: params.userId,
-        modelId: params.modelId,
-        feature: params.feature,
-        creditsUsed: params.status === "SUCCESS" ? Math.max(0, params.creditsUsed) : 0,
-        status: params.status,
-        errorMessage: params.errorMessage || null,
-        reservationId: params.reservationId || null,
+        feature: canonicalFeature,
+        modelId: canonicalModelId,
+        creditsUsed: credits,
+        requestCount: 1,
+      },
+      update: {
+        creditsUsed: { increment: credits },
+        requestCount: { increment: 1 },
       },
     });
   } catch (err) {
-    console.warn("Could not record AI usage log to DB:", err);
+    console.warn("Could not record AI usage summary to DB:", err);
   }
 }

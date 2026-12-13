@@ -83,8 +83,18 @@ interface MockPaymentRecord {
 
 const mockPayments = new Map<string, MockPaymentRecord>();
 
+interface MockSettledReservation {
+  id: string;
+  userId: string;
+  creditsReserved: number;
+  status: string;
+  billingCycleStart: Date;
+  billingCycleEnd: Date;
+}
+
 const mockSubscriptions = new Map<string, MockSubscriptionRecord>();
 const mockUsageLogs: MockUsageRecord[] = [];
+const mockSettledReservations: MockSettledReservation[] = [];
 
 const mockPrisma: any = {
   userSubscription: {
@@ -173,7 +183,17 @@ const mockPrisma: any = {
     },
   },
   aICreditReservation: {
-    aggregate: async () => ({ _sum: { creditsReserved: 0 } }),
+    aggregate: async ({ where }: any) => {
+      let sum = 0;
+      for (const r of mockSettledReservations) {
+        if (where?.userId && r.userId !== where.userId) continue;
+        if (where?.status && r.status !== where.status) continue;
+        if (where?.billingCycleStart && r.billingCycleStart.getTime() !== new Date(where.billingCycleStart).getTime()) continue;
+        if (where?.billingCycleEnd && r.billingCycleEnd.getTime() !== new Date(where.billingCycleEnd).getTime()) continue;
+        sum += r.creditsReserved;
+      }
+      return { _sum: { creditsReserved: sum } };
+    },
   },
   payment: {
     findUnique: async ({ where }: any) => {
@@ -470,15 +490,14 @@ async function main() {
     const cycle1Start = t0;
     const cycle1End = addOneMonth(t0);
 
-    // Record 60 credits consumed in Cycle 1
-    mockUsageLogs.push({
-      id: "log_t04_1",
+    // Record 60 credits consumed in Cycle 1 (settled reservation)
+    mockSettledReservations.push({
+      id: "res_t04_1",
       userId,
-      creditsUsed: 60,
-      status: "SUCCESS",
-      createdAt: new Date("2026-03-10T10:00:00.000Z"),
-      reservationId: "res_t04_1",
-      reservation: { billingCycleStart: cycle1Start, billingCycleEnd: cycle1End },
+      creditsReserved: 60,
+      status: "SETTLED",
+      billingCycleStart: cycle1Start,
+      billingCycleEnd: cycle1End,
     });
 
     // Check remaining on Day 15 before renewal attempt

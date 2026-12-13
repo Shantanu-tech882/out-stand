@@ -287,6 +287,19 @@ model AIModelRegistry {
   updatedAt    DateTime         @updatedAt
 }
 
+model AIUsageSummary {
+  id           String   @id @default(uuid())
+  userId       String
+  feature      String
+  modelId      String
+  creditsUsed  Int      @default(0)
+  requestCount Int      @default(0)
+  updatedAt    DateTime @updatedAt
+
+  @@unique([userId, feature, modelId])
+  @@index([userId])
+}
+
 model AIUsageLog {
   id           String   @id @default(uuid())
   userId       String

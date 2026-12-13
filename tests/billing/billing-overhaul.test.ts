@@ -75,8 +75,18 @@ interface MockPayment {
   updatedAt: Date;
 }
 
+interface MockSettledReservation {
+  id: string;
+  userId: string;
+  creditsReserved: number;
+  status: string;
+  billingCycleStart: Date;
+  billingCycleEnd: Date;
+}
+
 const mockSubs = new Map<string, MockSub>();
 const mockUsages: MockUsage[] = [];
+const mockSettledReservations: MockSettledReservation[] = [];
 const mockPayments = new Map<string, MockPayment>();
 
 const mockDb: any = {
@@ -172,7 +182,17 @@ const mockDb: any = {
     },
   },
   aICreditReservation: {
-    aggregate: async () => ({ _sum: { creditsReserved: 0 } }),
+    aggregate: async ({ where }: any) => {
+      let sum = 0;
+      for (const r of mockSettledReservations) {
+        if (where?.userId && r.userId !== where.userId) continue;
+        if (where?.status && r.status !== where.status) continue;
+        if (where?.billingCycleStart && r.billingCycleStart.getTime() !== new Date(where.billingCycleStart).getTime()) continue;
+        if (where?.billingCycleEnd && r.billingCycleEnd.getTime() !== new Date(where.billingCycleEnd).getTime()) continue;
+        sum += r.creditsReserved;
+      }
+      return { _sum: { creditsReserved: sum } };
+    },
     findUnique: async () => null,
   },
   payment: {
@@ -352,18 +372,14 @@ async function runAll() {
     const t0 = new Date("2026-03-01T10:00:00.000Z");
     const sub0 = await getUserSubscription(userId, null, { now: t0, tx: mockDb });
 
-    // Commit 4 credits usage on Day 2
-    mockUsages.push({
-      id: "u_day2",
+    // Commit 4 credits usage on Day 2 (settled reservation)
+    mockSettledReservations.push({
+      id: "res_day2",
       userId,
-      creditsUsed: 4,
-      status: "SUCCESS",
-      createdAt: new Date("2026-03-02T10:00:00.000Z"),
-      reservationId: "res_day2",
-      reservation: {
-        billingCycleStart: sub0.billingCycleStart,
-        billingCycleEnd: sub0.billingCycleEnd,
-      },
+      creditsReserved: 4,
+      status: "SETTLED",
+      billingCycleStart: sub0.billingCycleStart,
+      billingCycleEnd: sub0.billingCycleEnd,
     });
 
     // Check on Day 3: credits remaining must be 6 (NOT reset to 10!)
@@ -384,18 +400,14 @@ async function runAll() {
     const t0 = new Date("2026-03-01T10:00:00.000Z");
     const sub0 = await getUserSubscription(userId, null, { now: t0, tx: mockDb });
 
-    // User consumed 8 credits during Month 1
-    mockUsages.push({
-      id: "u_m1",
+    // User consumed 8 credits during Month 1 (settled reservation)
+    mockSettledReservations.push({
+      id: "res_m1",
       userId,
-      creditsUsed: 8,
-      status: "SUCCESS",
-      createdAt: new Date("2026-03-10T10:00:00.000Z"),
-      reservationId: "res_m1",
-      reservation: {
-        billingCycleStart: sub0.billingCycleStart,
-        billingCycleEnd: sub0.billingCycleEnd,
-      },
+      creditsReserved: 8,
+      status: "SETTLED",
+      billingCycleStart: sub0.billingCycleStart,
+      billingCycleEnd: sub0.billingCycleEnd,
     });
 
     // Add 50 purchased extra credits in Month 1
@@ -477,18 +489,14 @@ async function runAll() {
 
     const boundaries = getBillingCycleBoundaries(renewsAt, now);
 
-    // Simulate 35 credits used in this cycle
-    mockUsages.push({
-      id: "u_overdraft",
+    // Simulate 35 credits used in this cycle (settled reservation)
+    mockSettledReservations.push({
+      id: "res_overdraft",
       userId,
-      creditsUsed: 35,
-      status: "SUCCESS",
-      createdAt: now,
-      reservationId: "res_overdraft",
-      reservation: {
-        billingCycleStart: boundaries.cycleStart,
-        billingCycleEnd: boundaries.cycleEnd,
-      },
+      creditsReserved: 35,
+      status: "SETTLED",
+      billingCycleStart: boundaries.cycleStart,
+      billingCycleEnd: boundaries.cycleEnd,
     });
 
     const sub = await getUserSubscription(userId, null, { now, tx: mockDb });

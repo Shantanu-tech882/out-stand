@@ -62,9 +62,20 @@ interface MockUsageLogRecord {
   createdAt: Date;
 }
 
+interface MockUsageSummaryRecord {
+  id: string;
+  userId: string;
+  feature: string;
+  modelId: string;
+  creditsUsed: number;
+  requestCount: number;
+  updatedAt: Date;
+}
+
 const mockSubscriptions = new Map<string, MockSubscriptionRecord>();
 const mockReservations = new Map<string, MockReservationRecord>();
 let mockUsageLogs: MockUsageLogRecord[] = [];
+const mockUsageSummaries = new Map<string, MockUsageSummaryRecord>();
 
 // Transaction Mutex to emulate PostgreSQL Serializable Transaction Isolation
 let txMutex = Promise.resolve();
@@ -224,6 +235,7 @@ const mockPrisma: any = {
 
       if (data.status !== undefined) res.status = data.status;
       if (data.modelId !== undefined) res.modelId = data.modelId;
+      if (data.creditsReserved !== undefined) res.creditsReserved = data.creditsReserved;
       if (data.settledAt !== undefined) res.settledAt = data.settledAt ? new Date(data.settledAt) : null;
       if (data.releasedAt !== undefined) res.releasedAt = data.releasedAt ? new Date(data.releasedAt) : null;
       if (data.failureReason !== undefined) res.failureReason = data.failureReason;
@@ -269,6 +281,18 @@ const mockPrisma: any = {
         if (where?.userId && r.userId !== where.userId) return false;
         if (where?.status?.in && !where.status.in.includes(r.status)) return false;
         if (where?.status && typeof where.status === "string" && r.status !== where.status) return false;
+        if (
+          where?.billingCycleStart &&
+          r.billingCycleStart.getTime() !== new Date(where.billingCycleStart).getTime()
+        ) {
+          return false;
+        }
+        if (
+          where?.billingCycleEnd &&
+          r.billingCycleEnd.getTime() !== new Date(where.billingCycleEnd).getTime()
+        ) {
+          return false;
+        }
         return true;
       });
 
@@ -350,6 +374,67 @@ const mockPrisma: any = {
       };
     },
   },
+  aIUsageSummary: {
+    upsert: async ({ where, create, update }: any) => {
+      const k = `${where.userId_feature_modelId.userId}:${where.userId_feature_modelId.feature}:${where.userId_feature_modelId.modelId}`;
+      const existing = mockUsageSummaries.get(k);
+      if (existing) {
+        const updated: MockUsageSummaryRecord = {
+          ...existing,
+          creditsUsed: existing.creditsUsed + (update.creditsUsed?.increment ?? 0),
+          requestCount: existing.requestCount + (update.requestCount?.increment ?? 0),
+          updatedAt: new Date(),
+        };
+        mockUsageSummaries.set(k, updated);
+        return { ...updated };
+      }
+      const created: MockUsageSummaryRecord = {
+        id: "sum_" + Math.random().toString(36).slice(2, 10),
+        userId: create.userId,
+        feature: create.feature,
+        modelId: create.modelId,
+        creditsUsed: create.creditsUsed ?? 0,
+        requestCount: create.requestCount ?? 0,
+        updatedAt: new Date(),
+      };
+      mockUsageSummaries.set(k, created);
+      return { ...created };
+    },
+    findMany: async ({ where }: any) => {
+      const matched = Array.from(mockUsageSummaries.values()).filter((s) => {
+        if (where?.userId && s.userId !== where.userId) return false;
+        if (where?.feature && s.feature !== where.feature) return false;
+        if (where?.modelId && s.modelId !== where.modelId) return false;
+        return true;
+      });
+      return matched.map((s) => ({ ...s }));
+    },
+    aggregate: async ({ where }: any) => {
+      const matched = Array.from(mockUsageSummaries.values()).filter((s) => {
+        if (where?.userId && s.userId !== where.userId) return false;
+        return true;
+      });
+      return {
+        _sum: {
+          creditsUsed: matched.reduce((acc, s) => acc + s.creditsUsed, 0),
+          requestCount: matched.reduce((acc, s) => acc + s.requestCount, 0),
+        },
+      };
+    },
+    deleteMany: async ({ where }: any) => {
+      let count = 0;
+      for (const [k, s] of Array.from(mockUsageSummaries.entries())) {
+        if (where?.userId?.in && where.userId.in.includes(s.userId)) {
+          mockUsageSummaries.delete(k);
+          count++;
+        } else if (where?.userId && typeof where.userId === "string" && s.userId === where.userId) {
+          mockUsageSummaries.delete(k);
+          count++;
+        }
+      }
+      return { count };
+    },
+  },
   $transaction: async (callback: any) => {
     if (typeof callback === "function") {
       const previous = txMutex;
@@ -368,6 +453,9 @@ const mockPrisma: any = {
           Array.from(mockReservations.entries()).map(([k, v]) => [k, { ...v }])
         );
         const logsSnapshot = mockUsageLogs.map((l) => ({ ...l }));
+        const summariesSnapshot = new Map(
+          Array.from(mockUsageSummaries.entries()).map(([k, v]) => [k, { ...v }])
+        );
 
         try {
           return await callback(mockPrisma);
@@ -378,6 +466,8 @@ const mockPrisma: any = {
           mockReservations.clear();
           resSnapshot.forEach((v, k) => mockReservations.set(k, v));
           mockUsageLogs = logsSnapshot.map((l) => ({ ...l }));
+          mockUsageSummaries.clear();
+          summariesSnapshot.forEach((v, k) => mockUsageSummaries.set(k, v));
           throw txErr;
         }
       } finally {
@@ -441,6 +531,9 @@ async function cleanupTestData() {
 
   try {
     await prisma.aIUsageLog.deleteMany({
+      where: { userId: { in: context.userIds } },
+    });
+    await prisma.aIUsageSummary.deleteMany({
       where: { userId: { in: context.userIds } },
     });
     await prisma.aICreditReservation.deleteMany({
@@ -634,12 +727,18 @@ async function main() {
       assert(settle2.success === true, "Second settle must return success");
       assert(settle2.alreadySettled === true, "Second settle must be identified as alreadySettled");
 
-      // Verify DB state: exactly 1 usage log linked to this reservationId
+      // Verify DB state: zero per-event usage logs and exactly 1 aggregated summary increment
       const usageLogs = await prisma.aIUsageLog.findMany({
         where: { reservationId },
       });
-      assert(usageLogs.length === 1, `Expected exactly 1 AIUsageLog, found ${usageLogs.length}`);
-      assert(usageLogs[0].status === "SUCCESS", `Expected SUCCESS status, got ${usageLogs[0].status}`);
+      assert(usageLogs.length === 0, `Expected 0 AIUsageLog rows, found ${usageLogs.length}`);
+
+      const summaries = await prisma.aIUsageSummary.findMany({
+        where: { userId },
+      });
+      assert(summaries.length === 1, `Expected 1 AIUsageSummary bucket, found ${summaries.length}`);
+      assert(summaries[0].requestCount === 1, `Expected requestCount = 1, got ${summaries[0].requestCount}`);
+      assert(summaries[0].creditsUsed === 1, `Expected creditsUsed = 1, got ${summaries[0].creditsUsed}`);
     });
 
     // -------------------------------------------------------------
@@ -675,6 +774,11 @@ async function main() {
       const subAfter = await getUserSubscription(userId);
       assert(subAfter.pendingCredits === 0, `Expected pendingCredits = 0, got ${subAfter.pendingCredits}`);
       assert(subAfter.creditsRemaining === initialRemaining, `Expected remaining = ${initialRemaining}, got ${subAfter.creditsRemaining}`);
+
+      const logsAfter = await prisma.aIUsageLog.findMany({ where: { userId } });
+      const summariesAfter = await prisma.aIUsageSummary.findMany({ where: { userId } });
+      assert(logsAfter.length === 0, `Expected 0 AIUsageLog rows on release, got ${logsAfter.length}`);
+      assert(summariesAfter.length === 0, `Expected 0 AIUsageSummary rows on release, got ${summariesAfter.length}`);
     });
 
     // -------------------------------------------------------------
@@ -752,19 +856,17 @@ async function main() {
       assert(subAfterSettle.creditsUsed === 0, `Cycle 2 creditsUsed must be 0, got ${subAfterSettle.creditsUsed}`);
       assert(subAfterSettle.creditsRemaining === 10, `Cycle 2 creditsRemaining must be 10, got ${subAfterSettle.creditsRemaining}`);
 
-      // Verify Cycle 1 usage reflects 1 credit used
-      const cycle1Usage = await prisma.aIUsageLog.aggregate({
+      // Verify Cycle 1 usage reflects 1 credit settled in Cycle 1
+      const cycle1Usage = await prisma.aICreditReservation.aggregate({
         where: {
           userId,
-          status: "SUCCESS",
-          reservation: {
-            billingCycleStart: cycle1Start,
-            billingCycleEnd: cycle1End,
-          },
+          status: "SETTLED",
+          billingCycleStart: cycle1Start,
+          billingCycleEnd: cycle1End,
         },
-        _sum: { creditsUsed: true },
+        _sum: { creditsReserved: true },
       });
-      assert(cycle1Usage._sum.creditsUsed === 1, `Cycle 1 usage must be 1, got ${cycle1Usage._sum.creditsUsed}`);
+      assert(cycle1Usage._sum.creditsReserved === 1, `Cycle 1 usage must be 1, got ${cycle1Usage._sum.creditsReserved}`);
     });
 
     // -------------------------------------------------------------
@@ -928,6 +1030,20 @@ async function main() {
 
       const sub = await getUserSubscription(ultraUser);
       assert(sub.creditsUsed === expectedTotalUsed, `Expected total credits used ${expectedTotalUsed}, got ${sub.creditsUsed}`);
+
+      const logsCreated = await prisma.aIUsageLog.findMany({ where: { userId: ultraUser } });
+      assert(logsCreated.length === 0, `Expected 0 AIUsageLog rows, found ${logsCreated.length}`);
+
+      const summaryRows = await prisma.aIUsageSummary.findMany({ where: { userId: ultraUser } });
+      assert(summaryRows.length === 12, `Expected 12 AIUsageSummary buckets (4 features x 3 models), got ${summaryRows.length}`);
+      const expectedFeatureKeys = ["SUMMARY", "QUIZ", "FLASHCARDS", "PLAN"];
+      for (const fKey of expectedFeatureKeys) {
+        for (const { modelId, cost } of modelExpectations) {
+          const bucket = summaryRows.find((r: any) => r.feature === fKey && r.modelId === modelId);
+          assert(Boolean(bucket), `Missing AIUsageSummary bucket (${fKey}, ${modelId})`);
+          assert(bucket.creditsUsed === cost && bucket.requestCount === 1, `Bucket (${fKey}, ${modelId}) mismatch`);
+        }
+      }
     });
 
     // -------------------------------------------------------------

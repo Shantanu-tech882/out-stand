@@ -35,18 +35,17 @@ export default async function BillingPage() {
       console.warn("[Billing] Non-fatal error loading payment history:", err);
       return [];
     }),
-    prisma.aIUsageLog.aggregate({
-      where: { userId: user.id, status: "SUCCESS" },
-      _sum: { creditsUsed: true },
-      _count: { id: true },
-    }).catch(() => ({ _sum: { creditsUsed: 0 }, _count: { id: 0 } })),
+    prisma.aIUsageSummary.aggregate({
+      where: { userId: user.id },
+      _sum: { creditsUsed: true, requestCount: true },
+    }).catch(() => ({ _sum: { creditsUsed: 0, requestCount: 0 } })),
   ]);
 
   return (
     <BillingClient
       subscription={subscription}
       paymentHistory={paymentHistory}
-      totalRequests={usageSummary._count.id}
+      totalRequests={usageSummary._sum.requestCount || 0}
       totalCreditsConsumed={usageSummary._sum.creditsUsed || 0}
       entitlements={SUBSCRIPTION_ENTITLEMENTS}
       creditPacks={CREDIT_PACKS}

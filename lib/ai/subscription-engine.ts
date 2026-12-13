@@ -159,36 +159,35 @@ export async function getCommittedUsageForCycle(
   dbClient: DbClientOrTx = prisma
 ): Promise<number> {
   try {
-    const [reservedUsage, legacyUsage] = await Promise.all([
-      dbClient.aIUsageLog.aggregate({
+    const [settledReservations, legacyUnreservedUsage] = await Promise.all([
+      dbClient.aICreditReservation.aggregate({
         where: {
           userId,
-          status: "SUCCESS",
-          reservationId: { not: null },
-          reservation: {
-            billingCycleStart: cycleStart,
-            billingCycleEnd: cycleEnd,
-          },
+          status: "SETTLED",
+          billingCycleStart: cycleStart,
+          billingCycleEnd: cycleEnd,
         },
-        _sum: { creditsUsed: true },
+        _sum: { creditsReserved: true },
       }),
-      dbClient.aIUsageLog.aggregate({
-        where: {
-          userId,
-          status: "SUCCESS",
-          reservationId: null,
-          createdAt: {
-            gte: cycleStart,
-            lt: cycleEnd,
-          },
-        },
-        _sum: { creditsUsed: true },
-      }),
+      dbClient.aIUsageLog?.aggregate
+        ? dbClient.aIUsageLog.aggregate({
+            where: {
+              userId,
+              status: "SUCCESS",
+              reservationId: null,
+              createdAt: {
+                gte: cycleStart,
+                lt: cycleEnd,
+              },
+            },
+            _sum: { creditsUsed: true },
+          })
+        : Promise.resolve({ _sum: { creditsUsed: 0 } }),
     ]);
 
-    const reservedSum = reservedUsage._sum.creditsUsed || 0;
-    const legacySum = legacyUsage._sum.creditsUsed || 0;
-    return reservedSum + legacySum;
+    const settledSum = settledReservations._sum.creditsReserved || 0;
+    const legacySum = legacyUnreservedUsage._sum.creditsUsed || 0;
+    return settledSum + legacySum;
   } catch (err) {
     if (err instanceof SubscriptionDatabaseError) throw err;
     throw new SubscriptionDatabaseError(
