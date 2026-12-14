@@ -36,7 +36,7 @@ export default async function DashboardPage() {
       metrics={metrics}
       analytics={analytics}
       recommendations={recommendations}
-      gamification={gamification}
+      streakDays={gamification.streakDays}
       subscription={subscription}
     />
   );

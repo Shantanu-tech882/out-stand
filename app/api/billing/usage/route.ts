@@ -30,7 +30,10 @@ export async function GET(request: Request) {
   } catch (error) {
     console.error("Error fetching AI usage stats:", error);
     return NextResponse.json(
-      { error: "Failed to fetch AI usage statistics." },
+      {
+        error:
+          "Unable to process your payment request right now. Please try again shortly.",
+      },
       { status: 500 }
     );
   }

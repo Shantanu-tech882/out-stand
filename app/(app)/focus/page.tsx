@@ -1,6 +1,10 @@
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { getAuthenticatedUser } from "@/lib/firebase/auth-helper";
+import {
+  buildActiveSubjectTaskIndex,
+  isStudyTaskLinkedToActiveSubject,
+} from "@/lib/study/study-task-cleanup";
 import { FocusClient } from "./focus-client";
 
 interface FocusPageProps {
@@ -17,30 +21,52 @@ export default async function FocusPage({ searchParams }: FocusPageProps) {
     redirect("/login");
   }
 
-  // Fetch incomplete study tasks for the user's study plan
-  const tasks = await prisma.studyTask.findMany({
-    where: {
-      plan: { userId: user.id },
-      completed: false,
-    },
-    orderBy: { date: "asc" },
-    select: {
-      id: true,
-      title: true,
-      subjectName: true,
-      durationMinutes: true,
-      completed: true,
-      date: true,
-    },
-  });
-
-  // If a specific taskId was passed in query params, include it even if already completed
-  let allTasks = tasks;
-  if (searchParams?.taskId && !tasks.some((t) => t.id === searchParams.taskId)) {
-    const specificTask = await prisma.studyTask.findUnique({
-      where: { id: searchParams.taskId },
+  // Fetch active subjects and incomplete study tasks in parallel
+  const [subjects, rawTasks] = await Promise.all([
+    prisma.subject.findMany({
+      where: { userId: user.id },
       select: {
         id: true,
+        name: true,
+        topics: { select: { id: true } },
+      },
+    }),
+    prisma.studyTask.findMany({
+      where: {
+        plan: { userId: user.id },
+        completed: false,
+      },
+      orderBy: { date: "asc" },
+      select: {
+        id: true,
+        subjectId: true,
+        topicId: true,
+        title: true,
+        subjectName: true,
+        durationMinutes: true,
+        completed: true,
+        date: true,
+      },
+    }),
+  ]);
+
+  const activeSubjectIndex = buildActiveSubjectTaskIndex(subjects);
+  const tasks = rawTasks.filter((t) =>
+    isStudyTaskLinkedToActiveSubject(t, activeSubjectIndex)
+  );
+
+  // If a specific taskId was passed in query params, include it if owned and still linked to an active subject
+  let allTasks = tasks;
+  if (searchParams?.taskId && !tasks.some((t) => t.id === searchParams.taskId)) {
+    const specificTask = await prisma.studyTask.findFirst({
+      where: {
+        id: searchParams.taskId,
+        plan: { userId: user.id },
+      },
+      select: {
+        id: true,
+        subjectId: true,
+        topicId: true,
         title: true,
         subjectName: true,
         durationMinutes: true,
@@ -48,7 +74,10 @@ export default async function FocusPage({ searchParams }: FocusPageProps) {
         date: true,
       },
     });
-    if (specificTask) {
+    if (
+      specificTask &&
+      isStudyTaskLinkedToActiveSubject(specificTask, activeSubjectIndex)
+    ) {
       allTasks = [specificTask, ...tasks];
     }
   }

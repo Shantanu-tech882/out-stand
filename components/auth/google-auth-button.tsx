@@ -77,7 +77,7 @@ export function GoogleAuthSection({
     setLinkError(null);
 
     if (!isFirebaseClientConfigured()) {
-      onAuthError("Google Sign-In is not configured. Please ensure Firebase client environment variables are set.");
+      onAuthError("Google Sign-In is temporarily unavailable right now. Please try again later.");
       return;
     }
 

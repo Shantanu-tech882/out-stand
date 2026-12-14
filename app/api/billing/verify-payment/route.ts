@@ -43,14 +43,23 @@ export async function POST(request: Request) {
     });
 
     return NextResponse.json(result);
-  } catch (error: any) {
-    const message = error?.message || "Payment verification failed.";
-    console.error("Error verifying payment:", message);
+  } catch (error: unknown) {
+    const message =
+      error instanceof Error ? error.message : "Payment verification failed.";
+    console.error("Error verifying payment:", error);
+
     const isConfigError = message.includes("not configured");
     const isAuthOrSigError =
-      message.includes("signature") || message.includes("not found");
+      message.includes("signature") ||
+      message.includes("not found") ||
+      message.includes("mismatch");
+
     return NextResponse.json(
-      { error: message },
+      {
+        error: isAuthOrSigError
+          ? message
+          : "Unable to process your payment request right now. Please try again shortly.",
+      },
       { status: isConfigError ? 503 : isAuthOrSigError ? 400 : 500 }
     );
   }

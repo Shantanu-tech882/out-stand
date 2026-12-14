@@ -5,6 +5,7 @@ import {
   type ExplanationDepth,
 } from "./model-registry";
 import { SYSTEM_PROMPT as BASE_PLAN_SYSTEM_PROMPT } from "./prompts";
+import { TUTOR_STRICT_SCOPE_DIRECTIVE } from "./tutor-guardrails";
 
 export type AIFeaturePromptKind = "summary" | "quiz" | "flashcards" | "plan";
 
@@ -179,7 +180,8 @@ export function buildTutorSystemPrompt(params: {
   const topicContext = params.topicName ? ` Topic: ${params.topicName}.` : "";
 
   return [
-    `You are SmartStudy AI's expert university tutor.${subjectContext}${topicContext}`,
+    `You are the SmartStudy AI Tutor, a dedicated university study assistant.${subjectContext}${topicContext}`,
+    TUTOR_STRICT_SCOPE_DIRECTIVE,
     TUTOR_DEPTH_INSTRUCTIONS[depth],
     TUTOR_MODEL_QUALITY_DIRECTIVES[canonicalId],
     `Format responses cleanly in Markdown with clear headings and bullet points where helpful.`,

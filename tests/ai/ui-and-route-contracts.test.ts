@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { DEFAULT_AI_MODELS, SUBSCRIPTION_ENTITLEMENTS } from "../../packages/shared/types/ai-models";
+import { SAFE_CHECKOUT_ERROR, sanitizeBillingClientMessage } from "../../lib/billing/client-error";
 
 const ROOT = process.cwd();
 
@@ -105,6 +106,47 @@ test("5. All 5 AI API routes validate canonical/legacy model IDs and settle exac
   const tutorRoute = fs.readFileSync(path.join(ROOT, "app/api/ai/tutor/route.ts"), "utf8");
   assert.ok(tutorRoute.includes("computeTutorContextLength"), "Tutor route must compute context length");
   assert.ok(tutorRoute.includes("explanationDepth"), "Tutor route must pass explanationDepth to credit reservation");
+});
+
+test("6. Plan, Settings, Rate Limiter, Billing & API routes omit version tags, milestone cards, and internal leaks", () => {
+  const planClient = fs.readFileSync(path.join(ROOT, "app/(app)/plan/plan-client.tsx"), "utf8");
+  assert.ok(planClient.includes('<PageHeader title="Weekly Study Plan">'));
+  assert.ok(planClient.includes("AI Strategy Summary:"));
+  assert.ok(!planClient.includes("(v${"), "Plan UI must not render internal version tags");
+
+  const settingsPage = fs.readFileSync(path.join(ROOT, "app/(app)/settings/page.tsx"), "utf8");
+  assert.ok(!settingsPage.includes("About SmartStudy AI"));
+  assert.ok(!settingsPage.includes("v0.2.1"));
+  assert.ok(!settingsPage.includes("Phase 1"));
+  assert.ok(!settingsPage.includes("Phase 2"));
+  assert.ok(!settingsPage.includes("SaaS Hardened"));
+  assert.ok(!/token consumption/i.test(settingsPage));
+  assert.ok(settingsPage.includes("view AI credit usage."));
+
+  const rateLimiter = fs.readFileSync(path.join(ROOT, "lib/rate-limiter.ts"), "utf8");
+  assert.ok(!rateLimiter.includes("Rate limit service temporarily unavailable."));
+  assert.ok(rateLimiter.includes("Service is temporarily unavailable. Please try again in a moment."));
+
+  assert.strictEqual(sanitizeBillingClientMessage("Database error: prisma", 500), SAFE_CHECKOUT_ERROR);
+  assert.strictEqual(sanitizeBillingClientMessage("Razorpay secret not configured", 400), SAFE_CHECKOUT_ERROR);
+  assert.strictEqual(
+    sanitizeBillingClientMessage("You currently have an active PRO subscription.", 400),
+    "You currently have an active PRO subscription."
+  );
+
+  for (const relPath of [
+    "app/api/ai/tutor/route.ts",
+    "app/api/ai/summarize-note/route.ts",
+    "app/api/quizzes/generate/route.ts",
+    "app/api/flashcards/generate/route.ts",
+    "app/api/ai/generate-plan/route.ts",
+  ]) {
+    const content = fs.readFileSync(path.join(ROOT, relPath), "utf8");
+    assert.ok(
+      content.includes("Something went wrong while processing your request. Please try again."),
+      `${relPath} must use sanitized 500/503 error message`
+    );
+  }
 });
 
 console.log("\n==================================================");

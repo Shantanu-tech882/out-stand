@@ -163,10 +163,12 @@ export async function POST(request: Request) {
             error.code === "GEMINI_API_KEY_MISSING");
         const status = isMissingKey ? 503 : 500;
 
+        console.error("Error generating quiz:", error);
         return NextResponse.json(
           {
-            error: error instanceof Error ? error.message : "Failed to generate quiz.",
-            code: error instanceof AIProviderError ? error.code : undefined,
+            error:
+              "Something went wrong while processing your request. Please try again.",
+            code: isMissingKey ? "SERVICE_UNAVAILABLE" : "INTERNAL_ERROR",
           },
           { status }
         );
@@ -182,7 +184,11 @@ export async function POST(request: Request) {
 
       console.error("Error generating quiz:", error);
       return NextResponse.json(
-        { error: "Failed to generate quiz." },
+        {
+          error:
+            "Something went wrong while processing your request. Please try again.",
+          code: "INTERNAL_ERROR",
+        },
         { status: 500 }
       );
     }
@@ -196,14 +202,22 @@ export async function POST(request: Request) {
       const status = isMissingKey ? 503 : 500;
       console.error("Error generating quiz:", error);
       return NextResponse.json(
-        { error: error.message, code: error.code },
+        {
+          error:
+            "Something went wrong while processing your request. Please try again.",
+          code: isMissingKey ? "SERVICE_UNAVAILABLE" : "INTERNAL_ERROR",
+        },
         { status }
       );
     }
 
     console.error("Error generating quiz:", error);
     return NextResponse.json(
-      { error: "Failed to generate quiz." },
+      {
+        error:
+          "Something went wrong while processing your request. Please try again.",
+        code: "INTERNAL_ERROR",
+      },
       { status: 500 }
     );
   }

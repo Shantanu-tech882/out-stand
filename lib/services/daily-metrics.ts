@@ -6,6 +6,10 @@
  */
 
 import { prisma } from "@/lib/db/prisma";
+import {
+  buildActiveSubjectTaskIndex,
+  isStudyTaskLinkedToActiveSubject,
+} from "@/lib/study/study-task-cleanup";
 
 export interface DailyMetricsResult {
   profileName: string;
@@ -147,8 +151,12 @@ export async function calculateDailyMetrics(
   let weeklyPlannedMinutes = 0;
   let weeklyActualMinutes = 0;
 
+  const activeSubjectIndex = buildActiveSubjectTaskIndex(subjects);
+
   if (activePlan && activePlan.tasks.length > 0) {
-    activePlan.tasks.forEach((t) => {
+    activePlan.tasks
+      .filter((t) => isStudyTaskLinkedToActiveSubject(t, activeSubjectIndex))
+      .forEach((t) => {
       const taskDateStr = t.date.toISOString().split("T")[0];
       const isToday = taskDateStr === todayStr;
       const isOverdue = !t.completed && taskDateStr < todayStr;

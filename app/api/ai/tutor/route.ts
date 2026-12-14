@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { getAuthenticatedUser } from "@/lib/firebase/auth-helper";
+import { prisma } from "@/lib/prisma";
 import { getAIProvider } from "@/lib/ai/providers/factory";
-import { AIProviderError } from "@/lib/ai/providers/types";
+import { AIProviderError, type TutorChatMessage } from "@/lib/ai/providers/types";
 import {
   validateAndReserveCredit,
   settleCreditReservation,
@@ -13,12 +14,32 @@ import {
   isKnownOrLegacyModelId,
   resolveCanonicalModelId,
 } from "@/lib/ai/model-registry";
+import {
+  TUTOR_GUARDRAIL_REDIRECT,
+  checkTutorInputGuardrail,
+  sanitizeTutorOutput,
+} from "@/lib/ai/tutor-guardrails";
+import { buildTutorSessionTitle } from "@/lib/ai/tutor-sessions";
 import { SubscriptionDatabaseError } from "@/lib/ai/subscription-engine";
 import {
   checkRateLimit,
   createRateLimitResponse,
   RATE_LIMIT_POLICIES,
 } from "@/lib/rate-limiter";
+
+function normalizeIncomingMessages(messages: unknown[]): TutorChatMessage[] {
+  const normalized: TutorChatMessage[] = [];
+  for (const item of messages) {
+    if (!item || typeof item !== "object") continue;
+    const raw = item as { role?: unknown; content?: unknown };
+    const content = typeof raw.content === "string" ? raw.content.trim() : "";
+    if (!content) continue;
+    const role: "user" | "assistant" =
+      raw.role === "assistant" ? "assistant" : "user";
+    normalized.push({ role, content });
+  }
+  return normalized;
+}
 
 export async function POST(request: Request) {
   let userId = "";
@@ -42,10 +63,26 @@ export async function POST(request: Request) {
 
     userId = user.id;
     const body = await request.json();
-    const { messages, subjectName, topicName, mode, modelId: requestedModelId } = body;
+    const {
+      messages,
+      sessionId: requestedSessionId,
+      subjectId: requestedSubjectId,
+      topicId: requestedTopicId,
+      subjectName,
+      topicName,
+      mode,
+      modelId: requestedModelId,
+    } = body;
 
-    if (requestedModelId !== undefined && requestedModelId !== null && requestedModelId !== "") {
-      if (typeof requestedModelId !== "string" || !isKnownOrLegacyModelId(requestedModelId)) {
+    if (
+      requestedModelId !== undefined &&
+      requestedModelId !== null &&
+      requestedModelId !== ""
+    ) {
+      if (
+        typeof requestedModelId !== "string" ||
+        !isKnownOrLegacyModelId(requestedModelId)
+      ) {
         return NextResponse.json(
           { error: "Invalid AI model selected.", code: "INVALID_MODEL" },
           { status: 400 }
@@ -61,20 +98,102 @@ export async function POST(request: Request) {
       );
     }
 
+    const incomingMessages = normalizeIncomingMessages(messages);
+    const latestUserMessage =
+      [...incomingMessages].reverse().find((m) => m.role === "user")?.content ??
+      "";
+
+    if (!latestUserMessage) {
+      return NextResponse.json(
+        { error: "A user study question is required." },
+        { status: 400 }
+      );
+    }
+
+    const cleanSessionId =
+      typeof requestedSessionId === "string" && requestedSessionId.trim()
+        ? requestedSessionId.trim()
+        : null;
+
+    let existingSession: {
+      id: string;
+      title: string;
+      subjectId: string | null;
+      topicId: string | null;
+      messages: Array<{ role: string; content: string }>;
+    } | null = null;
+
+    if (cleanSessionId) {
+      existingSession = await prisma.tutorSession.findFirst({
+        where: { id: cleanSessionId, userId },
+        select: {
+          id: true,
+          title: true,
+          subjectId: true,
+          topicId: true,
+          messages: {
+            orderBy: { createdAt: "desc" },
+            take: 12,
+            select: {
+              role: true,
+              content: true,
+            },
+          },
+        },
+      });
+
+      if (!existingSession) {
+        return NextResponse.json(
+          { error: "Tutor session not found.", code: "SESSION_NOT_FOUND" },
+          { status: 404 }
+        );
+      }
+    }
+
+    // Layer 1: Zero-cost pre-filter BEFORE credit reservation or provider calls
+    const guardrailResult = checkTutorInputGuardrail(latestUserMessage);
+    if (guardrailResult.blocked) {
+      return NextResponse.json({
+        reply: TUTOR_GUARDRAIL_REDIRECT,
+        sessionId: existingSession?.id ?? null,
+        sessionTitle: existingSession?.title ?? null,
+        creditsCharged: 0,
+        guardrailTriggered: true,
+      });
+    }
+
+    // Build authoritative multi-turn context from persisted history when continuing a session
+    const contextMessages: TutorChatMessage[] = existingSession
+      ? [
+          ...[...existingSession.messages].reverse().map((m) => ({
+            role: (m.role === "assistant" ? "assistant" : "user") as
+              | "user"
+              | "assistant",
+            content: m.content,
+          })),
+          { role: "user", content: latestUserMessage },
+        ]
+      : incomingMessages;
+
     const explanationDepth = normalizeExplanationDepth(mode);
     const contextLength = computeTutorContextLength({
-      messages,
+      messages: contextMessages,
       subjectName,
       topicName,
     });
 
-    const creditCheck = await validateAndReserveCredit(userId, modelId, user.email, "TUTOR", {
-      isEmailVerified: user.emailVerified,
-      explanationDepth,
-      contextLength,
-    });
+    const creditCheck = await validateAndReserveCredit(
+      userId,
+      modelId,
+      user.email,
+      "TUTOR",
+      {
+        isEmailVerified: user.emailVerified,
+        explanationDepth,
+        contextLength,
+      }
+    );
     if (!creditCheck.allowed) {
-      // Insufficient credits or unauthorized tier: return 403 immediately
       return NextResponse.json(
         { error: creditCheck.errorMessage, code: creditCheck.errorCode },
         { status: 403 }
@@ -83,33 +202,139 @@ export async function POST(request: Request) {
 
     reservationId = creditCheck.reservationId!;
     const provider = getAIProvider(creditCheck.modelDef.id);
-    const reply = await provider.generateTutorResponse({
-      messages,
+    const rawReply = await provider.generateTutorResponse({
+      messages: contextMessages,
       subjectName,
       topicName,
       mode: explanationDepth,
     });
 
-    // Deterministic settlement using exact reserved credit cost
-    const actualCredits = creditCheck.userSub.isAdmin ? 0 : creditCheck.creditsRequired;
+    // Layer 3: Self-referential output sanitizer (before saving or returning)
+    const sanitized = sanitizeTutorOutput(rawReply);
+    const reply = sanitized.text;
 
-    // Phase 2: Settle reservation (PENDING → SETTLED, create linked AIUsageLog)
+    const actualCredits = creditCheck.userSub.isAdmin
+      ? 0
+      : creditCheck.creditsRequired;
+
     await settleCreditReservation({
       reservationId,
       creditsUsed: actualCredits,
       modelId: creditCheck.modelDef.id,
     });
 
-    return NextResponse.json({ reply });
+    // Persist conversation state cleanly (zero provider/token metadata stored)
+    const cleanSubjectId =
+      typeof requestedSubjectId === "string" && requestedSubjectId.trim()
+        ? requestedSubjectId.trim()
+        : null;
+    const cleanTopicId =
+      typeof requestedTopicId === "string" && requestedTopicId.trim()
+        ? requestedTopicId.trim()
+        : null;
+
+    let validatedSubjectId: string | null = null;
+    let validatedTopicId: string | null = null;
+
+    if (cleanSubjectId) {
+      const ownedSubject = await prisma.subject.findFirst({
+        where: { id: cleanSubjectId, userId },
+        select: { id: true },
+      });
+      validatedSubjectId = ownedSubject?.id ?? null;
+    }
+
+    if (cleanTopicId) {
+      const ownedTopic = await prisma.topic.findFirst({
+        where: {
+          id: cleanTopicId,
+          subject: { userId },
+        },
+        select: { id: true },
+      });
+      validatedTopicId = ownedTopic?.id ?? null;
+    }
+
+    let savedSessionId: string | null = existingSession?.id ?? null;
+    let savedSessionTitle: string | null = existingSession?.title ?? null;
+
+    const persisted = await prisma.$transaction(async (tx) => {
+      if (existingSession) {
+        await tx.tutorMessage.create({
+          data: {
+            sessionId: existingSession.id,
+            role: "user",
+            content: latestUserMessage,
+          },
+        });
+        await tx.tutorMessage.create({
+          data: {
+            sessionId: existingSession.id,
+            role: "assistant",
+            content: reply,
+          },
+        });
+        const updated = await tx.tutorSession.update({
+          where: { id: existingSession.id },
+          data: {
+            modelId: creditCheck.modelDef.id,
+            depth: explanationDepth,
+            subjectId:
+              requestedSubjectId !== undefined
+                ? validatedSubjectId
+                : existingSession.subjectId,
+            topicId:
+              requestedTopicId !== undefined
+                ? validatedTopicId
+                : existingSession.topicId,
+            updatedAt: new Date(),
+          },
+          select: { id: true, title: true },
+        });
+        return updated;
+      }
+
+      const created = await tx.tutorSession.create({
+        data: {
+          userId,
+          title: buildTutorSessionTitle(latestUserMessage),
+          subjectId: validatedSubjectId,
+          topicId: validatedTopicId,
+          modelId: creditCheck.modelDef.id,
+          depth: explanationDepth,
+          messages: {
+            create: [
+              { role: "user", content: latestUserMessage },
+              { role: "assistant", content: reply },
+            ],
+          },
+        },
+        select: { id: true, title: true },
+      });
+      return created;
+    });
+
+    savedSessionId = persisted.id;
+    savedSessionTitle = persisted.title;
+
+    return NextResponse.json({
+      reply,
+      sessionId: savedSessionId,
+      sessionTitle: savedSessionTitle,
+      creditsCharged: actualCredits,
+    });
   } catch (error) {
     console.error("Error in AI Tutor route:", error);
 
-    // Phase 2 (error path): Release reservation if one was created
     if (reservationId) {
-      if (error instanceof AIProviderError || error instanceof SubscriptionDatabaseError) {
+      if (
+        error instanceof AIProviderError ||
+        error instanceof SubscriptionDatabaseError
+      ) {
         await releaseCreditReservation({
           reservationId,
-          failureReason: error instanceof Error ? error.message : "Provider error",
+          failureReason:
+            error instanceof Error ? error.message : "Provider error",
         }).catch((releaseErr) => {
           console.error("Failed to release credit reservation:", releaseErr);
         });
@@ -123,14 +348,14 @@ export async function POST(request: Request) {
 
         return NextResponse.json(
           {
-            error: "We are under heavy usage. Please try again shortly or upgrade for priority access.",
-            code: error instanceof AIProviderError ? error.code : "PROVIDER_ERROR",
+            error:
+              "Something went wrong while processing your request. Please try again.",
+            code: isMissingKey ? "SERVICE_UNAVAILABLE" : "INTERNAL_ERROR",
           },
           { status }
         );
       }
 
-      // Unexpected error: attempt release, then 500
       await releaseCreditReservation({
         reservationId,
         failureReason: "Unexpected error",
@@ -140,14 +365,14 @@ export async function POST(request: Request) {
 
       return NextResponse.json(
         {
-          error: "We are under heavy usage. Please try again shortly or upgrade for priority access.",
+          error:
+            "Something went wrong while processing your request. Please try again.",
           code: "INTERNAL_ERROR",
         },
         { status: 500 }
       );
     }
 
-    // No reservation was made (error before creditCheck), treat as generic error
     if (error instanceof AIProviderError) {
       const isMissingKey =
         error.code === "ANTHROPIC_API_KEY_MISSING" ||
@@ -156,8 +381,9 @@ export async function POST(request: Request) {
       const status = isMissingKey ? 503 : 500;
       return NextResponse.json(
         {
-          error: "We are under heavy usage. Please try again shortly or upgrade for priority access.",
-          code: error.code,
+          error:
+            "Something went wrong while processing your request. Please try again.",
+          code: isMissingKey ? "SERVICE_UNAVAILABLE" : "INTERNAL_ERROR",
         },
         { status }
       );
@@ -165,7 +391,8 @@ export async function POST(request: Request) {
 
     return NextResponse.json(
       {
-        error: "We are under heavy usage. Please try again shortly or upgrade for priority access.",
+        error:
+          "Something went wrong while processing your request. Please try again.",
         code: "INTERNAL_ERROR",
       },
       { status: 500 }

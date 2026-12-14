@@ -43,24 +43,36 @@ export async function POST(request: Request) {
     });
 
     return NextResponse.json(order);
-  } catch (error: any) {
-    const rawMessage = error?.message || "Failed to create payment order.";
-    console.error("Error creating payment order:", rawMessage);
-    const isConfigError =
+  } catch (error: unknown) {
+    const rawMessage =
+      error instanceof Error ? error.message : "Failed to create payment order.";
+    console.error("Error creating payment order:", error);
+
+    const isExpectedValidationError =
+      rawMessage.includes("Invalid subscription tier") ||
+      rawMessage.includes("Invalid credit pack") ||
+      rawMessage.includes("Unsupported payment type") ||
+      rawMessage.includes("currently have an active");
+
+    if (isExpectedValidationError) {
+      return NextResponse.json({ error: rawMessage }, { status: 400 });
+    }
+
+    const isUnavailable =
       rawMessage.includes("not configured") ||
       rawMessage.includes("gateway") ||
       rawMessage.includes("placeholder") ||
       rawMessage.includes("Authentication failed") ||
       rawMessage.includes("HTTP 401") ||
-      rawMessage.includes("HTTP 403");
-
-    const userMessage = isConfigError
-      ? "Payment checkout is currently unavailable in this environment. Please try again later or contact support."
-      : rawMessage;
+      rawMessage.includes("HTTP 403") ||
+      rawMessage.includes("Database unavailable");
 
     return NextResponse.json(
-      { error: userMessage },
-      { status: isConfigError ? 503 : 400 }
+      {
+        error:
+          "Unable to process your payment request right now. Please try again shortly.",
+      },
+      { status: isUnavailable ? 503 : 500 }
     );
   }
 }

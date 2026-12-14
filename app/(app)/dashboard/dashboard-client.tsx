@@ -3,7 +3,6 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Trophy } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -22,11 +21,7 @@ interface DashboardClientProps {
   metrics: DailyMetricsResult;
   analytics?: AdvancedAnalyticsResult;
   recommendations?: SmartRecommendation[];
-  gamification?: {
-    xp: number;
-    level: number;
-    streakDays: number;
-  };
+  streakDays?: number;
   subscription?: UserEntitlementStatus;
 }
 
@@ -34,7 +29,7 @@ export function DashboardClient({
   metrics,
   analytics,
   recommendations = [],
-  gamification = { xp: 0, level: 1, streakDays: 1 },
+  streakDays = 1,
   subscription,
 }: DashboardClientProps) {
   const router = useRouter();
@@ -162,27 +157,13 @@ export function DashboardClient({
             </div>
           )}
 
-          <div className="flex items-center gap-3 bg-card border border-primary/40 px-4 py-2.5 rounded-xl">
-            <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center text-primary font-black">
-              <Trophy className="w-5 h-5 text-primary" />
-            </div>
-            <div>
-              <div suppressHydrationWarning className="text-headline-sm font-bold text-primary leading-none">
-                {gamification.xp} XP
-              </div>
-              <div className="text-label-sm text-muted-foreground uppercase tracking-wider mt-0.5">
-                Level {gamification.level}
-              </div>
-            </div>
-          </div>
-
           <div className="flex items-center gap-3 bg-card border border-border px-4 py-2.5 rounded-xl">
             <div className="w-10 h-10 rounded-lg bg-warning/10 flex items-center justify-center text-warning">
               <span className="material-symbols-outlined text-2xl">local_fire_department</span>
             </div>
             <div>
               <div suppressHydrationWarning className="text-headline-sm font-bold text-foreground leading-none">
-                {gamification.streakDays || metrics.currentStreak} {((gamification.streakDays || metrics.currentStreak) === 1 ? "Day" : "Days")}
+                {streakDays || metrics.currentStreak} {((streakDays || metrics.currentStreak) === 1 ? "Day" : "Days")}
               </div>
               <div className="text-label-sm text-muted-foreground uppercase tracking-wider mt-0.5">
                 Streak

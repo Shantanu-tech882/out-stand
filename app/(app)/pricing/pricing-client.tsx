@@ -13,6 +13,11 @@ import type {
 import type { UserEntitlementStatus } from "@/components/providers/user-data-provider";
 
 import { openRazorpayCheckout } from "@/lib/billing/razorpay-checkout";
+import {
+  BillingClientError,
+  SAFE_CHECKOUT_ERROR,
+  sanitizeBillingClientMessage,
+} from "@/lib/billing/client-error";
 import { useUserData } from "@/components/providers/user-data-provider";
 
 interface PricingClientProps {
@@ -66,7 +71,10 @@ export function PricingClient({
 
       const orderData = await orderRes.json().catch(() => ({}));
       if (!orderRes.ok) {
-        throw new Error(orderData.error || "Payment checkout is currently unavailable. Please try again later.");
+        throw new BillingClientError(
+          sanitizeBillingClientMessage(orderData.error, orderRes.status),
+          orderRes.status
+        );
       }
 
       // 2. Open Razorpay Checkout modal
@@ -91,9 +99,12 @@ export function PricingClient({
         }),
       });
 
-      const verifyData = await verifyRes.json();
+      const verifyData = await verifyRes.json().catch(() => ({}));
       if (!verifyRes.ok) {
-        throw new Error(verifyData.error || "Payment verification failed.");
+        throw new BillingClientError(
+          sanitizeBillingClientMessage(verifyData.error, verifyRes.status),
+          verifyRes.status
+        );
       }
 
       setCurrentSub(verifyData.subscription);
@@ -102,7 +113,8 @@ export function PricingClient({
       router.refresh();
     } catch (err: any) {
       if (err?.message !== "Payment cancelled by user.") {
-        setErrorMsg(err?.message || "Failed to process plan subscription.");
+        const status = err instanceof BillingClientError ? err.status : 500;
+        setErrorMsg(sanitizeBillingClientMessage(err?.message, status));
       }
     } finally {
       setProcessingKey(null);
@@ -124,7 +136,10 @@ export function PricingClient({
 
       const orderData = await orderRes.json().catch(() => ({}));
       if (!orderRes.ok) {
-        throw new Error(orderData.error || "Payment checkout is currently unavailable. Please try again later.");
+        throw new BillingClientError(
+          sanitizeBillingClientMessage(orderData.error, orderRes.status),
+          orderRes.status
+        );
       }
 
       // 2. Open Razorpay Checkout modal
@@ -149,9 +164,12 @@ export function PricingClient({
         }),
       });
 
-      const verifyData = await verifyRes.json();
+      const verifyData = await verifyRes.json().catch(() => ({}));
       if (!verifyRes.ok) {
-        throw new Error(verifyData.error || "Payment verification failed.");
+        throw new BillingClientError(
+          sanitizeBillingClientMessage(verifyData.error, verifyRes.status),
+          verifyRes.status
+        );
       }
 
       setCurrentSub(verifyData.subscription);
@@ -160,7 +178,8 @@ export function PricingClient({
       router.refresh();
     } catch (err: any) {
       if (err?.message !== "Payment cancelled by user.") {
-        setErrorMsg(err?.message || "Failed to purchase credit pack.");
+        const status = err instanceof BillingClientError ? err.status : 500;
+        setErrorMsg(sanitizeBillingClientMessage(err?.message, status) || SAFE_CHECKOUT_ERROR);
       }
     } finally {
       setProcessingKey(null);

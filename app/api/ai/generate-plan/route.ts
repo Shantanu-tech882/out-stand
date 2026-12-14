@@ -240,10 +240,12 @@ export async function POST(request: Request) {
             error.code === "GEMINI_API_KEY_MISSING");
         const status = isMissingKey ? 503 : 500;
 
+        console.error("Error generating study plan:", error);
         return NextResponse.json(
           {
-            error: error instanceof Error ? error.message : "Failed to generate study plan.",
-            code: error instanceof AIProviderError ? error.code : undefined,
+            error:
+              "Something went wrong while processing your request. Please try again.",
+            code: isMissingKey ? "SERVICE_UNAVAILABLE" : "INTERNAL_ERROR",
           },
           { status }
         );
@@ -260,7 +262,8 @@ export async function POST(request: Request) {
       console.error("Unexpected error in /api/ai/generate-plan:", error);
       return NextResponse.json(
         {
-          error: "An unexpected system error occurred while generating your study plan.",
+          error:
+            "Something went wrong while processing your request. Please try again.",
           code: "INTERNAL_ERROR",
         },
         { status: 500 }
@@ -275,10 +278,12 @@ export async function POST(request: Request) {
         error.code === "GEMINI_API_KEY_MISSING";
       const status = isMissingKey ? 503 : 500;
 
+      console.error("Error generating study plan:", error);
       return NextResponse.json(
         {
-          error: error.message,
-          code: error.code,
+          error:
+            "Something went wrong while processing your request. Please try again.",
+          code: isMissingKey ? "SERVICE_UNAVAILABLE" : "INTERNAL_ERROR",
         },
         { status }
       );
@@ -287,7 +292,8 @@ export async function POST(request: Request) {
     console.error("Unexpected error in /api/ai/generate-plan:", error);
     return NextResponse.json(
       {
-        error: "An unexpected system error occurred while generating your study plan.",
+        error:
+          "Something went wrong while processing your request. Please try again.",
         code: "INTERNAL_ERROR",
       },
       { status: 500 }

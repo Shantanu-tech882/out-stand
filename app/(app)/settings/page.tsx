@@ -169,7 +169,7 @@ export default function SettingsPage() {
             Subscription & AI Credits
           </h3>
           <p className="text-body-sm text-muted-foreground mb-4">
-            Manage your active subscription plan, buy extra AI credits, or view token consumption history.
+            Manage your active subscription plan, buy extra AI credits, or view AI credit usage.
           </p>
           <div className="flex flex-wrap gap-3">
             <Link href="/billing">
@@ -269,16 +269,6 @@ export default function SettingsPage() {
               {loggingOut ? "Signing out..." : "Sign Out"}
             </Button>
           </div>
-        </Card>
-
-        {/* Application Info */}
-        <Card className="p-6 border-border bg-card">
-          <h3 className="text-label-md font-bold text-foreground mb-1">
-            About SmartStudy AI
-          </h3>
-          <p className="text-body-sm text-muted-foreground">
-            SmartStudy AI v0.2.1 — SaaS Hardened Foundation (Phase 1 & Phase 2 Complete)
-          </p>
         </Card>
       </div>
 

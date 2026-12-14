@@ -7,6 +7,10 @@ import {
 import { prisma } from "@/lib/prisma";
 import { triggerSpacedRepetitionOnCompletion } from "@/lib/spaced-repetition";
 import { addXpAndCheckAchievements } from "@/lib/gamification";
+import {
+  buildActiveSubjectTaskIndex,
+  isStudyTaskLinkedToActiveSubject,
+} from "@/lib/study/study-task-cleanup";
 
 export async function GET(request: Request) {
   try {
@@ -41,15 +45,25 @@ export async function GET(request: Request) {
     const endOfDay = new Date(targetDate);
     endOfDay.setHours(23, 59, 59, 999);
 
-    const activePlan = await prisma.studyPlan.findFirst({
-      where: {
-        userId: backend.userId,
-        isActive: true,
-      },
-      orderBy: {
-        version: "desc",
-      },
-    });
+    const [activePlan, subjects] = await Promise.all([
+      prisma.studyPlan.findFirst({
+        where: {
+          userId: backend.userId,
+          isActive: true,
+        },
+        orderBy: {
+          version: "desc",
+        },
+      }),
+      prisma.subject.findMany({
+        where: { userId: backend.userId },
+        select: {
+          id: true,
+          name: true,
+          topics: { select: { id: true } },
+        },
+      }),
+    ]);
 
     if (!activePlan) {
       return NextResponse.json({
@@ -58,7 +72,9 @@ export async function GET(request: Request) {
       });
     }
 
-    const tasks = await prisma.studyTask.findMany({
+    const activeSubjectIndex = buildActiveSubjectTaskIndex(subjects);
+
+    const rawTasks = await prisma.studyTask.findMany({
       where: {
         planId: activePlan.id,
         date: {
@@ -71,6 +87,10 @@ export async function GET(request: Request) {
         { createdAt: "asc" },
       ],
     });
+
+    const tasks = rawTasks.filter((t) =>
+      isStudyTaskLinkedToActiveSubject(t, activeSubjectIndex)
+    );
 
     return NextResponse.json({
       tasks,

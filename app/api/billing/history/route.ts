@@ -17,7 +17,10 @@ export async function GET(request: Request) {
   } catch (error) {
     console.error("Error fetching payment history:", error);
     return NextResponse.json(
-      { error: "Failed to fetch billing history." },
+      {
+        error:
+          "Unable to process your payment request right now. Please try again shortly.",
+      },
       { status: 500 }
     );
   }

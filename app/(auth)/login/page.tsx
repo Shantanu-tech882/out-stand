@@ -47,7 +47,7 @@ export default function LoginPage() {
 
     try {
       if (!isFirebaseClientConfigured()) {
-        setAuthError("Authentication is not configured. Please verify Firebase client settings.");
+        setAuthError("Authentication is temporarily unavailable. Please try again shortly.");
         setLoading(false);
         return;
       }

@@ -7,6 +7,7 @@ import {
   GeneratedFlashcard,
 } from "./types";
 import type { PlanningContextInput } from "../prompts";
+import { buildTutorSystemPrompt } from "../prompt-config";
 import type { AIPlanResponse } from "../../validations/ai-plan";
 import { getModelDefinition, type AIModelDefinition } from "@smartstudy/shared";
 
@@ -86,12 +87,12 @@ export class NvidiaNimProvider implements AIProvider {
     mode?: "beginner" | "intermediate" | "advanced";
   }): Promise<string> {
     const mode = params.mode || "intermediate";
-    const subjectContext = params.subjectName ? ` Subject: ${params.subjectName}.` : "";
-    const topicContext = params.topicName ? ` Topic: ${params.topicName}.` : "";
-
-    const systemPrompt = `You are SmartStudy AI's expert university tutor.${subjectContext}${topicContext}
-Target Explanation Depth: ${mode.toUpperCase()} (beginner = simple analogies, intermediate = clear breakdown, advanced = deep formulaic/technical depth).
-Be encouraging, structured, concise, and pedagogical. Use markdown formatting.`;
+    const systemPrompt = buildTutorSystemPrompt({
+      modelId: "fast",
+      mode,
+      subjectName: params.subjectName,
+      topicName: params.topicName,
+    });
 
     return this.callChatCompletions(systemPrompt, params.messages);
   }

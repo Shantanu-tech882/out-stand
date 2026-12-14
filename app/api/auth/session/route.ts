@@ -107,8 +107,9 @@ export async function POST(request: Request, options?: SessionRouteOptions) {
 
   // 2. Guard against unconfigured server environment (unless custom verifier injected)
   if (!options?.verifyIdToken && !isFirebaseAdminConfigured()) {
+    console.error("[Auth Session] Server authentication provider is not configured.");
     return NextResponse.json(
-      { error: "Firebase Admin is not configured on this server." },
+      { error: "Authentication service is temporarily unavailable. Please try again later." },
       { status: 503 }
     );
   }
@@ -118,9 +119,9 @@ export async function POST(request: Request, options?: SessionRouteOptions) {
   try {
     decodedToken = await verifyFn(idToken, true);
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Token verification failed";
+    console.error("[Auth Session] Token verification failed:", err);
     return NextResponse.json(
-      { error: `Invalid or expired Firebase ID token: ${message}` },
+      { error: "Invalid or expired authentication token." },
       { status: 401 }
     );
   }
@@ -130,9 +131,9 @@ export async function POST(request: Request, options?: SessionRouteOptions) {
   try {
     sessionCookie = await createCookieFn(idToken, SESSION_DURATION_MS);
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Failed to create session cookie";
+    console.error("[Auth Session] Session cookie creation failed:", err);
     return NextResponse.json(
-      { error: `Session cookie creation failed: ${message}` },
+      { error: "Something went wrong while processing your request. Please try again." },
       { status: 500 }
     );
   }

@@ -14,6 +14,11 @@ import type {
 import type { UserEntitlementStatus } from "@/components/providers/user-data-provider";
 
 import { openRazorpayCheckout } from "@/lib/billing/razorpay-checkout";
+import {
+  BillingClientError,
+  SAFE_CHECKOUT_ERROR,
+  sanitizeBillingClientMessage,
+} from "@/lib/billing/client-error";
 import { useUserData } from "@/components/providers/user-data-provider";
 
 interface BillingClientProps {
@@ -57,7 +62,10 @@ export function BillingClient({
       });
       const orderData = await orderRes.json().catch(() => ({}));
       if (!orderRes.ok) {
-        throw new Error(orderData.error || "Payment checkout is currently unavailable. Please try again later.");
+        throw new BillingClientError(
+          sanitizeBillingClientMessage(orderData.error, orderRes.status),
+          orderRes.status
+        );
       }
 
       const checkoutResult = await openRazorpayCheckout({
@@ -79,8 +87,13 @@ export function BillingClient({
           signature: checkoutResult.signature,
         }),
       });
-      const verifyData = await verifyRes.json();
-      if (!verifyRes.ok) throw new Error(verifyData.error || "Payment verification failed.");
+      const verifyData = await verifyRes.json().catch(() => ({}));
+      if (!verifyRes.ok) {
+        throw new BillingClientError(
+          sanitizeBillingClientMessage(verifyData.error, verifyRes.status),
+          verifyRes.status
+        );
+      }
 
       setSub(verifyData.subscription);
       await refreshSubscription();
@@ -88,7 +101,11 @@ export function BillingClient({
       router.refresh();
     } catch (err: any) {
       if (err?.message !== "Payment cancelled by user.") {
-        setMsg({ type: "error", text: err.message || "Failed to complete purchase." });
+        const status = err instanceof BillingClientError ? err.status : 500;
+        setMsg({
+          type: "error",
+          text: sanitizeBillingClientMessage(err?.message, status) || SAFE_CHECKOUT_ERROR,
+        });
       }
     } finally {
       setProcessingPackId(null);

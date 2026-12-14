@@ -170,7 +170,7 @@ async function runAllTests() {
 
     assert.strictEqual(res.status, 401);
     const body = await res.json();
-    assert.ok(body.error.includes("Invalid or expired Firebase ID token"));
+    assert.ok(body.error.includes("Invalid or expired authentication token"));
   });
 
   // TEST 6: POST /api/auth/session missing Authorization header returns 401

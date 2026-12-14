@@ -112,7 +112,7 @@ export async function generateSmartRecommendations(userId: string): Promise<Smar
       id: "streak-maintain",
       type: "STREAK_BUILDER",
       title: "Keep Up Your Daily Momentum!",
-      description: "Complete today's planned tasks or launch a Focus Session to increase your streak and earn XP.",
+      description: "Complete today's planned tasks or launch a Focus Session to build daily study momentum and exam readiness.",
       actionText: "Start Focus Session",
       actionHref: "/focus",
       priority: "LOW",

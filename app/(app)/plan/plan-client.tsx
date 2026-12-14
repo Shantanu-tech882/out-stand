@@ -170,10 +170,14 @@ export function PlanClient({
       }
     } catch (err: unknown) {
       console.error(err);
+      const rawMsg = err instanceof Error ? err.message : "";
+      const isInternal = /(?:prisma|postgres|supabase|upstash|redis|firebase|gemini|anthropic|claude|nvidia|openai|api[ _-]?key|database|timeout|fetch)/i.test(
+        rawMsg
+      );
       setGenError(
-        err instanceof Error
-          ? err.message
-          : "An unexpected error occurred during plan generation."
+        rawMsg && !isInternal
+          ? rawMsg
+          : "Something went wrong while processing your request. Please try again."
       );
     } finally {
       setGenerating(false);
@@ -214,13 +218,7 @@ export function PlanClient({
 
   return (
     <>
-      <PageHeader
-        title={
-          activePlan
-            ? `Weekly Study Plan (v${activePlan.version})`
-            : "Weekly Study Plan"
-        }
-      >
+      <PageHeader title="Weekly Study Plan">
         <Button
           variant="secondary"
           onClick={handleGeneratePlan}
@@ -296,7 +294,7 @@ export function PlanClient({
           </span>
           <div>
             <span className="font-bold text-foreground block mb-0.5">
-              AI Strategy Summary (v{activePlan.version}):
+              AI Strategy Summary:
             </span>
             <p className="text-muted-foreground">{activePlan.summary}</p>
           </div>

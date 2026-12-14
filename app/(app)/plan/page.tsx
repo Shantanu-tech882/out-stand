@@ -12,6 +12,10 @@ import {
   isFirebaseSqlConnectScheduleEnabled,
 } from "@/lib/firebase/schedule-data";
 import { getFirebaseDataConnectContext } from "@/lib/firebase/data-connect";
+import {
+  buildActiveSubjectTaskIndex,
+  isStudyTaskLinkedToActiveSubject,
+} from "@/lib/study/study-task-cleanup";
 
 export default async function PlanPage() {
   const backend = await resolvePlanPageBackend();
@@ -28,8 +32,17 @@ export default async function PlanPage() {
   try {
     if (backend.kind === "firebase") {
       const data = await getFirebasePlanPageData(backend.context);
-      activePlan = data.activePlan;
       subjects = data.subjects;
+      const activeSubjectIndex = buildActiveSubjectTaskIndex(data.subjects);
+      if (data.activePlan) {
+        const filteredTasks = data.activePlan.tasks.filter((t) =>
+          isStudyTaskLinkedToActiveSubject(t, activeSubjectIndex)
+        );
+        activePlan =
+          filteredTasks.length > 0
+            ? { ...data.activePlan, tasks: filteredTasks }
+            : null;
+      }
       weekdayMinutes = data.weekdayMinutes;
       weekendMinutes = data.weekendMinutes;
     } else {
@@ -56,28 +69,6 @@ export default async function PlanPage() {
         }),
       ]);
 
-      if (dbPlan) {
-        activePlan = {
-          id: dbPlan.id,
-          version: dbPlan.version,
-          summary: dbPlan.summary,
-          createdAt: dbPlan.createdAt.toISOString(),
-          tasks: dbPlan.tasks.map((t) => ({
-            id: t.id,
-            topicId: t.topicId,
-            subjectId: t.subjectId,
-            title: t.title,
-            subjectName: t.subjectName,
-            date: t.date.toISOString().split("T")[0],
-            durationMinutes: t.durationMinutes,
-            priority: t.priority as "HIGH" | "MEDIUM" | "REVIEW",
-            taskType: t.taskType,
-            reason: t.reason,
-            completed: t.completed,
-          })),
-        };
-      }
-
       if (dbSubjects) {
         subjects = dbSubjects.map((s) => ({
           id: s.id,
@@ -90,6 +81,35 @@ export default async function PlanPage() {
             status: t.status,
           })),
         }));
+      }
+
+      if (dbPlan) {
+        const activeSubjectIndex = buildActiveSubjectTaskIndex(subjects);
+        const filteredTasks = dbPlan.tasks.filter((t) =>
+          isStudyTaskLinkedToActiveSubject(t, activeSubjectIndex)
+        );
+
+        if (filteredTasks.length > 0) {
+          activePlan = {
+            id: dbPlan.id,
+            version: dbPlan.version,
+            summary: dbPlan.summary,
+            createdAt: dbPlan.createdAt.toISOString(),
+            tasks: filteredTasks.map((t) => ({
+              id: t.id,
+              topicId: t.topicId,
+              subjectId: t.subjectId,
+              title: t.title,
+              subjectName: t.subjectName,
+              date: t.date.toISOString().split("T")[0],
+              durationMinutes: t.durationMinutes,
+              priority: t.priority as "HIGH" | "MEDIUM" | "REVIEW",
+              taskType: t.taskType,
+              reason: t.reason,
+              completed: t.completed,
+            })),
+          };
+        }
       }
 
       if (pref) {

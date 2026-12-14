@@ -25,7 +25,7 @@ export async function GET(request: Request) {
   } catch (error) {
     console.error("Error fetching AI models:", error);
     return NextResponse.json(
-      { error: "Failed to fetch available AI models." },
+      { error: "Something went wrong while processing your request. Please try again." },
       { status: 500 }
     );
   }

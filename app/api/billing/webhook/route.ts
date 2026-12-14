@@ -512,7 +512,11 @@ export async function POST(request: Request) {
             // Concurrent webhook already transitioned status; check if REFUNDED
             const fresh = await prisma.payment.findUnique({ where: { id: payment.id } });
             if (fresh?.status !== "REFUNDED") {
-              return NextResponse.json({ error: "Failed to persist refund state in DB." }, { status: 503 });
+              console.error("[Webhook] Failed to persist refund state for payment", payment.id);
+              return NextResponse.json(
+                { error: "Unable to process your payment request right now. Please try again shortly." },
+                { status: 503 }
+              );
             }
           }
 
@@ -565,8 +569,9 @@ export async function POST(request: Request) {
 
         // Fail-closed guard: only return 200 if DB successfully recorded ADMIN_REVIEW_REQUIRED
         if (dbSuccess.count === 0) {
+          console.error("[Webhook] Failed to record administrative hold state for payment", payment.id);
           return NextResponse.json(
-            { error: "Failed to record administrative hold responsibility in database." },
+            { error: "Unable to process your payment request right now. Please try again shortly." },
             { status: 500 }
           );
         }

@@ -350,3 +350,29 @@ model Payment {
   @@index([createdAt])
   @@index([status])
 }
+
+model TutorSession {
+  id        String         @id @default(uuid())
+  userId    String
+  title     String
+  subjectId String?
+  topicId   String?
+  modelId   String         @default("fast")
+  depth     String         @default("intermediate")
+  messages  TutorMessage[]
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+
+  @@index([userId, updatedAt])
+}
+
+model TutorMessage {
+  id        String       @id @default(uuid())
+  sessionId String
+  session   TutorSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  role      String
+  content   String       @db.Text
+  createdAt DateTime     @default(now())
+
+  @@index([sessionId, createdAt])
+}

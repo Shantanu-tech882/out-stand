@@ -5,6 +5,7 @@ import {
   resolveSubjectApiBackend,
   updateFirebaseSubjectForApi,
 } from "@/lib/firebase/subject-data";
+import { cascadeDeleteSubjectStudyTasksInTx } from "@/lib/study/study-task-cleanup";
 import { prisma } from "@/lib/prisma";
 
 export async function GET(
@@ -154,27 +155,34 @@ export async function DELETE(
       })
     ).map((t) => t.id);
 
-    await prisma.$transaction([
-      ...(topicIds.length > 0
-        ? [
-            prisma.flashcard.updateMany({
-              where: { topicId: { in: topicIds }, deck: { userId: backend.userId } },
-              data: { topicId: null },
-            }),
-            prisma.flashcardDeck.updateMany({
-              where: { topicId: { in: topicIds }, userId: backend.userId },
-              data: { topicId: null },
-            }),
-          ]
-        : []),
-      prisma.flashcardDeck.updateMany({
+    await prisma.$transaction(async (tx) => {
+      if (topicIds.length > 0) {
+        await tx.flashcard.updateMany({
+          where: { topicId: { in: topicIds }, deck: { userId: backend.userId } },
+          data: { topicId: null },
+        });
+        await tx.flashcardDeck.updateMany({
+          where: { topicId: { in: topicIds }, userId: backend.userId },
+          data: { topicId: null },
+        });
+      }
+
+      await tx.flashcardDeck.updateMany({
         where: { subjectId: id, userId: backend.userId },
         data: { subjectId: null },
-      }),
-      prisma.subject.delete({
+      });
+
+      await cascadeDeleteSubjectStudyTasksInTx(tx, {
+        userId: backend.userId,
+        subjectId: existing.id,
+        subjectName: existing.name,
+        topicIds,
+      });
+
+      await tx.subject.delete({
         where: { id },
-      }),
-    ]);
+      });
+    });
 
     return NextResponse.json({ success: true });
   } catch (error) {

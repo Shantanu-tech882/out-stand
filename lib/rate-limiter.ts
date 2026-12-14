@@ -146,8 +146,8 @@ export class UpstashRedisRateLimiterStore implements RateLimiterStore {
   private timeoutMs: number;
 
   constructor(url?: string, token?: string, timeoutMs = 2500) {
-    this.restUrl = (url || process.env.UPSTASH_REDIS_REST_URL || "").replace(/\/$/, "");
-    this.restToken = token || process.env.UPSTASH_REDIS_REST_TOKEN || "";
+    this.restUrl = (url || process.env.UPSTASH_REDIS_REST_URL || "").trim().replace(/\/$/, "");
+    this.restToken = (token || process.env.UPSTASH_REDIS_REST_TOKEN || "").trim();
     this.timeoutMs = timeoutMs;
   }
 
@@ -364,7 +364,7 @@ export async function checkRateLimit(
           resetMs: Date.now() + policy.windowMs,
           retryAfterSec: Math.ceil(policy.windowMs / 1000),
           status: 503,
-          error: "Rate limit service temporarily unavailable.",
+          error: "Service is temporarily unavailable. Please try again in a moment.",
         };
       }
 
@@ -419,7 +419,7 @@ export async function checkRateLimit(
       resetMs: Date.now() + policy.windowMs,
       retryAfterSec: Math.ceil(policy.windowMs / 1000),
       status: 503,
-      error: "Rate limit service temporarily unavailable.",
+      error: "Service is temporarily unavailable. Please try again in a moment.",
     };
   }
 }
@@ -431,7 +431,7 @@ export async function checkRateLimit(
 export function createRateLimitResponse(result: RateLimitResult): NextResponse {
   if (result.status === 503) {
     return NextResponse.json(
-      { error: result.error || "Rate limit service temporarily unavailable." },
+      { error: result.error || "Service is temporarily unavailable. Please try again in a moment." },
       {
         status: 503,
         headers: {

@@ -8,6 +8,10 @@
 
 import { prisma } from "@/lib/db/prisma";
 import { calculateDailyMetrics, type DailyMetricsResult } from "@/lib/services/daily-metrics";
+import {
+  buildActiveSubjectTaskIndex,
+  isStudyTaskLinkedToActiveSubject,
+} from "@/lib/study/study-task-cleanup";
 
 export interface AnalyticsTrendPoint {
   date: string;
@@ -89,6 +93,7 @@ export async function calculateAdvancedAnalytics(
       id: true,
       subjectId: true,
       topicId: true,
+      subjectName: true,
       date: true,
       durationMinutes: true,
       actualMinutes: true,
@@ -97,11 +102,16 @@ export async function calculateAdvancedAnalytics(
     },
   });
 
-  const [basicMetrics, subjects, tasks30Days] = await Promise.all([
+  const [basicMetrics, subjects, rawTasks30Days] = await Promise.all([
     basicMetricsPromise,
     subjectsPromise,
     tasks30DaysPromise,
   ]);
+
+  const activeSubjectIndex = buildActiveSubjectTaskIndex(subjects);
+  const tasks30Days = rawTasks30Days.filter((t) =>
+    isStudyTaskLinkedToActiveSubject(t, activeSubjectIndex)
+  );
 
   const todayStr = now.toISOString().split("T")[0];
 

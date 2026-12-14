@@ -1,11 +1,13 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import Link from "next/link";
+import { History, Plus, Trash2, X, MessageSquare, Pencil, Check } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useUserData } from "@/components/providers/user-data-provider";
+import type { TutorSessionSummaryDTO } from "@/lib/ai/tutor-sessions";
 import {
   DEFAULT_AI_MODELS,
   isTierAuthorized,
@@ -31,6 +33,7 @@ interface Message {
   sender: "user" | "tutor";
   text: string;
   time: string;
+  isGreeting?: boolean;
 }
 
 interface UserSubscription {
@@ -49,12 +52,55 @@ const TIER_LABELS: Record<SubscriptionTier, string> = {
   ULTRA: "Ultra",
 };
 
+const GREETING_TEXT =
+  "Hello! I'm your SmartStudy AI Tutor. Select an AI model, subject, and topic, choose your preferred explanation depth, and ask me anything about your coursework!";
+
+const TECHNICAL_ERROR_PATTERN =
+  /(?:nvidia|gemini|anthropic|claude|openai|prisma|postgres|supabase|upstash|redis|firebase|api[ _-]?status|api[ _-]?key|failed|heavy usage|http|error)/i;
+
+function formatTimeLabel(dateInput?: string | Date): string {
+  const date = dateInput ? new Date(dateInput) : new Date();
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function formatRelativeTime(isoDate: string): string {
+  const date = new Date(isoDate);
+  if (Number.isNaN(date.getTime())) return "";
+  const diffMs = Math.max(0, Date.now() - date.getTime());
+  const mins = Math.floor(diffMs / 60000);
+  if (mins < 1) return "Just now";
+  if (mins < 60) return `${mins}m ago`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  if (days === 1) return "Yesterday";
+  if (days < 7) return `${days}d ago`;
+  return date.toLocaleDateString([], { month: "short", day: "numeric" });
+}
+
+function createGreetingMessage(withTime: boolean): Message {
+  return {
+    sender: "tutor",
+    text: GREETING_TEXT,
+    time: withTime ? formatTimeLabel() : "",
+    isGreeting: true,
+  };
+}
+
 export function TutorClient({
+  userId,
   initialSubjects,
   initialSubscription,
+  initialSessions = [],
 }: {
+  userId?: string;
   initialSubjects: Subject[];
   initialSubscription: UserSubscription | null;
+  initialSessions?: TutorSessionSummaryDTO[];
 }) {
   const { subscription: sharedSub, models: sharedModels, refreshSubscription } = useUserData();
   const [selectedSubjectId, setSelectedSubjectId] = useState<string>("");
@@ -66,36 +112,188 @@ export function TutorClient({
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const [sessions, setSessions] = useState<TutorSessionSummaryDTO[]>(initialSessions);
+  const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
+  const [activeSessionTitle, setActiveSessionTitle] = useState<string | null>(null);
+  const [isHistoryOpen, setIsHistoryOpen] = useState(false);
+  const [loadingSessionId, setLoadingSessionId] = useState<string | null>(null);
+  const [deletingSessionId, setDeletingSessionId] = useState<string | null>(null);
+  const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
+  const [editingTitle, setEditingTitle] = useState<string>("");
+  const [renamingSessionId, setRenamingSessionId] = useState<string | null>(null);
+  const [renameError, setRenameError] = useState<string | null>(null);
+
   const modelDropdownRef = useRef<HTMLDivElement>(null);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const autoRestoredRef = useRef(false);
+  const editingSessionIdRef = useRef<string | null>(null);
+  const renameInputRef = useRef<HTMLInputElement>(null);
+
+  const storageKey = userId ? `smartstudy_active_tutor_session_${userId}` : null;
 
   const subscription = (sharedSub as unknown as UserSubscription) || initialSubscription;
   const availableModels: AIModelDefinition[] =
     sharedModels.length > 0 ? sharedModels : DEFAULT_AI_MODELS;
 
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      sender: "tutor",
-      text: "Hello! I'm your AI Study Tutor. Select an AI model, subject, and topic, choose your preferred explanation depth, and ask me anything about your coursework!",
-      time: "",
+  const [messages, setMessages] = useState<Message[]>([createGreetingMessage(false)]);
+
+  const persistActiveSessionId = useCallback(
+    (nextSessionId: string | null) => {
+      setActiveSessionId(nextSessionId);
+      if (typeof window === "undefined" || !storageKey) return;
+      try {
+        if (nextSessionId) {
+          window.sessionStorage.setItem(storageKey, nextSessionId);
+        } else {
+          window.sessionStorage.removeItem(storageKey);
+        }
+      } catch {
+        // Ignore storage errors in restricted environments
+      }
     },
-  ]);
+    [storageKey]
+  );
+
+  const resetRenameState = useCallback(() => {
+    setEditingSessionId(null);
+    setEditingTitle("");
+    setRenameError(null);
+  }, []);
 
   useEffect(() => {
-    // Set initial greeting timestamp client-side to prevent SSR timezone/locale hydration mismatches
+    editingSessionIdRef.current = editingSessionId;
+    if (editingSessionId) {
+      requestAnimationFrame(() => {
+        renameInputRef.current?.focus();
+        renameInputRef.current?.select();
+      });
+    }
+  }, [editingSessionId]);
+
+  const loadSessionById = useCallback(
+    async (sessionId: string, closeDrawer = false) => {
+      resetRenameState();
+      setLoadingSessionId(sessionId);
+      setErrorMsg(null);
+      try {
+        const res = await fetch(`/api/ai/tutor/sessions/${encodeURIComponent(sessionId)}`);
+        if (!res.ok) {
+          if (res.status === 404 && storageKey && typeof window !== "undefined") {
+            window.sessionStorage.removeItem(storageKey);
+          }
+          return false;
+        }
+        const data = await res.json();
+        const session = data?.session;
+        if (!session) return false;
+
+        const restoredMessages: Message[] = Array.isArray(session.messages) && session.messages.length > 0
+          ? session.messages.map((m: { role: string; content: string; createdAt?: string }) => ({
+              sender: m.role === "user" ? ("user" as const) : ("tutor" as const),
+              text: m.content,
+              time: formatTimeLabel(m.createdAt),
+            }))
+          : [createGreetingMessage(true)];
+
+        setMessages(restoredMessages);
+        persistActiveSessionId(session.id);
+        setActiveSessionTitle(session.title ?? null);
+
+        if (
+          session.depth === "beginner" ||
+          session.depth === "intermediate" ||
+          session.depth === "advanced"
+        ) {
+          setMode(session.depth);
+        }
+
+        const matchedSubject = session.subjectId
+          ? initialSubjects.find((s) => s.id === session.subjectId)
+          : undefined;
+        if (matchedSubject) {
+          setSelectedSubjectId(matchedSubject.id);
+          const matchedTopic = session.topicId
+            ? matchedSubject.topics.find((t) => t.id === session.topicId)
+            : undefined;
+          setSelectedTopicId(matchedTopic ? matchedTopic.id : "");
+        } else {
+          setSelectedSubjectId("");
+          setSelectedTopicId("");
+        }
+
+        if (session.modelId) {
+          const canonical = resolveCanonicalModelId(session.modelId);
+          const modelDef = availableModels.find((m) => m.id === canonical);
+          const authorized = modelDef
+            ? typeof modelDef.isAuthorized === "boolean"
+              ? modelDef.isAuthorized
+              : isTierAuthorized(
+                  (subscription?.tier || "FREE") as SubscriptionTier,
+                  modelDef.requiredTier,
+                  subscription?.isAdmin
+                )
+            : false;
+          setSelectedModelId(authorized ? canonical : "fast");
+        }
+
+        if (closeDrawer) {
+          setIsHistoryOpen(false);
+        }
+        return true;
+      } catch {
+        setErrorMsg("Failed to load saved study chat.");
+        return false;
+      } finally {
+        setLoadingSessionId(null);
+      }
+    },
+    [
+      availableModels,
+      initialSubjects,
+      persistActiveSessionId,
+      resetRenameState,
+      storageKey,
+      subscription?.isAdmin,
+      subscription?.tier,
+    ]
+  );
+
+  // Set client-side timestamp on greeting and auto-restore last active / latest session
+  useEffect(() => {
     setMessages((prev) =>
       prev.map((msg, idx) =>
-        idx === 0 && !msg.time
-          ? {
-              ...msg,
-              time: new Date().toLocaleTimeString([], {
-                hour: "2-digit",
-                minute: "2-digit",
-              }),
-            }
-          : msg
+        idx === 0 && !msg.time ? { ...msg, time: formatTimeLabel() } : msg
       )
     );
-  }, []);
+
+    if (autoRestoredRef.current) return;
+    autoRestoredRef.current = true;
+
+    let preferredSessionId: string | null = null;
+    if (typeof window !== "undefined" && storageKey) {
+      try {
+        const stored = window.sessionStorage.getItem(storageKey);
+        if (stored && initialSessions.some((s) => s.id === stored)) {
+          preferredSessionId = stored;
+        }
+      } catch {
+        // Ignore storage errors
+      }
+    }
+
+    if (!preferredSessionId && initialSessions.length > 0) {
+      preferredSessionId = initialSessions[0].id;
+    }
+
+    if (preferredSessionId) {
+      void loadSessionById(preferredSessionId, false);
+    }
+  }, [initialSessions, loadSessionById, storageKey]);
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages.length, loading]);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -109,6 +307,11 @@ export function TutorClient({
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setIsModelMenuOpen(false);
+        if (editingSessionIdRef.current) {
+          resetRenameState();
+          return;
+        }
+        setIsHistoryOpen(false);
       }
     };
     document.addEventListener("mousedown", handleClickOutside);
@@ -117,7 +320,7 @@ export function TutorClient({
       document.removeEventListener("mousedown", handleClickOutside);
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, []);
+  }, [resetRenameState]);
 
   const activeSubject = initialSubjects.find((s) => s.id === selectedSubjectId);
   const activeTopics = activeSubject?.topics || [];
@@ -138,9 +341,11 @@ export function TutorClient({
           subscription?.isAdmin
         );
 
+  const nonGreetingMessages = messages.filter((m) => !m.isGreeting);
+
   const estimatedContextLength = computeTutorContextLength({
     messages: [
-      ...messages.map((m) => ({
+      ...nonGreetingMessages.map((m) => ({
         role: m.sender === "user" ? "user" : "assistant",
         content: m.text,
       })),
@@ -174,6 +379,99 @@ export function TutorClient({
     setErrorMsg(null);
   };
 
+  const handleNewChat = () => {
+    resetRenameState();
+    persistActiveSessionId(null);
+    setActiveSessionTitle(null);
+    setMessages([createGreetingMessage(true)]);
+    setErrorMsg(null);
+    setLockedModelPrompt(null);
+    setIsHistoryOpen(false);
+  };
+
+  const handleStartRename = (session: TutorSessionSummaryDTO) => {
+    if (renamingSessionId) return;
+    setEditingSessionId(session.id);
+    setEditingTitle(session.title);
+    setRenameError(null);
+  };
+
+  const handleSaveRename = async (session: TutorSessionSummaryDTO) => {
+    if (renamingSessionId === session.id) return;
+
+    const normalized = editingTitle.replace(/\s+/g, " ").trim();
+    if (normalized.length === 0) {
+      setRenameError("Chat title cannot be empty.");
+      return;
+    }
+    if (normalized.length > 80) {
+      setRenameError("Chat title cannot exceed 80 characters.");
+      return;
+    }
+    if (normalized === session.title) {
+      resetRenameState();
+      return;
+    }
+
+    setRenamingSessionId(session.id);
+    setRenameError(null);
+    try {
+      const res = await fetch(`/api/ai/tutor/sessions/${encodeURIComponent(session.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title: normalized }),
+      });
+
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.session) {
+        const message =
+          res.status === 400 && typeof data?.error === "string"
+            ? data.error
+            : "Unable to rename chat right now. Please try again.";
+        setRenameError(message);
+        return;
+      }
+
+      const nextTitle = data.session.title || normalized;
+      const nextUpdatedAt = data.session.updatedAt || session.updatedAt;
+      setSessions((prev) =>
+        prev.map((item) =>
+          item.id === session.id
+            ? { ...item, title: nextTitle, updatedAt: nextUpdatedAt }
+            : item
+        )
+      );
+      if (activeSessionId === session.id) {
+        setActiveSessionTitle(nextTitle);
+      }
+      resetRenameState();
+    } catch {
+      setRenameError("Unable to rename chat right now. Please try again.");
+    } finally {
+      setRenamingSessionId(null);
+    }
+  };
+
+  const handleDeleteSession = async (sessionId: string) => {
+    resetRenameState();
+    setDeletingSessionId(sessionId);
+    try {
+      const res = await fetch(`/api/ai/tutor/sessions/${encodeURIComponent(sessionId)}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) return;
+
+      setSessions((prev) => prev.filter((s) => s.id !== sessionId));
+      if (activeSessionId === sessionId) {
+        persistActiveSessionId(null);
+        setActiveSessionTitle(null);
+        setMessages([createGreetingMessage(true)]);
+      }
+    } finally {
+      setDeletingSessionId(null);
+    }
+  };
+
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!input.trim() || loading) return;
@@ -201,14 +499,14 @@ export function TutorClient({
     const newMsg: Message = {
       sender: "user",
       text: userText,
-      time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      time: formatTimeLabel(),
     };
 
     setMessages((prev) => [...prev, newMsg]);
     setLoading(true);
 
-    // Normalize messages so consecutive user turns are merged before sending
-    const rawApiMessages = messages
+    // Normalize non-greeting messages so consecutive turns merge cleanly
+    const rawApiMessages = nonGreetingMessages
       .concat(newMsg)
       .map((m) => ({
         role: m.sender === "user" ? ("user" as const) : ("assistant" as const),
@@ -231,7 +529,10 @@ export function TutorClient({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          sessionId: activeSessionId || undefined,
           messages: apiMessages,
+          subjectId: selectedSubjectId || undefined,
+          topicId: selectedTopicId || undefined,
           subjectName: activeSubject?.name,
           topicName: activeTopic?.name,
           mode,
@@ -241,15 +542,14 @@ export function TutorClient({
 
       const data = await res.json();
       if (!res.ok) {
-        // Roll back the optimistic message so history is not corrupted with consecutive user messages
+        // Roll back the optimistic message so history stays clean
         setMessages((prev) => prev.slice(0, -1));
         setInput(userText);
 
         if (
           res.status === 403 &&
           data.error &&
-          !data.error.includes("NVIDIA") &&
-          !data.error.includes("API status")
+          !TECHNICAL_ERROR_PATTERN.test(data.error)
         ) {
           setErrorMsg(data.error);
         } else {
@@ -265,14 +565,36 @@ export function TutorClient({
         {
           sender: "tutor",
           text: data.reply,
-          time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+          time: formatTimeLabel(),
         },
       ]);
 
-      // Refresh credit count after success
-      refreshSubscription();
+      if (data.sessionId) {
+        persistActiveSessionId(data.sessionId);
+        const nextTitle =
+          data.sessionTitle || activeSessionTitle || userText.slice(0, 60);
+        setActiveSessionTitle(nextTitle);
+        const nowIso = new Date().toISOString();
+        setSessions((prev) => {
+          const existing = prev.find((s) => s.id === data.sessionId);
+          const updatedEntry: TutorSessionSummaryDTO = {
+            id: data.sessionId,
+            title: data.sessionTitle || existing?.title || userText.slice(0, 60),
+            subjectId: selectedSubjectId || null,
+            topicId: selectedTopicId || null,
+            modelId: resolveCanonicalModelId(currentModel.id),
+            depth: mode,
+            updatedAt: nowIso,
+            messageCount: (existing?.messageCount ?? 0) + 2,
+          };
+          return [updatedEntry, ...prev.filter((s) => s.id !== data.sessionId)];
+        });
+      }
+
+      if (data.creditsCharged !== 0) {
+        refreshSubscription();
+      }
     } catch {
-      // Roll back the optimistic message and restore input
       setMessages((prev) => prev.slice(0, -1));
       setInput(userText);
       setErrorMsg(
@@ -284,11 +606,38 @@ export function TutorClient({
   };
 
   return (
-    <div className="flex flex-col h-[calc(100vh-6rem)]">
+    <div className="flex flex-col min-h-[calc(100dvh-6rem)] lg:h-[calc(100vh-6rem)]">
       <PageHeader
         title="AI Study Tutor"
         description="Interactive context-aware academic assistant tailored to your explanation depth."
-      />
+        className="mb-4"
+      >
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          onClick={() => setIsHistoryOpen(true)}
+          className="gap-1.5"
+        >
+          <History className="w-4 h-4" />
+          <span>History</span>
+          {sessions.length > 0 && (
+            <span className="ml-0.5 rounded-full bg-primary/15 px-1.5 py-0.5 text-[10px] font-bold text-primary">
+              {sessions.length}
+            </span>
+          )}
+        </Button>
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          onClick={handleNewChat}
+          className="gap-1.5"
+        >
+          <Plus className="w-4 h-4" />
+          <span>New Chat</span>
+        </Button>
+      </PageHeader>
 
       {/* Controls & Credit Bar */}
       <Card className="p-4 mb-4 flex flex-wrap gap-4 items-center justify-between bg-card border-border">
@@ -483,12 +832,7 @@ export function TutorClient({
                 ? remainingCredits <= 0
                   ? `You've used all your ${subscription?.tier || "Free"} AI credits.`
                   : `You need ${requiredCredits} credits for this request (${remainingCredits} remaining).`
-                : errorMsg?.includes("NVIDIA") ||
-                  errorMsg?.includes("API status") ||
-                  errorMsg?.includes("Failed") ||
-                  errorMsg?.includes("heavy usage") ||
-                  errorMsg?.includes("HTTP") ||
-                  errorMsg?.includes("Error")
+                : errorMsg && TECHNICAL_ERROR_PATTERN.test(errorMsg)
                 ? "We are under heavy usage. Please try again shortly or upgrade for priority access."
                 : errorMsg ||
                   "We are under heavy usage. Please try again shortly or upgrade for priority access."}
@@ -543,11 +887,11 @@ export function TutorClient({
       )}
 
       {/* Chat Messages Stream */}
-      <Card className="flex-1 p-4 mb-4 overflow-y-auto flex flex-col gap-4 bg-background border-border">
+      <Card className="flex-1 min-h-[320px] p-4 mb-4 overflow-y-auto flex flex-col gap-4 bg-background border-border">
         {messages.map((m, idx) => (
           <div
             key={idx}
-            className={`flex gap-3 max-w-[80%] ${
+            className={`flex gap-3 max-w-[85%] sm:max-w-[80%] ${
               m.sender === "user" ? "ml-auto flex-row-reverse" : "mr-auto"
             }`}
           >
@@ -593,6 +937,7 @@ export function TutorClient({
             </div>
           </div>
         )}
+        <div ref={messagesEndRef} />
       </Card>
 
       {/* Input Form */}
@@ -620,6 +965,203 @@ export function TutorClient({
           <span className="material-symbols-outlined text-sm">send</span>
         </Button>
       </form>
+
+      {/* Slide-Over Chat History Drawer */}
+      {isHistoryOpen && (
+        <div className="fixed inset-0 z-50 flex justify-end">
+          <div
+            className="fixed inset-0 bg-black/60 backdrop-blur-[1px]"
+            onClick={() => {
+              resetRenameState();
+              setIsHistoryOpen(false);
+            }}
+          />
+          <aside
+            role="dialog"
+            aria-label="Tutor Chat History"
+            className="relative z-10 w-full max-w-sm h-full bg-[#0d1117] border-l border-border shadow-2xl flex flex-col"
+          >
+            <div className="p-4 border-b border-border flex items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-2">
+                <History className="w-4 h-4 text-primary" />
+                <h3 className="text-label-md font-bold text-foreground">Chat History</h3>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  onClick={handleNewChat}
+                  className="h-8 px-2.5 text-xs gap-1"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>New Chat</span>
+                </Button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    resetRenameState();
+                    setIsHistoryOpen(false);
+                  }}
+                  aria-label="Close history drawer"
+                  className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-surface-1 transition-colors"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-3 space-y-2">
+              {sessions.length === 0 ? (
+                <div className="py-12 px-4 text-center space-y-2">
+                  <MessageSquare className="w-8 h-8 text-muted-foreground mx-auto opacity-60" />
+                  <p className="text-body-sm font-semibold text-foreground">
+                    No saved study chats yet
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Your coursework discussions will be saved automatically so you can resume anytime.
+                  </p>
+                </div>
+              ) : (
+                sessions.map((session) => {
+                  const isActive = session.id === activeSessionId;
+                  const isEditing = editingSessionId === session.id;
+                  const isSaving = renamingSessionId === session.id;
+                  const isBusy =
+                    loadingSessionId === session.id ||
+                    deletingSessionId === session.id ||
+                    isSaving;
+                  return (
+                    <div
+                      key={session.id}
+                      onClick={() => {
+                        if (!isBusy && !isEditing) {
+                          void loadSessionById(session.id, true);
+                        }
+                      }}
+                      className={`group rounded-xl border p-3 transition-colors ${
+                        isEditing ? "cursor-default" : "cursor-pointer"
+                      } ${
+                        isActive
+                          ? "bg-primary/10 border-primary/50"
+                          : "bg-card/40 border-border hover:bg-surface-1/70"
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          {isEditing ? (
+                            <div
+                              onClick={(e) => e.stopPropagation()}
+                              className="flex items-center gap-1"
+                            >
+                              <input
+                                ref={renameInputRef}
+                                type="text"
+                                value={editingTitle}
+                                maxLength={80}
+                                disabled={isSaving}
+                                aria-label="Edit chat title"
+                                onChange={(e) => {
+                                  setEditingTitle(e.target.value);
+                                  if (renameError) setRenameError(null);
+                                }}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    void handleSaveRename(session);
+                                  } else if (e.key === "Escape") {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    resetRenameState();
+                                  }
+                                }}
+                                className="w-full min-w-0 bg-background border border-primary/60 rounded-md px-2 py-1 text-body-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-50"
+                              />
+                              <button
+                                type="button"
+                                disabled={isSaving}
+                                aria-label="Save chat name"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  void handleSaveRename(session);
+                                }}
+                                className="p-1.5 rounded-lg text-primary hover:bg-primary/15 transition-colors shrink-0 disabled:opacity-40"
+                              >
+                                <Check className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isSaving}
+                                aria-label="Cancel rename"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  resetRenameState();
+                                }}
+                                className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-surface-1 transition-colors shrink-0 disabled:opacity-40"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          ) : (
+                            <p className="text-body-sm font-semibold text-foreground truncate">
+                              {session.title}
+                            </p>
+                          )}
+
+                          <div className="flex items-center gap-2 mt-1 text-[11px] text-muted-foreground">
+                            <span>{formatRelativeTime(session.updatedAt)}</span>
+                            <span>·</span>
+                            <span>
+                              {session.messageCount}{" "}
+                              {session.messageCount === 1 ? "message" : "messages"}
+                            </span>
+                          </div>
+
+                          {isEditing && renameError && (
+                            <p className="mt-1.5 text-[11px] text-destructive">
+                              {renameError}
+                            </p>
+                          )}
+                        </div>
+
+                        {!isEditing && (
+                          <div className="flex items-center gap-0.5 shrink-0">
+                            <button
+                              type="button"
+                              disabled={Boolean(renamingSessionId) || deletingSessionId === session.id}
+                              aria-label="Rename chat"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleStartRename(session);
+                              }}
+                              className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-surface-1 transition-colors disabled:opacity-40"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={deletingSessionId === session.id || Boolean(renamingSessionId)}
+                              aria-label={`Delete chat ${session.title}`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void handleDeleteSession(session.id);
+                              }}
+                              className="p-1.5 rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors disabled:opacity-40"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </aside>
+        </div>
+      )}
     </div>
   );
 }

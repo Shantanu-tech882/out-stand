@@ -119,10 +119,12 @@ export async function POST(request: Request) {
             error.code === "GEMINI_API_KEY_MISSING");
         const status = isMissingKey ? 503 : 500;
 
+        console.error("Error summarizing note:", error);
         return NextResponse.json(
           {
-            error: error instanceof Error ? error.message : "Failed to summarize note.",
-            code: error instanceof AIProviderError ? error.code : undefined,
+            error:
+              "Something went wrong while processing your request. Please try again.",
+            code: isMissingKey ? "SERVICE_UNAVAILABLE" : "INTERNAL_ERROR",
           },
           { status }
         );
@@ -136,8 +138,13 @@ export async function POST(request: Request) {
         console.error("Failed to release credit reservation:", releaseErr);
       });
 
+      console.error("Error summarizing note:", error);
       return NextResponse.json(
-        { error: "Failed to summarize note." },
+        {
+          error:
+            "Something went wrong while processing your request. Please try again.",
+          code: "INTERNAL_ERROR",
+        },
         { status: 500 }
       );
     }
@@ -149,13 +156,23 @@ export async function POST(request: Request) {
         error.code === "NVIDIA_API_KEY_MISSING" ||
         error.code === "GEMINI_API_KEY_MISSING";
       const status = isMissingKey ? 503 : 500;
+      console.error("Error summarizing note:", error);
       return NextResponse.json(
-        { error: error.message, code: error.code },
+        {
+          error:
+            "Something went wrong while processing your request. Please try again.",
+          code: isMissingKey ? "SERVICE_UNAVAILABLE" : "INTERNAL_ERROR",
+        },
         { status }
       );
     }
+    console.error("Error summarizing note:", error);
     return NextResponse.json(
-      { error: "Failed to summarize note." },
+      {
+        error:
+          "Something went wrong while processing your request. Please try again.",
+        code: "INTERNAL_ERROR",
+      },
       { status: 500 }
     );
   }

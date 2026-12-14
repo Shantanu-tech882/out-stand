@@ -287,12 +287,13 @@ async function main() {
       const unconfResult = await checkRateLimit("user:prod_user_enforced", { limit: 5, windowMs: 60_000 });
       assert.strictEqual(unconfResult.allowed, false);
       assert.strictEqual(unconfResult.status, 503);
-      assert.strictEqual(unconfResult.error, "Rate limit service temporarily unavailable.");
+      assert.strictEqual(unconfResult.error, "Service is temporarily unavailable. Please try again in a moment.");
 
       const unconfResp = createRateLimitResponse(unconfResult);
       assert.strictEqual(unconfResp.status, 503);
       const unconfJson = await unconfResp.json();
-      assert.strictEqual(unconfJson.error, "Rate limit service temporarily unavailable.");
+      assert.strictEqual(unconfJson.error, "Service is temporarily unavailable. Please try again in a moment.");
+      assert.ok(!/rate\s*limit|redis|upstash/i.test(unconfJson.error));
       delete process.env.ENFORCE_REDIS_RATE_LIMIT;
 
       // Case A2: Redis unconfigured in production without ENFORCE_REDIS_RATE_LIMIT -> fallback to in-memory store
@@ -523,7 +524,8 @@ async function main() {
 
         assert.strictEqual(result.allowed, false, "Timed out Redis must fail closed");
         assert.strictEqual(result.status, 503);
-        assert.strictEqual(result.error, "Rate limit service temporarily unavailable.");
+        assert.strictEqual(result.error, "Service is temporarily unavailable. Please try again in a moment.");
+        assert.ok(!/rate\s*limit|redis|upstash/i.test(result.error || ""));
         assert.ok(elapsed < 2000, "Must abort within short bounded timeout, not hang indefinitely");
 
         const resp = createRateLimitResponse(result);
@@ -621,7 +623,8 @@ async function main() {
         const result = await checkRateLimit("user:partial_fail_user", { limit: 5, windowMs: 60_000 }, { store });
         assert.strictEqual(result.allowed, false, "Partial pipeline failure must fail closed");
         assert.strictEqual(result.status, 503);
-        assert.strictEqual(result.error, "Rate limit service temporarily unavailable.");
+        assert.strictEqual(result.error, "Service is temporarily unavailable. Please try again in a moment.");
+        assert.ok(!/rate\s*limit|redis|upstash/i.test(result.error || ""));
       } finally {
         globalThis.fetch = originalFetch;
       }

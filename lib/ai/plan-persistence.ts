@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { normalizeSubjectName } from "@/lib/study/study-task-cleanup";
 import type { AIPlanResponse, PriorityLevel } from "@smartstudy/shared";
 
 export async function persistValidatedStudyPlan(
@@ -11,12 +12,16 @@ export async function persistValidatedStudyPlan(
     select: { id: true, name: true },
   });
   const validSubjectIds = new Set(userSubjects.map((s) => s.id));
+  const subjectIdByNormalizedName = new Map(
+    userSubjects.map((s) => [normalizeSubjectName(s.name), s.id])
+  );
 
   const userTopics = await prisma.topic.findMany({
     where: { subject: { userId } },
     select: { id: true, subjectId: true },
   });
   const validTopicIds = new Set(userTopics.map((t) => t.id));
+  const topicSubjectMap = new Map(userTopics.map((t) => [t.id, t.subjectId]));
 
   // Prepare task creation payload, merging multiple same-day tasks for the same (date, subjectId, topicId)
   const taskMap = new Map<string, {
@@ -33,8 +38,15 @@ export async function persistValidatedStudyPlan(
   }>();
 
   for (const task of validatedPlan.tasks) {
-    const isSubjectValid = task.subjectId && validSubjectIds.has(task.subjectId);
-    const isTopicValid = task.topicId && validTopicIds.has(task.topicId);
+    const validTopicId =
+      task.topicId && validTopicIds.has(task.topicId) ? task.topicId : null;
+    const resolvedSubjectId =
+      (task.subjectId && validSubjectIds.has(task.subjectId)
+        ? task.subjectId
+        : null) ??
+      (validTopicId ? topicSubjectMap.get(validTopicId) ?? null : null) ??
+      subjectIdByNormalizedName.get(normalizeSubjectName(task.subjectName)) ??
+      null;
 
     const priorityValue: PriorityLevel =
       task.priority === "HIGH"
@@ -44,7 +56,7 @@ export async function persistValidatedStudyPlan(
         : "MEDIUM";
 
     const dateKey = new Date(task.date).toISOString().split("T")[0];
-    const key = `${dateKey}_${isSubjectValid ? task.subjectId : task.subjectName}_${isTopicValid ? task.topicId : task.title}`;
+    const key = `${dateKey}_${resolvedSubjectId ?? task.subjectName}_${validTopicId ?? task.title}`;
 
     const existing = taskMap.get(key);
     if (existing) {
@@ -54,8 +66,8 @@ export async function persistValidatedStudyPlan(
       if (!existing.reason && task.reason) existing.reason = task.reason;
     } else {
       taskMap.set(key, {
-        subjectId: isSubjectValid ? task.subjectId! : null,
-        topicId: isTopicValid ? task.topicId! : null,
+        subjectId: resolvedSubjectId,
+        topicId: validTopicId,
         title: task.title,
         subjectName: task.subjectName,
         date: new Date(task.date),
