@@ -103,6 +103,10 @@ export function FocusClient({
   const [isCompleted, setIsCompleted] = useState<boolean>(false);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [breakCompleteMessage, setBreakCompleteMessage] = useState<string | null>(null);
+  const [sessionStatus, setSessionStatus] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
 
   // Currently selected task object
   const selectedTask = useMemo(() => {
@@ -121,6 +125,7 @@ export function FocusClient({
       setSelectedTaskId("");
       setFocusMinutes(30);
       setTimeLeft(30 * 60);
+      setSessionStatus(null);
       return;
     }
 
@@ -129,6 +134,7 @@ export function FocusClient({
     const taskMinutes = task?.durationMinutes || 30;
     setFocusMinutes(taskMinutes);
     setTimeLeft(taskMinutes * 60);
+    setSessionStatus(null);
   };
 
   // Handle preset selection (30 min, 60 min, Relax 15 min)
@@ -136,6 +142,7 @@ export function FocusClient({
     setIsActive(false);
     setIsCompleted(false);
     setBreakCompleteMessage(null);
+    setSessionStatus(null);
 
     if (breakMode) {
       setIsBreakMode(true);
@@ -165,6 +172,7 @@ export function FocusClient({
 
     if (submitting) return;
     setSubmitting(true);
+    setSessionStatus(null);
 
     try {
       const res = await fetch("/api/tasks/session", {
@@ -177,17 +185,23 @@ export function FocusClient({
         }),
       });
 
-      const data = await res.json().catch(() => ({}));
-
       if (res.ok) {
-        const xpText = data.xpAwarded ? ` & +${data.xpAwarded} XP awarded` : "";
-        alert(`Focus Session Completed! ${focusMinutes} minutes logged${xpText}.`);
+        setSessionStatus({
+          type: "success",
+          text: `Focus session completed! ${focusMinutes} minutes logged.`,
+        });
       } else {
-        alert(data.error || `Focus Session Completed! ${focusMinutes} minutes logged.`);
+        setSessionStatus({
+          type: "error",
+          text: "Unable to save your focus session right now. Please try again.",
+        });
       }
     } catch (e) {
       console.error("Error logging focus session:", e);
-      alert(`Focus Session Completed! ${focusMinutes} minutes logged.`);
+      setSessionStatus({
+        type: "error",
+        text: "Network error while saving your focus session. Please check your connection and try again.",
+      });
     } finally {
       setSubmitting(false);
     }
@@ -210,6 +224,7 @@ export function FocusClient({
 
   const toggleTimer = () => {
     setBreakCompleteMessage(null);
+    setSessionStatus(null);
     setIsActive(!isActive);
   };
 
@@ -217,6 +232,7 @@ export function FocusClient({
     setIsActive(false);
     setIsCompleted(false);
     setBreakCompleteMessage(null);
+    setSessionStatus(null);
     setTimeLeft(focusMinutes * 60);
   };
 
@@ -247,6 +263,30 @@ export function FocusClient({
         title="Focus Mode"
         description="Distraction-free timer to execute deep study sessions and log actual minutes."
       />
+
+      {sessionStatus && (
+        <Card
+          className={`p-4 text-body-sm flex items-center justify-between gap-3 animate-in fade-in duration-200 ${
+            sessionStatus.type === "error"
+              ? "bg-destructive/10 border-destructive/30 text-destructive"
+              : "bg-emerald-500/10 border-emerald-500/30 text-emerald-400"
+          }`}
+        >
+          <div className="flex items-center gap-2">
+            <span className="material-symbols-outlined text-lg">
+              {sessionStatus.type === "error" ? "warning" : "check_circle"}
+            </span>
+            <span className="font-semibold">{sessionStatus.text}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSessionStatus(null)}
+            className="text-xs underline hover:no-underline shrink-0"
+          >
+            Dismiss
+          </button>
+        </Card>
+      )}
 
       {breakCompleteMessage && (
         <Card className="p-4 bg-emerald-500/10 border-emerald-500/30 text-emerald-400 text-body-sm flex items-center justify-between animate-in fade-in duration-200">

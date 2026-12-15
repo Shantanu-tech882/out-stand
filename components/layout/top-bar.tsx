@@ -14,7 +14,10 @@ import { cn } from "@/lib/utils";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { usePwa } from "@/components/providers/pwa-provider";
-import { useUserData } from "@/components/providers/user-data-provider";
+import {
+  clearUserDataCache,
+  useUserData,
+} from "@/components/providers/user-data-provider";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { AvatarPickerModal } from "@/components/ui/avatar-picker-modal";
 import {
@@ -110,6 +113,7 @@ export function TopBar() {
 
   const handleSignOut = async () => {
     clearNotificationCache();
+    clearUserDataCache();
 
     // 1. Destroy server session cookie (__session)
     try {

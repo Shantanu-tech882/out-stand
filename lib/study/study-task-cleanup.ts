@@ -164,3 +164,102 @@ export async function cascadeDeleteTopicStudyTasksInTx(
     deletedPlans,
   };
 }
+
+/**
+ * Cleans up all dependent StudyTask/StudyPlan rows and nullifies dangling
+ * subjectId/topicId scalar links across Notes, Quizzes, Flashcards, and
+ * TutorSessions before replacing/deleting subjects during onboarding save.
+ */
+export async function cleanupReplacedSubjectsDependentsInTx(
+  tx: any,
+  params: {
+    userId: string;
+    subjects: ActiveSubjectInput[];
+  }
+): Promise<{ deletedTasks: number; deletedPlans: number }> {
+  const { userId, subjects } = params;
+  if (!subjects || subjects.length === 0) {
+    return { deletedTasks: 0, deletedPlans: 0 };
+  }
+
+  let deletedTasks = 0;
+  let deletedPlans = 0;
+
+  for (const subject of subjects) {
+    const res = await cascadeDeleteSubjectStudyTasksInTx(tx, {
+      userId,
+      subjectId: subject.id,
+      subjectName: subject.name,
+      topicIds: Array.isArray(subject.topics) ? subject.topics.map((t) => t.id) : [],
+    });
+    deletedTasks += res.deletedTasks;
+    deletedPlans += res.deletedPlans;
+  }
+
+  const subjectIds = subjects.map((s) => s.id);
+  const topicIds = subjects.flatMap((s) =>
+    Array.isArray(s.topics) ? s.topics.map((t) => t.id) : []
+  );
+
+  if (topicIds.length > 0) {
+    if (tx.flashcard?.updateMany) {
+      await tx.flashcard.updateMany({
+        where: { topicId: { in: topicIds }, deck: { userId } },
+        data: { topicId: null },
+      });
+    }
+    if (tx.flashcardDeck?.updateMany) {
+      await tx.flashcardDeck.updateMany({
+        where: { topicId: { in: topicIds }, userId },
+        data: { topicId: null },
+      });
+    }
+    if (tx.note?.updateMany) {
+      await tx.note.updateMany({
+        where: { topicId: { in: topicIds }, userId },
+        data: { topicId: null },
+      });
+    }
+    if (tx.quiz?.updateMany) {
+      await tx.quiz.updateMany({
+        where: { topicId: { in: topicIds }, userId },
+        data: { topicId: null },
+      });
+    }
+    if (tx.tutorSession?.updateMany) {
+      await tx.tutorSession.updateMany({
+        where: { topicId: { in: topicIds }, userId },
+        data: { topicId: null },
+      });
+    }
+  }
+
+  if (subjectIds.length > 0) {
+    if (tx.flashcardDeck?.updateMany) {
+      await tx.flashcardDeck.updateMany({
+        where: { subjectId: { in: subjectIds }, userId },
+        data: { subjectId: null },
+      });
+    }
+    if (tx.note?.updateMany) {
+      await tx.note.updateMany({
+        where: { subjectId: { in: subjectIds }, userId },
+        data: { subjectId: null },
+      });
+    }
+    if (tx.quiz?.updateMany) {
+      await tx.quiz.updateMany({
+        where: { subjectId: { in: subjectIds }, userId },
+        data: { subjectId: null },
+      });
+    }
+    if (tx.tutorSession?.updateMany) {
+      await tx.tutorSession.updateMany({
+        where: { subjectId: { in: subjectIds }, userId },
+        data: { subjectId: null },
+      });
+    }
+  }
+
+  return { deletedTasks, deletedPlans };
+}

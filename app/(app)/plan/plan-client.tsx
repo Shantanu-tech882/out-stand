@@ -57,6 +57,17 @@ interface PlanClientProps {
 
 const DAYS_OF_WEEK = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"];
 
+const UTC_DAY_KEYS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"] as const;
+
+export function getUtcDayBucket(dateStr: string): string {
+  const normalized = String(dateStr || "").split("T")[0];
+  const parsed = new Date(`${normalized}T00:00:00.000Z`);
+  if (Number.isNaN(parsed.getTime())) {
+    return "MON";
+  }
+  return UTC_DAY_KEYS[parsed.getUTCDay()];
+}
+
 export function PlanClient({
   initialPlan,
   subjects,
@@ -82,7 +93,7 @@ export function PlanClient({
   } | null>(null);
   const [isAdjustScheduleOpen, setIsAdjustScheduleOpen] = useState(false);
 
-  // Group tasks by day of week for current 7-day window
+  // Group tasks by UTC weekday so /plan matches /dashboard and /api/tasks in all timezones
   const groupedTasks: Record<string, TaskItem[]> = {
     MON: [],
     TUE: [],
@@ -95,23 +106,7 @@ export function PlanClient({
 
   if (activePlan?.tasks) {
     activePlan.tasks.forEach((task) => {
-      const taskDate = new Date(task.date);
-      const dayIndex = taskDate.getDay(); // 0 is Sun, 1 is Mon...
-      const dayName =
-        dayIndex === 0
-          ? "SUN"
-          : dayIndex === 1
-            ? "MON"
-            : dayIndex === 2
-              ? "TUE"
-              : dayIndex === 3
-                ? "WED"
-                : dayIndex === 4
-                  ? "THU"
-                  : dayIndex === 5
-                    ? "FRI"
-                    : "SAT";
-
+      const dayName = getUtcDayBucket(task.date);
       if (groupedTasks[dayName]) {
         groupedTasks[dayName].push(task);
       }

@@ -4,6 +4,7 @@ import {
   TopicStatus,
   updateMyTopic,
 } from "../../dataconnect-generated/admin";
+export { TopicStatus };
 import type { FirebaseDataConnectContext } from "./data-connect";
 import {
   getFirebaseSubjectForApi,

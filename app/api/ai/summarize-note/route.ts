@@ -18,6 +18,10 @@ import {
   createRateLimitResponse,
   RATE_LIMIT_POLICIES,
 } from "@/lib/rate-limiter";
+import {
+  parseJsonObject,
+  parseOptionalId,
+} from "@/lib/validations/api-requests";
 
 export async function POST(request: Request) {
   let userId = "";
@@ -40,8 +44,12 @@ export async function POST(request: Request) {
     }
 
     userId = user.id;
-    const body = await request.json();
-    const { noteId, content, modelId: requestedModelId } = body;
+    const parsedBody = await parseJsonObject(request);
+    if (!parsedBody.ok) {
+      return parsedBody.response;
+    }
+
+    const { noteId: rawNoteId, content, modelId: requestedModelId } = parsedBody.data;
 
     if (requestedModelId !== undefined && requestedModelId !== null && requestedModelId !== "") {
       if (typeof requestedModelId !== "string" || !isKnownOrLegacyModelId(requestedModelId)) {
@@ -60,6 +68,25 @@ export async function POST(request: Request) {
       );
     }
 
+    const noteIdParsed = parseOptionalId(rawNoteId);
+    if (!noteIdParsed.ok) {
+      return NextResponse.json({ error: "Invalid noteId." }, { status: 400 });
+    }
+    const cleanNoteId = noteIdParsed.id;
+
+    if (cleanNoteId) {
+      const existing = await prisma.note.findFirst({
+        where: { id: cleanNoteId, userId: user.id },
+        select: { id: true },
+      });
+      if (!existing) {
+        return NextResponse.json(
+          { error: "Note not found or access denied." },
+          { status: 404 }
+        );
+      }
+    }
+
     const creditCheck = await validateAndReserveCredit(userId, modelId, user.email, "SUMMARIZE", {
       isEmailVerified: user.emailVerified,
     });
@@ -75,20 +102,15 @@ export async function POST(request: Request) {
     const provider = getAIProvider(creditCheck.modelDef.id);
     const result = await provider.generateNoteSummary(content);
 
-    // If noteId provided, update Note model
-    if (noteId) {
-      const existing = await prisma.note.findFirst({
-        where: { id: noteId, userId: user.id },
+    // If noteId provided (already verified above), update Note model
+    if (cleanNoteId) {
+      await prisma.note.updateMany({
+        where: { id: cleanNoteId, userId: user.id },
+        data: {
+          summary: result.summary,
+          keyConcepts: JSON.stringify(result.keyConcepts),
+        },
       });
-      if (existing) {
-        await prisma.note.update({
-          where: { id: noteId },
-          data: {
-            summary: result.summary,
-            keyConcepts: JSON.stringify(result.keyConcepts),
-          },
-        });
-      }
     }
 
     const actualCredits = creditCheck.userSub.isAdmin ? 0 : creditCheck.creditsRequired;

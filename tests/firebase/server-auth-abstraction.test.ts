@@ -238,6 +238,88 @@ async function runAllTests() {
     assert.strictEqual(queryClause.userId, "5b8f2a1e-7c9d-4e3f-b2a1-e7c9d4e3fb2a");
   });
 
+  // TEST 10: checkRevoked=true is enforced on ID tokens and session cookies
+  await runTest("10. checkRevoked=true is passed to both verifyFirebaseIdToken and verifyFirebaseSessionCookie", async () => {
+    let idTokenCheckRevoked: boolean | undefined;
+    let cookieCheckRevoked: boolean | undefined;
+
+    const bearerReq = new Request("http://localhost:3000/api/tasks", {
+      headers: { Authorization: `Bearer ${mockFirebaseToken}` },
+    });
+    const bearerRes = await getAuthenticatedUser(bearerReq, {
+      verifyFirebaseIdToken: async (_token, checkRevoked) => {
+        idTokenCheckRevoked = checkRevoked;
+        return { uid: "u_check_revoked", email: "rev@smartstudy.ai", email_verified: true };
+      },
+    });
+    assert.ok(bearerRes.user);
+    assert.strictEqual(idTokenCheckRevoked, true);
+
+    const cookieReq = new Request("http://localhost:3000/api/tasks", {
+      headers: { Cookie: "__session=cookie_val_123" },
+    });
+    const cookieRes = await getAuthenticatedUser(cookieReq, {
+      verifyFirebaseSessionCookie: async (_cookie, checkRevoked) => {
+        cookieCheckRevoked = checkRevoked;
+        return { uid: "u_check_revoked", email: "rev@smartstudy.ai", email_verified: true };
+      },
+    });
+    assert.ok(cookieRes.user);
+    assert.strictEqual(cookieCheckRevoked, true);
+  });
+
+  // TEST 11: Revoked and disabled Firebase accounts are strictly rejected
+  await runTest("11. Rejects auth/id-token-revoked, auth/session-cookie-revoked, and auth/user-disabled cleanly", async () => {
+    const revokedTokenErr = Object.assign(new Error("Token revoked"), {
+      code: "auth/id-token-revoked",
+    });
+    const res1 = await getAuthenticatedUser(
+      new Request("http://localhost:3000/api/tasks", {
+        headers: { Authorization: `Bearer ${mockFirebaseToken}` },
+      }),
+      {
+        verifyFirebaseIdToken: async () => {
+          throw revokedTokenErr;
+        },
+      }
+    );
+    assert.strictEqual(res1.user, null);
+    assert.strictEqual(res1.authMethod, "none");
+    assert.strictEqual((res1.error as any)?.code, "auth/id-token-revoked");
+
+    const disabledUserErr = { code: "auth/user-disabled", message: "User disabled" };
+    const res2 = await getAuthenticatedUser(
+      new Request("http://localhost:3000/api/tasks", {
+        headers: { Cookie: "__session=disabled_cookie" },
+      }),
+      {
+        verifyFirebaseSessionCookie: async () => {
+          throw disabledUserErr;
+        },
+      }
+    );
+    assert.strictEqual(res2.user, null);
+    assert.strictEqual(res2.authMethod, "none");
+    assert.strictEqual((res2.error as any)?.code, "auth/user-disabled");
+
+    const revokedCookieErr = Object.assign(new Error("Cookie revoked"), {
+      code: "auth/session-cookie-revoked",
+    });
+    const res3 = await getAuthenticatedUser(
+      new Request("http://localhost:3000/api/tasks", {
+        headers: { Cookie: "__session=revoked_cookie" },
+      }),
+      {
+        verifyFirebaseSessionCookie: async () => {
+          throw revokedCookieErr;
+        },
+      }
+    );
+    assert.strictEqual(res3.user, null);
+    assert.strictEqual(res3.authMethod, "none");
+    assert.strictEqual((res3.error as any)?.code, "auth/session-cookie-revoked");
+  });
+
   console.log("\n==================================================");
   console.log(`PHASE 2 TEST SUMMARY: ${passedTests} PASSED, ${failedTests} FAILED`);
   console.log("==================================================");

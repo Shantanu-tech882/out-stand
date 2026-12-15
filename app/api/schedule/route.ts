@@ -7,6 +7,12 @@ import {
   updateFirebaseStudyPreferenceForApi,
   PreferredStudyPeriod,
 } from "@/lib/firebase/schedule-data";
+import {
+  checkRateLimit,
+  createRateLimitResponse,
+  RATE_LIMIT_POLICIES,
+} from "@/lib/rate-limiter";
+import { parseJsonObject } from "@/lib/validations/api-requests";
 
 export async function GET(request: Request) {
   try {
@@ -43,16 +49,43 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const { weekdayMinutes, weekendMinutes, preferredPeriod } =
-      await request.json();
+    const rateLimit = await checkRateLimit(
+      `user:${backend.userId}:study_write`,
+      RATE_LIMIT_POLICIES.STUDY_WRITE
+    );
+    if (!rateLimit.allowed) {
+      return createRateLimitResponse(rateLimit);
+    }
+
+    const parsedBody = await parseJsonObject(request);
+    if (!parsedBody.ok) {
+      return parsedBody.response;
+    }
+
+    const { weekdayMinutes, weekendMinutes, preferredPeriod } = parsedBody.data;
 
     const validPeriods = ["MORNING", "AFTERNOON", "EVENING", "NIGHT", "FLEXIBLE"];
-    const period = validPeriods.includes(preferredPeriod)
-      ? (preferredPeriod as PreferredStudyPeriod)
-      : PreferredStudyPeriod.FLEXIBLE;
+    const period =
+      typeof preferredPeriod === "string" && validPeriods.includes(preferredPeriod)
+        ? (preferredPeriod as PreferredStudyPeriod)
+        : PreferredStudyPeriod.FLEXIBLE;
 
-    const parsedWeekday = Number(weekdayMinutes) || 60;
-    const parsedWeekend = Number(weekendMinutes) || 120;
+    const parseMinutes = (raw: unknown, fallback: number): number | null => {
+      if (raw === undefined || raw === null) return fallback;
+      if (typeof raw !== "number" || !Number.isFinite(raw) || raw < 0 || raw > 720) {
+        return null;
+      }
+      return Math.round(raw);
+    };
+
+    const parsedWeekday = parseMinutes(weekdayMinutes, 60);
+    const parsedWeekend = parseMinutes(weekendMinutes, 120);
+    if (parsedWeekday === null || parsedWeekend === null) {
+      return NextResponse.json(
+        { error: "Study minutes must be between 0 and 720." },
+        { status: 400 }
+      );
+    }
 
     if (backend.kind === "firebase") {
       const updated = await updateFirebaseStudyPreferenceForApi(backend.context, {

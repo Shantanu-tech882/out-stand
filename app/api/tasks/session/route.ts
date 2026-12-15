@@ -4,6 +4,25 @@ import { prisma } from "@/lib/prisma";
 import { triggerSpacedRepetitionOnCompletion } from "@/lib/spaced-repetition";
 import { addXpAndCheckAchievements } from "@/lib/gamification";
 
+const MAX_SESSION_MINUTES = 1440;
+
+function parseSessionMinutes(
+  actualMinutes: unknown,
+  durationMinutes: unknown
+): number | null {
+  const raw = actualMinutes !== undefined ? actualMinutes : durationMinutes;
+  if (
+    typeof raw !== "number" ||
+    !Number.isFinite(raw) ||
+    !Number.isInteger(raw) ||
+    raw < 0 ||
+    raw > MAX_SESSION_MINUTES
+  ) {
+    return null;
+  }
+  return raw;
+}
+
 export async function POST(request: Request) {
   try {
     const { user } = await getAuthenticatedUser(request);
@@ -12,29 +31,94 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const body = await request.json().catch(() => ({}));
-    const { taskId, actualMinutes, durationMinutes, completed, subjectId } = body;
-
-    const sessionMinutes =
-      typeof actualMinutes === "number"
-        ? actualMinutes
-        : typeof durationMinutes === "number"
-        ? durationMinutes
-        : -1;
-
-    if (sessionMinutes < 0) {
+    let body: Record<string, unknown>;
+    try {
+      body = (await request.json()) as Record<string, unknown>;
+      if (!body || typeof body !== "object" || Array.isArray(body)) {
+        return NextResponse.json(
+          { error: "Invalid request payload" },
+          { status: 400 }
+        );
+      }
+    } catch {
       return NextResponse.json(
-        { error: "Valid actualMinutes duration is required" },
+        { error: "Invalid JSON payload" },
         { status: 400 }
       );
+    }
+
+    const { taskId, actualMinutes, durationMinutes, completed, subjectId, topicId } = body;
+
+    const sessionMinutes = parseSessionMinutes(actualMinutes, durationMinutes);
+    if (sessionMinutes === null) {
+      return NextResponse.json(
+        {
+          error:
+            "Valid session duration (whole minutes between 0 and 1440) is required",
+        },
+        { status: 400 }
+      );
+    }
+
+    const cleanTaskId =
+      typeof taskId === "string" && taskId.trim() ? taskId.trim() : null;
+    if (taskId !== undefined && taskId !== null && !cleanTaskId) {
+      return NextResponse.json(
+        { error: "Invalid taskId parameter" },
+        { status: 400 }
+      );
+    }
+
+    const cleanSubjectId =
+      typeof subjectId === "string" && subjectId.trim() ? subjectId.trim() : null;
+    if (subjectId !== undefined && subjectId !== null && !cleanSubjectId && subjectId !== "") {
+      return NextResponse.json(
+        { error: "Invalid subjectId parameter" },
+        { status: 400 }
+      );
+    }
+
+    const cleanTopicId =
+      typeof topicId === "string" && topicId.trim() ? topicId.trim() : null;
+    if (topicId !== undefined && topicId !== null && !cleanTopicId && topicId !== "") {
+      return NextResponse.json(
+        { error: "Invalid topicId parameter" },
+        { status: 400 }
+      );
+    }
+
+    if (cleanSubjectId) {
+      const ownedSubject = await prisma.subject.findFirst({
+        where: { id: cleanSubjectId, userId: user.id },
+        select: { id: true },
+      });
+      if (!ownedSubject) {
+        return NextResponse.json(
+          { error: "Subject not found or access denied" },
+          { status: 404 }
+        );
+      }
+    }
+
+    if (cleanTopicId) {
+      const ownedTopic = await prisma.topic.findFirst({
+        where: { id: cleanTopicId, subject: { userId: user.id } },
+        select: { id: true },
+      });
+      if (!ownedTopic) {
+        return NextResponse.json(
+          { error: "Topic not found or access denied" },
+          { status: 404 }
+        );
+      }
     }
 
     let updatedTask = null;
 
     // 1. If taskId is provided, verify ownership and update task session
-    if (taskId) {
+    if (cleanTaskId) {
       const task = await prisma.studyTask.findUnique({
-        where: { id: taskId },
+        where: { id: cleanTaskId },
         include: { plan: true },
       });
 
@@ -53,11 +137,11 @@ export async function POST(request: Request) {
           : new Date()
         : null;
 
-      // Update Task Session
+      // Update Task Session using validated finite integer sessionMinutes
       updatedTask = await prisma.studyTask.update({
-        where: { id: taskId },
+        where: { id: cleanTaskId },
         data: {
-          actualMinutes: Math.max(0, actualMinutes),
+          actualMinutes: sessionMinutes,
           completed: isCompleted,
           completedAt: completedAtValue,
         },
@@ -65,8 +149,11 @@ export async function POST(request: Request) {
 
       // Sync Topic Status & trigger spaced repetition if newly completed
       if (task.topicId) {
-        const topic = await prisma.topic.findUnique({
-          where: { id: task.topicId },
+        const topic = await prisma.topic.findFirst({
+          where: {
+            id: task.topicId,
+            subject: { userId: user.id },
+          },
         });
 
         if (topic) {
@@ -76,8 +163,11 @@ export async function POST(request: Request) {
             ? "WEAK"
             : "PENDING";
 
-          await prisma.topic.update({
-            where: { id: task.topicId },
+          await prisma.topic.updateMany({
+            where: {
+              id: task.topicId,
+              subject: { userId: user.id },
+            },
             data: { status: nextStatus },
           });
 
@@ -114,8 +204,8 @@ export async function POST(request: Request) {
     return NextResponse.json({
       success: true,
       actualMinutes: sessionMinutes,
-      taskId: taskId || null,
-      subjectId: subjectId || null,
+      taskId: cleanTaskId,
+      subjectId: cleanSubjectId,
       task: updatedTask,
       xpAwarded: xpToAward,
       gamification,

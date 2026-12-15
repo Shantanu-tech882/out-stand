@@ -298,7 +298,32 @@ export async function validateAndReserveCredit(
 }
 
 /**
- * Idempotently settles a credit reservation, decrementing pendingCredits and creating a linked AIUsageLog.
+ * Safely decrements UserSubscription.pendingCredits inside a transaction,
+ * clamping at 0 to prevent negative drift after concurrent reconciliation.
+ */
+async function decrementPendingCreditsInTx(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  amount: number
+): Promise<void> {
+  if (amount <= 0) return;
+  const sub = await tx.userSubscription.findUnique({
+    where: { userId },
+    select: { pendingCredits: true },
+  });
+  if (!sub) return;
+  const nextPendingCredits = Math.max(0, (sub.pendingCredits || 0) - amount);
+  await tx.userSubscription.update({
+    where: { userId },
+    data: {
+      pendingCredits: nextPendingCredits,
+      version: { increment: 1 },
+    },
+  });
+}
+
+/**
+ * Idempotently settles a credit reservation, decrementing pendingCredits and recording summary usage.
  */
 export async function settleCreditReservation(
   params: SettleReservationParams
@@ -353,15 +378,13 @@ export async function settleCreditReservation(
       },
     });
 
-    // Decrement pendingCredits by original reserved amount
+    // Clamp pendingCredits decrement at 0 to prevent negative drift
     if (reservation.creditsReserved > 0) {
-      await tx.userSubscription.update({
-        where: { userId: reservation.userId },
-        data: {
-          pendingCredits: { decrement: reservation.creditsReserved },
-          version: { increment: 1 },
-        },
-      });
+      await decrementPendingCreditsInTx(
+        tx,
+        reservation.userId,
+        reservation.creditsReserved
+      );
     }
 
     // Atomically increment compact AIUsageSummary counters (no per-event log row)
@@ -456,15 +479,13 @@ export async function releaseCreditReservation(
       },
     });
 
-    // Decrement pendingCredits
+    // Clamp pendingCredits decrement at 0 to prevent negative drift
     if (reservation.creditsReserved > 0) {
-      await tx.userSubscription.update({
-        where: { userId: reservation.userId },
-        data: {
-          pendingCredits: { decrement: reservation.creditsReserved },
-          version: { increment: 1 },
-        },
-      });
+      await decrementPendingCreditsInTx(
+        tx,
+        reservation.userId,
+        reservation.creditsReserved
+      );
     }
 
     return {
@@ -584,15 +605,13 @@ export async function reconcileStaleReservations(options?: {
 
       expiredCount++;
 
-      // Release pending credits counter
+      // Clamp pendingCredits counter decrement at 0 to prevent negative drift
       if (res.creditsReserved > 0) {
-        await tx.userSubscription.update({
-          where: { userId: res.userId },
-          data: {
-            pendingCredits: { decrement: res.creditsReserved },
-            version: { increment: 1 },
-          },
-        });
+        await decrementPendingCreditsInTx(
+          tx,
+          res.userId,
+          res.creditsReserved
+        );
       }
     }
 

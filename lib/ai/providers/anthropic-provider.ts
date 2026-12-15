@@ -54,6 +54,15 @@ export class AnthropicProvider implements AIProvider {
     const maxTokens = options?.maxTokens ?? profile.tutorMaxOutputTokens.intermediate;
     const temperature = options?.temperature ?? profile.temperature;
     const anthropicModel = options?.model ?? profile.anthropicModel;
+    const timeoutMs =
+      this.modelId === "thinking" || maxTokens >= 4096 ? 45_000 : 30_000;
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => {
+      controller.abort(
+        new Error(`Anthropic API request timed out after ${timeoutMs}ms`)
+      );
+    }, timeoutMs);
 
     try {
       const res = await fetch("https://api.anthropic.com/v1/messages", {
@@ -70,6 +79,7 @@ export class AnthropicProvider implements AIProvider {
           system: systemPrompt,
           messages,
         }),
+        signal: controller.signal,
       });
 
       if (!res.ok) {
@@ -89,6 +99,8 @@ export class AnthropicProvider implements AIProvider {
         `API Request Failed: ${err instanceof Error ? err.message : "Network failure"}`,
         "API_REQUEST_FAILED"
       );
+    } finally {
+      clearTimeout(timeoutId);
     }
   }
 

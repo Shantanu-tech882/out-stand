@@ -75,6 +75,51 @@ const LAYER3_OUTPUT_LEAK_PATTERNS: RegExp[] = [
   /\b(?:GEMINI_API_KEY|ANTHROPIC_API_KEY|NVIDIA_API_KEY|DATABASE_URL|CRON_SECRET)\b/i,
 ];
 
+export const MAX_NEW_CHAT_USER_MESSAGES = 6;
+export const MAX_TUTOR_MESSAGE_CHARS = 8_000;
+export const MAX_NEW_CHAT_TOTAL_CHARS = 16_000;
+
+export function sanitizeNewChatUserMessages(
+  messages: Array<{ role: "user" | "assistant"; content: string }>
+):
+  | {
+      ok: true;
+      messages: Array<{ role: "user"; content: string }>;
+    }
+  | {
+      ok: false;
+      error: string;
+    } {
+  // Ignore client-supplied assistant turns on unsaved chats to prevent persona steering
+  const userOnly = messages.filter(
+    (m): m is { role: "user"; content: string } => m.role === "user"
+  );
+  if (userOnly.length === 0) {
+    return { ok: false, error: "A user study question is required." };
+  }
+
+  const bounded = userOnly.slice(-MAX_NEW_CHAT_USER_MESSAGES);
+  let totalChars = 0;
+  for (const msg of bounded) {
+    if (msg.content.length > MAX_TUTOR_MESSAGE_CHARS) {
+      return {
+        ok: false,
+        error: `Each question must be at most ${MAX_TUTOR_MESSAGE_CHARS.toLocaleString()} characters.`,
+      };
+    }
+    totalChars += msg.content.length;
+  }
+
+  if (totalChars > MAX_NEW_CHAT_TOTAL_CHARS) {
+    return {
+      ok: false,
+      error: `Combined prompt length must not exceed ${MAX_NEW_CHAT_TOTAL_CHARS.toLocaleString()} characters.`,
+    };
+  }
+
+  return { ok: true, messages: bounded };
+}
+
 /**
  * Evaluates a user's latest prompt before credit reservation or provider calls.
  */

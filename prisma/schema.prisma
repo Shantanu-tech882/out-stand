@@ -113,6 +113,8 @@ model StudyTask {
 
   @@index([planId])
   @@index([planId, date])
+  @@index([subjectId])
+  @@index([topicId])
 }
 
 model Note {
@@ -129,6 +131,7 @@ model Note {
 
   @@index([userId])
   @@index([subjectId])
+  @@index([topicId])
 }
 
 model Quiz {
@@ -144,6 +147,8 @@ model Quiz {
   createdAt   DateTime       @default(now())
 
   @@index([userId])
+  @@index([subjectId])
+  @@index([topicId])
 }
 
 model QuizQuestion {
@@ -182,6 +187,8 @@ model FlashcardDeck {
   createdAt DateTime    @default(now())
 
   @@index([userId])
+  @@index([subjectId])
+  @@index([topicId])
 }
 
 model Flashcard {
@@ -198,6 +205,7 @@ model Flashcard {
   updatedAt      DateTime      @updatedAt
 
   @@index([deckId])
+  @@index([topicId])
   @@index([nextReviewAt])
 }
 
@@ -364,6 +372,8 @@ model TutorSession {
   updatedAt DateTime       @updatedAt
 
   @@index([userId, updatedAt])
+  @@index([subjectId])
+  @@index([topicId])
 }
 
 model TutorMessage {

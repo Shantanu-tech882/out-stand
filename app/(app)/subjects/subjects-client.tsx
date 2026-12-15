@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { PageHeader } from "@/components/layout/page-header";
@@ -27,10 +27,35 @@ interface SubjectsClientProps {
 
 export function SubjectsClient({ initialSubjects }: SubjectsClientProps) {
   const router = useRouter();
-  const [subjects] = useState<SubjectItem[]>(initialSubjects);
+  const [subjects, setSubjects] = useState<SubjectItem[]>(initialSubjects);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
 
-  const handleSubjectCreated = () => {
+  useEffect(() => {
+    setSubjects(initialSubjects);
+  }, [initialSubjects]);
+
+  const handleSubjectCreated = (createdSubject?: {
+    id: string;
+    name: string;
+    examDate: string;
+    topics?: TopicItem[];
+  }) => {
+    if (createdSubject?.id) {
+      setSubjects((prev) => {
+        if (prev.some((s) => s.id === createdSubject.id)) {
+          return prev;
+        }
+        return [
+          ...prev,
+          {
+            id: createdSubject.id,
+            name: createdSubject.name,
+            examDate: createdSubject.examDate,
+            topics: Array.isArray(createdSubject.topics) ? createdSubject.topics : [],
+          },
+        ];
+      });
+    }
     router.refresh();
   };
 

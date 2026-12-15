@@ -30,6 +30,7 @@ import {
   createRateLimitResponse,
   RATE_LIMIT_POLICIES,
 } from "@/lib/rate-limiter";
+import { parseJsonObject } from "@/lib/validations/api-requests";
 
 export async function POST(request: Request) {
   let userId = "";
@@ -52,12 +53,11 @@ export async function POST(request: Request) {
     }
 
     userId = user.id;
-    let body: any = {};
-    try {
-      body = await request.json();
-    } catch {
-      // Empty body allowed
+    const parsedBody = await parseJsonObject(request, { allowEmpty: true });
+    if (!parsedBody.ok) {
+      return parsedBody.response;
     }
+    const body = parsedBody.data;
     if (body?.modelId !== undefined && body?.modelId !== null && body?.modelId !== "") {
       if (typeof body.modelId !== "string" || !isKnownOrLegacyModelId(body.modelId)) {
         return NextResponse.json(
@@ -68,45 +68,24 @@ export async function POST(request: Request) {
       modelId = resolveCanonicalModelId(body.modelId);
     }
 
-    const creditCheck = await validateAndReserveCredit(userId, modelId, user.email, "PLAN", {
-      isEmailVerified: user.emailVerified,
-    });
-    if (!creditCheck.allowed) {
-      // Insufficient credits: return 403 immediately (no settlement/release needed)
-      return NextResponse.json(
-        { error: creditCheck.errorMessage, code: creditCheck.errorCode },
-        { status: 403 }
-      );
-    }
-
-    reservationId = creditCheck.reservationId!;
-
-    // Fetch authenticated student profile
-    const profile = await prisma.profile.findUnique({
-      where: { userId: user.id },
-    });
+    // Fetch authenticated student profile and subjects BEFORE reserving credits
+    const [profile, dbSubjects] = await Promise.all([
+      prisma.profile.findUnique({
+        where: { userId: user.id },
+      }),
+      prisma.subject.findMany({
+        where: { userId: user.id },
+        include: {
+          topics: {
+            orderBy: { createdAt: "asc" },
+          },
+        },
+        orderBy: { examDate: "asc" },
+      }),
+    ]);
     const studentName = profile?.name || user.email?.split("@")[0] || "Student";
 
-    // Fetch active subjects
-    const dbSubjects = await prisma.subject.findMany({
-      where: { userId: user.id },
-      include: {
-        topics: {
-          orderBy: { createdAt: "asc" },
-        },
-      },
-      orderBy: { examDate: "asc" },
-    });
-
     if (dbSubjects.length === 0) {
-      // Release reservation before returning error
-      await releaseCreditReservation({
-        reservationId,
-        failureReason: "No active subjects found",
-      }).catch((releaseErr) => {
-        console.error("Failed to release credit reservation:", releaseErr);
-      });
-
       return NextResponse.json(
         {
           error: "No active subjects found. Please add subjects to generate a study plan.",
@@ -144,14 +123,6 @@ export async function POST(request: Request) {
     });
 
     if (formattedTopics.length === 0) {
-      // Release reservation before returning error
-      await releaseCreditReservation({
-        reservationId,
-        failureReason: "No syllabus topics found",
-      }).catch((releaseErr) => {
-        console.error("Failed to release credit reservation:", releaseErr);
-      });
-
       return NextResponse.json(
         {
           error: "No syllabus topics found. Please add topics to your subjects before generating a plan.",
@@ -160,6 +131,19 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
+
+    const creditCheck = await validateAndReserveCredit(userId, modelId, user.email, "PLAN", {
+      isEmailVerified: user.emailVerified,
+    });
+    if (!creditCheck.allowed) {
+      // Insufficient credits: return 403 immediately (no settlement/release needed)
+      return NextResponse.json(
+        { error: creditCheck.errorMessage, code: creditCheck.errorCode },
+        { status: 403 }
+      );
+    }
+
+    reservationId = creditCheck.reservationId!;
 
     // Fetch schedule preference aligned with active schedule backend
     let schedule: StudentScheduleInput = {

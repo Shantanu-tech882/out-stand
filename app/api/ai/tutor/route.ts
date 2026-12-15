@@ -15,8 +15,10 @@ import {
   resolveCanonicalModelId,
 } from "@/lib/ai/model-registry";
 import {
+  MAX_TUTOR_MESSAGE_CHARS,
   TUTOR_GUARDRAIL_REDIRECT,
   checkTutorInputGuardrail,
+  sanitizeNewChatUserMessages,
   sanitizeTutorOutput,
 } from "@/lib/ai/tutor-guardrails";
 import { buildTutorSessionTitle } from "@/lib/ai/tutor-sessions";
@@ -62,7 +64,23 @@ export async function POST(request: Request) {
     }
 
     userId = user.id;
-    const body = await request.json();
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json(
+        { error: "Invalid request body." },
+        { status: 400 }
+      );
+    }
+
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return NextResponse.json(
+        { error: "Invalid request body." },
+        { status: 400 }
+      );
+    }
+
     const {
       messages,
       sessionId: requestedSessionId,
@@ -72,7 +90,7 @@ export async function POST(request: Request) {
       topicName,
       mode,
       modelId: requestedModelId,
-    } = body;
+    } = body as Record<string, any>;
 
     if (
       requestedModelId !== undefined &&
@@ -106,6 +124,15 @@ export async function POST(request: Request) {
     if (!latestUserMessage) {
       return NextResponse.json(
         { error: "A user study question is required." },
+        { status: 400 }
+      );
+    }
+
+    if (latestUserMessage.length > MAX_TUTOR_MESSAGE_CHARS) {
+      return NextResponse.json(
+        {
+          error: `Question must be at most ${MAX_TUTOR_MESSAGE_CHARS.toLocaleString()} characters.`,
+        },
         { status: 400 }
       );
     }
@@ -150,9 +177,42 @@ export async function POST(request: Request) {
       }
     }
 
+    let contextMessages: TutorChatMessage[];
+    let guardrailBlocked = false;
+
+    if (existingSession) {
+      const guardrailResult = checkTutorInputGuardrail(latestUserMessage);
+      guardrailBlocked = guardrailResult.blocked;
+      contextMessages = [
+        ...[...existingSession.messages].reverse().map((m) => ({
+          role: (m.role === "assistant" ? "assistant" : "user") as
+            | "user"
+            | "assistant",
+          content: m.content,
+        })),
+        { role: "user", content: latestUserMessage },
+      ];
+    } else {
+      const validatedNewChat = sanitizeNewChatUserMessages(incomingMessages);
+      if (!validatedNewChat.ok) {
+        return NextResponse.json(
+          { error: validatedNewChat.error },
+          { status: 400 }
+        );
+      }
+
+      // Layer 1: Inspect ALL supplied user turns on new chats BEFORE credit reservation
+      for (const userMsg of validatedNewChat.messages) {
+        if (checkTutorInputGuardrail(userMsg.content).blocked) {
+          guardrailBlocked = true;
+          break;
+        }
+      }
+      contextMessages = validatedNewChat.messages;
+    }
+
     // Layer 1: Zero-cost pre-filter BEFORE credit reservation or provider calls
-    const guardrailResult = checkTutorInputGuardrail(latestUserMessage);
-    if (guardrailResult.blocked) {
+    if (guardrailBlocked) {
       return NextResponse.json({
         reply: TUTOR_GUARDRAIL_REDIRECT,
         sessionId: existingSession?.id ?? null,
@@ -161,19 +221,6 @@ export async function POST(request: Request) {
         guardrailTriggered: true,
       });
     }
-
-    // Build authoritative multi-turn context from persisted history when continuing a session
-    const contextMessages: TutorChatMessage[] = existingSession
-      ? [
-          ...[...existingSession.messages].reverse().map((m) => ({
-            role: (m.role === "assistant" ? "assistant" : "user") as
-              | "user"
-              | "assistant",
-            content: m.content,
-          })),
-          { role: "user", content: latestUserMessage },
-        ]
-      : incomingMessages;
 
     const explanationDepth = normalizeExplanationDepth(mode);
     const contextLength = computeTutorContextLength({
@@ -213,17 +260,7 @@ export async function POST(request: Request) {
     const sanitized = sanitizeTutorOutput(rawReply);
     const reply = sanitized.text;
 
-    const actualCredits = creditCheck.userSub.isAdmin
-      ? 0
-      : creditCheck.creditsRequired;
-
-    await settleCreditReservation({
-      reservationId,
-      creditsUsed: actualCredits,
-      modelId: creditCheck.modelDef.id,
-    });
-
-    // Persist conversation state cleanly (zero provider/token metadata stored)
+    // Persist conversation state BEFORE settling credits so DB write failures trigger clean credit release
     const cleanSubjectId =
       typeof requestedSubjectId === "string" && requestedSubjectId.trim()
         ? requestedSubjectId.trim()
@@ -304,8 +341,11 @@ export async function POST(request: Request) {
           depth: explanationDepth,
           messages: {
             create: [
-              { role: "user", content: latestUserMessage },
-              { role: "assistant", content: reply },
+              ...contextMessages.map((m) => ({
+                role: "user" as const,
+                content: m.content,
+              })),
+              { role: "assistant" as const, content: reply },
             ],
           },
         },
@@ -316,6 +356,16 @@ export async function POST(request: Request) {
 
     savedSessionId = persisted.id;
     savedSessionTitle = persisted.title;
+
+    const actualCredits = creditCheck.userSub.isAdmin
+      ? 0
+      : creditCheck.creditsRequired;
+
+    await settleCreditReservation({
+      reservationId,
+      creditsUsed: actualCredits,
+      modelId: creditCheck.modelDef.id,
+    });
 
     return NextResponse.json({
       reply,

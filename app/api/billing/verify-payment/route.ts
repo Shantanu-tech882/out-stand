@@ -25,10 +25,29 @@ export async function POST(request: Request) {
       return createRateLimitResponse(rateLimit);
     }
 
-    const body = await request.json();
-    const { orderId, paymentId, signature } = body;
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json(
+        { error: "Invalid request payload." },
+        { status: 400 }
+      );
+    }
 
-    if (!orderId || !paymentId || !signature) {
+    const { orderId, paymentId, signature } =
+      body && typeof body === "object"
+        ? (body as Record<string, unknown>)
+        : {};
+
+    if (
+      typeof orderId !== "string" ||
+      !orderId.trim() ||
+      typeof paymentId !== "string" ||
+      !paymentId.trim() ||
+      typeof signature !== "string" ||
+      !signature.trim()
+    ) {
       return NextResponse.json(
         { error: "orderId, paymentId, and signature are required." },
         { status: 400 }
@@ -37,9 +56,9 @@ export async function POST(request: Request) {
 
     const result = await verifyAndProcessPayment({
       userId: user.id,
-      orderId,
-      paymentId,
-      signature,
+      orderId: orderId.trim(),
+      paymentId: paymentId.trim(),
+      signature: signature.trim(),
     });
 
     return NextResponse.json(result);
@@ -48,19 +67,26 @@ export async function POST(request: Request) {
       error instanceof Error ? error.message : "Payment verification failed.";
     console.error("Error verifying payment:", error);
 
-    const isConfigError = message.includes("not configured");
-    const isAuthOrSigError =
-      message.includes("signature") ||
-      message.includes("not found") ||
-      message.includes("mismatch");
+    const isConfigError = message.includes("not configured") || message.includes("configuration is required");
+    const explicitClientErrorMap: Record<string, string> = {
+      "Payment order not found.": "Payment order not found.",
+      "Invalid payment signature.": "Invalid payment signature.",
+      "Payment verification failed.": "Payment verification failed.",
+    };
+    const safeExplicitMessage =
+      explicitClientErrorMap[message] ||
+      (message.startsWith("Payment cannot be fulfilled:") ||
+      message.includes("already has an active")
+        ? message
+        : null);
 
     return NextResponse.json(
       {
-        error: isAuthOrSigError
-          ? message
-          : "Unable to process your payment request right now. Please try again shortly.",
+        error:
+          safeExplicitMessage ||
+          "Unable to process your payment request right now. Please try again shortly.",
       },
-      { status: isConfigError ? 503 : isAuthOrSigError ? 400 : 500 }
+      { status: isConfigError ? 503 : safeExplicitMessage ? 400 : 500 }
     );
   }
 }

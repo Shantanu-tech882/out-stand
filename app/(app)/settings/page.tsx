@@ -16,6 +16,7 @@ import { AdjustScheduleModal } from "@/components/study/adjust-schedule-modal";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { AvatarPickerModal } from "@/components/ui/avatar-picker-modal";
 import { clearNotificationCache } from "@/components/layout/notification-center";
+import { clearUserDataCache } from "@/components/providers/user-data-provider";
 import {
   getStoredAvatar,
   getStoredAvatarSync,
@@ -85,6 +86,7 @@ export default function SettingsPage() {
   const handleSignOut = async () => {
     setLoggingOut(true);
     clearNotificationCache();
+    clearUserDataCache();
 
     // 1. Destroy server session cookie (__session)
     try {

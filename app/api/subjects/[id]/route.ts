@@ -7,6 +7,15 @@ import {
 } from "@/lib/firebase/subject-data";
 import { cascadeDeleteSubjectStudyTasksInTx } from "@/lib/study/study-task-cleanup";
 import { prisma } from "@/lib/prisma";
+import {
+  checkRateLimit,
+  createRateLimitResponse,
+  RATE_LIMIT_POLICIES,
+} from "@/lib/rate-limiter";
+import {
+  parseJsonObject,
+  parseValidDateInput,
+} from "@/lib/validations/api-requests";
 
 export async function GET(
   request: Request,
@@ -67,18 +76,43 @@ export async function PATCH(
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const rateLimit = await checkRateLimit(
+      `user:${backend.userId}:study_write`,
+      RATE_LIMIT_POLICIES.STUDY_WRITE
+    );
+    if (!rateLimit.allowed) {
+      return createRateLimitResponse(rateLimit);
+    }
+
     const { id } = params;
-    const { name, examDate } = await request.json();
+    const parsedBody = await parseJsonObject(request);
+    if (!parsedBody.ok) {
+      return parsedBody.response;
+    }
+
+    const { name, examDate } = parsedBody.data;
 
     const updateData: Record<string, unknown> = {};
     const firebaseUpdate: { name?: string; examDate?: Date } = {};
-    if (name && typeof name === "string" && name.trim()) {
+    if (name !== undefined) {
+      if (typeof name !== "string" || !name.trim()) {
+        return NextResponse.json(
+          { error: "Subject name cannot be empty" },
+          { status: 400 }
+        );
+      }
       const trimmedName = name.trim();
       updateData.name = trimmedName;
       firebaseUpdate.name = trimmedName;
     }
-    if (examDate) {
-      const parsedExamDate = new Date(examDate);
+    if (examDate !== undefined && examDate !== null && examDate !== "") {
+      const parsedExamDate = parseValidDateInput(examDate);
+      if (!parsedExamDate) {
+        return NextResponse.json(
+          { error: "Invalid exam date" },
+          { status: 400 }
+        );
+      }
       updateData.examDate = parsedExamDate;
       firebaseUpdate.examDate = parsedExamDate;
     }
@@ -128,6 +162,14 @@ export async function DELETE(
 
     if (backend.kind === "unauthorized") {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const rateLimit = await checkRateLimit(
+      `user:${backend.userId}:study_write`,
+      RATE_LIMIT_POLICIES.STUDY_WRITE
+    );
+    if (!rateLimit.allowed) {
+      return createRateLimitResponse(rateLimit);
     }
 
     const { id } = params;

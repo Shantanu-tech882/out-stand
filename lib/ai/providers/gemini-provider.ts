@@ -115,10 +115,15 @@ export class GeminiProvider implements AIProvider {
     let includeThinkingConfig = true;
     let hasSwitchedToFallback = activeModel === fallbackModel;
     const maxRetries = 2;
+    const maxTotalAttempts = 4;
     let attempt = 0;
+    let totalAttempts = 0;
+    const timeoutMs =
+      this.modelId === "thinking" || maxOutputTokens >= 4096 ? 45_000 : 30_000;
 
-    while (attempt <= maxRetries) {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${activeModel}:generateContent?key=${apiKey}`;
+    while (attempt <= maxRetries && totalAttempts < maxTotalAttempts) {
+      totalAttempts++;
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${activeModel}:generateContent`;
 
       const generationConfig: Record<string, unknown> = {
         temperature,
@@ -140,11 +145,22 @@ export class GeminiProvider implements AIProvider {
         };
       }
 
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => {
+        controller.abort(
+          new Error(`Gemini API request timed out after ${timeoutMs}ms`)
+        );
+      }, timeoutMs);
+
       try {
         const res = await fetch(url, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": apiKey,
+          },
           body: JSON.stringify(body),
+          signal: controller.signal,
         });
 
         if (!res.ok) {
@@ -155,7 +171,8 @@ export class GeminiProvider implements AIProvider {
             !hasSwitchedToFallback &&
             fallbackModel &&
             activeModel !== fallbackModel &&
-            (res.status === 404 || res.status === 429 || res.status === 503)
+            (res.status === 404 || res.status === 429 || res.status === 503) &&
+            totalAttempts < maxTotalAttempts
           ) {
             console.warn(
               `[GeminiProvider] Model '${activeModel}' returned HTTP ${res.status}. Falling back gracefully to '${fallbackModel}' (thinkingBudget=${fallbackThinkingBudget}).`
@@ -163,7 +180,6 @@ export class GeminiProvider implements AIProvider {
             activeModel = fallbackModel;
             activeThinkingBudget = fallbackThinkingBudget;
             hasSwitchedToFallback = true;
-            attempt = 0;
             continue;
           }
 
@@ -171,20 +187,24 @@ export class GeminiProvider implements AIProvider {
           if (
             res.status === 400 &&
             includeThinkingConfig &&
-            errText.toLowerCase().includes("thinking")
+            errText.toLowerCase().includes("thinking") &&
+            totalAttempts < maxTotalAttempts
           ) {
             if (!hasSwitchedToFallback && fallbackModel && activeModel !== fallbackModel) {
               activeModel = fallbackModel;
               activeThinkingBudget = fallbackThinkingBudget;
               hasSwitchedToFallback = true;
-              attempt = 0;
               continue;
             }
             includeThinkingConfig = false;
             continue;
           }
 
-          if ((res.status === 429 || res.status === 503) && attempt < maxRetries) {
+          if (
+            (res.status === 429 || res.status === 503) &&
+            attempt < maxRetries &&
+            totalAttempts < maxTotalAttempts
+          ) {
             const delayMs = attempt === 0 ? 1500 : 3000;
             console.warn(
               `[GeminiProvider] HTTP ${res.status} encountered on '${activeModel}'. Retrying in ${delayMs}ms (attempt ${attempt + 1}/${maxRetries})...`
@@ -213,7 +233,11 @@ export class GeminiProvider implements AIProvider {
         return text;
       } catch (err: unknown) {
         if (err instanceof AIProviderError) {
-          if ((err.status === 429 || err.status === 503) && attempt < maxRetries) {
+          if (
+            (err.status === 429 || err.status === 503) &&
+            attempt < maxRetries &&
+            totalAttempts < maxTotalAttempts
+          ) {
             const delayMs = attempt === 0 ? 1500 : 3000;
             console.warn(
               `[GeminiProvider] Retryable error (${err.message}). Retrying in ${delayMs}ms (attempt ${attempt + 1}/${maxRetries})...`
@@ -225,7 +249,7 @@ export class GeminiProvider implements AIProvider {
           throw err;
         }
 
-        if (attempt < maxRetries) {
+        if (attempt < maxRetries && totalAttempts < maxTotalAttempts) {
           const delayMs = attempt === 0 ? 1500 : 3000;
           console.warn(
             `[GeminiProvider] Network exception (${err instanceof Error ? err.message : String(err)}). Retrying in ${delayMs}ms...`
@@ -239,6 +263,8 @@ export class GeminiProvider implements AIProvider {
           `Gemini API Request Failed: ${err instanceof Error ? err.message : "Network failure"}`,
           "API_REQUEST_FAILED"
         );
+      } finally {
+        clearTimeout(timeoutId);
       }
     }
 

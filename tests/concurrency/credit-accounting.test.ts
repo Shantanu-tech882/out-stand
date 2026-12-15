@@ -1081,6 +1081,59 @@ async function main() {
       assert((await validateAndReserveCredit(ultraUser, "thinking", null, "QUIZ")).allowed === true, "ULTRA must allow thinking");
     });
 
+    // -------------------------------------------------------------
+    // SCENARIO 12: Clamped pendingCredits decrements never go negative
+    // -------------------------------------------------------------
+    await runTest("12. pendingCredits clamps at 0 on settle, release, and stale expiration even after counter reset", async () => {
+      const clampUser = createTestUserId("clamp_pending");
+      await setUserSubscriptionTier(clampUser, "PRO");
+
+      // Reserve 4 credits, then simulate out-of-band counter reset to 1 before settle
+      const r1 = await validateAndReserveCredit(clampUser, "advance", null, "QUIZ");
+      assert(r1.allowed === true && Boolean(r1.reservationId), "Expected r1 reservation to succeed");
+      await prisma.userSubscription.update({
+        where: { userId: clampUser },
+        data: { pendingCredits: 1 },
+      });
+      await settleCreditReservation({
+        reservationId: r1.reservationId!,
+        creditsUsed: 4,
+        modelId: "advance",
+      });
+      const afterSettle = await prisma.userSubscription.findUnique({ where: { userId: clampUser } });
+      assert(afterSettle.pendingCredits === 0, `Expected pendingCredits clamped at 0 after settle, got ${afterSettle.pendingCredits}`);
+
+      // Reserve 4 credits, reset pendingCredits to 0 before release
+      const r2 = await validateAndReserveCredit(clampUser, "advance", null, "FLASHCARDS");
+      assert(r2.allowed === true && Boolean(r2.reservationId), "Expected r2 reservation to succeed");
+      await prisma.userSubscription.update({
+        where: { userId: clampUser },
+        data: { pendingCredits: 0 },
+      });
+      await releaseCreditReservation({
+        reservationId: r2.reservationId!,
+        failureReason: "Simulated provider timeout",
+      });
+      const afterRelease = await prisma.userSubscription.findUnique({ where: { userId: clampUser } });
+      assert(afterRelease.pendingCredits === 0, `Expected pendingCredits clamped at 0 after release, got ${afterRelease.pendingCredits}`);
+
+      // Reserve 4 credits, backdate createdAt (>24h), reset pendingCredits to 1 before watchdog expiration
+      const past = new Date(Date.now() - 25 * 60 * 60 * 1000);
+      const r3 = await validateAndReserveCredit(clampUser, "advance", null, "NOTES");
+      assert(r3.allowed === true && Boolean(r3.reservationId), "Expected r3 reservation to succeed");
+      await prisma.aICreditReservation.update({
+        where: { id: r3.reservationId! },
+        data: { createdAt: past },
+      });
+      await prisma.userSubscription.update({
+        where: { userId: clampUser },
+        data: { pendingCredits: 1 },
+      });
+      await reconcileStaleReservations({ now: new Date() });
+      const afterExpire = await prisma.userSubscription.findUnique({ where: { userId: clampUser } });
+      assert(afterExpire.pendingCredits === 0, `Expected pendingCredits clamped at 0 after watchdog expiry, got ${afterExpire.pendingCredits}`);
+    });
+
     console.log("\n=======================================================");
     console.log("ALL 11 CONCURRENCY & INTEGRITY TEST SCENARIOS PASSED!");
     console.log("=======================================================");

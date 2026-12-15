@@ -397,6 +397,73 @@ async function runAllTests() {
         "thinking"
       );
     });
+
+    await runTest("19. GeminiProvider passes API key via x-goog-api-key header (not URL) and attaches AbortSignal", async () => {
+      clearAllKeys();
+      process.env.GEMINI_API_KEY = "super_secret_gemini_key";
+
+      let capturedUrl = "";
+      let capturedHeaders: Record<string, string> = {};
+      let hasAbortSignal = false;
+
+      global.fetch = (async (url: any, init: any) => {
+        capturedUrl = String(url);
+        capturedHeaders = init?.headers || {};
+        hasAbortSignal = init?.signal instanceof AbortSignal;
+        return new Response(
+          JSON.stringify({
+            candidates: [{ content: { parts: [{ text: "Secure header response" }] } }],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }) as any;
+
+      const provider = new GeminiProvider("fast");
+      const out = await provider.generateTutorResponse({
+        messages: [{ role: "user", content: "Explain Big-O notation" }],
+        mode: "beginner",
+      });
+
+      assert.strictEqual(out, "Secure header response");
+      assert.strictEqual(capturedUrl.includes("super_secret_gemini_key"), false);
+      assert.strictEqual(capturedUrl.includes("?key="), false);
+      assert.strictEqual(capturedHeaders["x-goog-api-key"], "super_secret_gemini_key");
+      assert.strictEqual(hasAbortSignal, true);
+    });
+
+    await runTest("20. GeminiProvider bounds total retry attempts across primary + fallback on persistent 429", async () => {
+      clearAllKeys();
+      process.env.GEMINI_API_KEY = "mock_gemini_key_123";
+
+      let callCount = 0;
+      const origSetTimeout = global.setTimeout;
+      (global as any).setTimeout = (fn: (...args: any[]) => void, ms?: number, ...args: any[]) => {
+        // Keep AbortController timeouts intact; speed up retry sleep
+        const adjusted = typeof ms === "number" && (ms === 1500 || ms === 3000) ? 1 : ms;
+        return origSetTimeout(fn, adjusted, ...args);
+      };
+
+      try {
+        global.fetch = (async () => {
+          callCount++;
+          return new Response("Rate limit exceeded", { status: 429 });
+        }) as any;
+
+        const provider = new GeminiProvider("thinking");
+        await assert.rejects(
+          () =>
+            provider.generateTutorResponse({
+              messages: [{ role: "user", content: "Prove P != NP" }],
+              mode: "advanced",
+            }),
+          (err: any) => err instanceof AIProviderError && err.code === "API_REQUEST_FAILED"
+        );
+
+        assert.strictEqual(callCount, 4, `Expected bounded 4 total fetch attempts across primary + fallback, got ${callCount}`);
+      } finally {
+        global.setTimeout = origSetTimeout;
+      }
+    });
   } finally {
     restoreEnv();
   }

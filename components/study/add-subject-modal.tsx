@@ -7,7 +7,12 @@ import { Button } from "@/components/ui/button";
 interface AddSubjectModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSaved?: () => void;
+  onSaved?: (subject?: {
+    id: string;
+    name: string;
+    examDate: string;
+    topics?: Array<{ id: string; status: string; confidence: number }>;
+  }) => void;
 }
 
 export function AddSubjectModal({
@@ -43,7 +48,7 @@ export function AddSubjectModal({
 
       setName("");
       setExamDate("");
-      onSaved?.();
+      onSaved?.(data);
       onClose();
     } catch (err: unknown) {
       console.error(err);

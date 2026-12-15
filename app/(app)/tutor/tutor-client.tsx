@@ -6,6 +6,7 @@ import { History, Plus, Trash2, X, MessageSquare, Pencil, Check } from "lucide-r
 import { PageHeader } from "@/components/layout/page-header";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { TutorMarkdown } from "@/components/study/tutor-markdown";
 import { useUserData } from "@/components/providers/user-data-provider";
 import type { TutorSessionSummaryDTO } from "@/lib/ai/tutor-sessions";
 import {
@@ -34,6 +35,7 @@ interface Message {
   text: string;
   time: string;
   isGreeting?: boolean;
+  excludeFromContext?: boolean;
 }
 
 interface UserSubscription {
@@ -133,6 +135,23 @@ export function TutorClient({
   const autoRestoredRef = useRef(false);
   const editingSessionIdRef = useRef<string | null>(null);
   const renameInputRef = useRef<HTMLInputElement>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const sendSeqRef = useRef(0);
+
+  const cancelInFlightRequest = useCallback(() => {
+    sendSeqRef.current += 1;
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
+    }
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      cancelInFlightRequest();
+    };
+  }, [cancelInFlightRequest]);
 
   const subscription = (sharedSub as unknown as UserSubscription) || initialSubscription;
   const availableModels: AIModelDefinition[] =
@@ -171,6 +190,7 @@ export function TutorClient({
 
   const loadSessionById = useCallback(
     async (sessionId: string, closeDrawer = false) => {
+      cancelInFlightRequest();
       resetRenameState();
       setLoadingSessionId(sessionId);
       setErrorMsg(null);
@@ -248,6 +268,7 @@ export function TutorClient({
     },
     [
       availableModels,
+      cancelInFlightRequest,
       initialSubjects,
       persistActiveSessionId,
       resetRenameState,
@@ -324,7 +345,9 @@ export function TutorClient({
           subscription?.isAdmin
         );
 
-  const nonGreetingMessages = messages.filter((m) => !m.isGreeting);
+  const nonGreetingMessages = messages.filter(
+    (m) => !m.isGreeting && !m.excludeFromContext
+  );
 
   const estimatedContextLength = computeTutorContextLength({
     messages: [
@@ -363,6 +386,7 @@ export function TutorClient({
   };
 
   const handleNewChat = () => {
+    cancelInFlightRequest();
     resetRenameState();
     persistActiveSessionId(null);
     setActiveSessionTitle(null);
@@ -488,6 +512,13 @@ export function TutorClient({
     setMessages((prev) => [...prev, newMsg]);
     setLoading(true);
 
+    const requestSeq = ++sendSeqRef.current;
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
     // Normalize non-greeting messages so consecutive turns merge cleanly
     const rawApiMessages = nonGreetingMessages
       .concat(newMsg)
@@ -511,6 +542,7 @@ export function TutorClient({
       const res = await fetch("/api/ai/tutor", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({
           sessionId: activeSessionId || undefined,
           messages: apiMessages,
@@ -523,7 +555,15 @@ export function TutorClient({
         }),
       });
 
+      if (requestSeq !== sendSeqRef.current || controller.signal.aborted) {
+        return;
+      }
+
       const data = await res.json();
+      if (requestSeq !== sendSeqRef.current || controller.signal.aborted) {
+        return;
+      }
+
       if (!res.ok) {
         // Roll back the optimistic message so history stays clean
         setMessages((prev) => prev.slice(0, -1));
@@ -543,14 +583,23 @@ export function TutorClient({
         return;
       }
 
-      setMessages((prev) => [
-        ...prev,
-        {
-          sender: "tutor",
-          text: data.reply,
-          time: formatTimeLabel(),
-        },
-      ]);
+      const isBlockedBlankChat = Boolean(data.guardrailTriggered) && !data.sessionId;
+      setMessages((prev) => {
+        const updatedPrev = isBlockedBlankChat
+          ? prev.map((msg, idx) =>
+              idx === prev.length - 1 ? { ...msg, excludeFromContext: true } : msg
+            )
+          : prev;
+        return [
+          ...updatedPrev,
+          {
+            sender: "tutor",
+            text: data.reply,
+            time: formatTimeLabel(),
+            ...(isBlockedBlankChat ? { excludeFromContext: true } : {}),
+          },
+        ];
+      });
 
       if (data.sessionId) {
         persistActiveSessionId(data.sessionId);
@@ -577,14 +626,26 @@ export function TutorClient({
       if (data.creditsCharged !== 0) {
         refreshSubscription();
       }
-    } catch {
+    } catch (err: unknown) {
+      if (
+        controller.signal.aborted ||
+        requestSeq !== sendSeqRef.current ||
+        (err instanceof DOMException && err.name === "AbortError")
+      ) {
+        return;
+      }
       setMessages((prev) => prev.slice(0, -1));
       setInput(userText);
       setErrorMsg(
         "We are under heavy usage. Please try again shortly or upgrade for priority access."
       );
     } finally {
-      setLoading(false);
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null;
+      }
+      if (requestSeq === sendSeqRef.current) {
+        setLoading(false);
+      }
     }
   };
 
@@ -890,15 +951,19 @@ export function TutorClient({
               </span>
             </div>
 
-            <div>
+            <div className="min-w-0">
               <div
-                className={`p-3.5 rounded-2xl text-body-sm leading-relaxed whitespace-pre-wrap ${
+                className={`p-3.5 rounded-2xl text-body-sm leading-relaxed ${
                   m.sender === "user"
-                    ? "bg-primary text-primary-foreground rounded-tr-none"
+                    ? "bg-primary text-primary-foreground rounded-tr-none whitespace-pre-wrap"
                     : "bg-card border border-border text-foreground rounded-tl-none"
                 }`}
               >
-                {m.text}
+                {m.sender === "tutor" ? (
+                  <TutorMarkdown content={m.text} />
+                ) : (
+                  m.text
+                )}
               </div>
               {m.time ? (
                 <span className="text-[10px] text-muted-foreground mt-1 block px-1">

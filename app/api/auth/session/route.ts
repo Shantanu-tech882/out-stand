@@ -212,6 +212,15 @@ export async function POST(request: Request, options?: SessionRouteOptions) {
  * Destroys the server session cookie on logout.
  */
 export async function DELETE(request: Request) {
+  const clientIp = getClientIp(request);
+  const rateLimit = await checkRateLimit(
+    `ip:${clientIp}:auth_delete`,
+    RATE_LIMIT_POLICIES.AUTH_SESSION
+  );
+  if (!rateLimit.allowed) {
+    return createRateLimitResponse(rateLimit);
+  }
+
   const response = NextResponse.json(
     { status: "logged_out" },
     { status: 200 }

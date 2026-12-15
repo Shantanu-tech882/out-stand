@@ -31,9 +31,17 @@ export class NvidiaNimProvider implements AIProvider {
 
   private async callChatCompletions(
     systemPrompt: string,
-    messages: Array<{ role: "user" | "assistant" | "system"; content: string }>
+    messages: Array<{ role: "user" | "assistant" | "system"; content: string }>,
+    timeoutMs = 30_000
   ): Promise<string> {
     const apiKey = this.getApiKey();
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => {
+      controller.abort(
+        new Error(`NVIDIA NIM API request timed out after ${timeoutMs}ms`)
+      );
+    }, timeoutMs);
+
     try {
       const formattedMessages = [
         { role: "system", content: systemPrompt },
@@ -52,6 +60,7 @@ export class NvidiaNimProvider implements AIProvider {
           temperature: 0.3,
           max_tokens: 3000,
         }),
+        signal: controller.signal,
       });
 
       if (!res.ok) {
@@ -77,6 +86,8 @@ export class NvidiaNimProvider implements AIProvider {
         "We are under heavy usage. Please try again shortly or upgrade for priority access.",
         "API_REQUEST_FAILED"
       );
+    } finally {
+      clearTimeout(timeoutId);
     }
   }
 
@@ -233,9 +244,11 @@ Return ONLY valid JSON array with no extra text:
     }
 
     const userPrompt = buildPlanningUserPrompt(context);
-    const raw = await this.callChatCompletions(SYSTEM_PROMPT, [
-      { role: "user", content: userPrompt },
-    ]);
+    const raw = await this.callChatCompletions(
+      SYSTEM_PROMPT,
+      [{ role: "user", content: userPrompt }],
+      45_000
+    );
 
     let cleaned = raw.trim();
     if (cleaned.startsWith("```json")) {

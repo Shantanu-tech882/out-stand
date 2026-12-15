@@ -717,7 +717,13 @@ export async function verifyAndProcessPayment(params: VerifyPaymentParams) {
       .update(`${orderId}|${paymentId}`)
       .digest("hex");
 
-    if (generatedSignature !== signature) {
+    const sigBuffer = Buffer.from(signature, "utf8");
+    const expectedBuffer = Buffer.from(generatedSignature, "utf8");
+    const isSignatureValid =
+      sigBuffer.length === expectedBuffer.length &&
+      crypto.timingSafeEqual(sigBuffer, expectedBuffer);
+
+    if (!isSignatureValid) {
       await prisma.payment.update({
         where: { id: payment.id },
         data: {

@@ -18,6 +18,11 @@ import {
   createRateLimitResponse,
   RATE_LIMIT_POLICIES,
 } from "@/lib/rate-limiter";
+import {
+  parseGenerationCount,
+  parseJsonObject,
+  verifyOwnedStudyRefs,
+} from "@/lib/validations/api-requests";
 
 export async function POST(request: Request) {
   let userId = "";
@@ -40,8 +45,31 @@ export async function POST(request: Request) {
     }
 
     userId = user.id;
-    const body = await request.json();
-    const { title, subjectId, topicId, noteId, count = 5, modelId: requestedModelId, deckId } = body;
+    const parsedBody = await parseJsonObject(request);
+    if (!parsedBody.ok) {
+      return parsedBody.response;
+    }
+
+    const {
+      title,
+      subjectId,
+      topicId,
+      noteId,
+      count: rawCount,
+      modelId: requestedModelId,
+      deckId,
+    } = parsedBody.data;
+
+    if (title !== undefined && title !== null && typeof title !== "string") {
+      return NextResponse.json({ error: "Invalid deck title." }, { status: 400 });
+    }
+    const cleanTitle = typeof title === "string" ? title.trim().slice(0, 200) : "";
+
+    const countResult = parseGenerationCount(rawCount, 5);
+    if (!countResult.ok) {
+      return NextResponse.json({ error: countResult.error }, { status: 400 });
+    }
+    const count = countResult.count;
 
     if (requestedModelId !== undefined && requestedModelId !== null && requestedModelId !== "") {
       if (typeof requestedModelId !== "string" || !isKnownOrLegacyModelId(requestedModelId)) {
@@ -53,8 +81,12 @@ export async function POST(request: Request) {
       modelId = resolveCanonicalModelId(requestedModelId);
     }
 
+    if (deckId !== undefined && deckId !== null && deckId !== "" && typeof deckId !== "string") {
+      return NextResponse.json({ error: "Invalid deckId." }, { status: 400 });
+    }
+
     let targetDeck: { id: string; title: string; subjectId: string | null; topicId: string | null } | null = null;
-    if (deckId && typeof deckId === "string" && deckId.trim()) {
+    if (typeof deckId === "string" && deckId.trim()) {
       targetDeck = await prisma.flashcardDeck.findFirst({
         where: { id: deckId.trim(), userId: user.id },
       });
@@ -66,37 +98,42 @@ export async function POST(request: Request) {
       }
     }
 
-    const effectiveSubjectId = subjectId || targetDeck?.subjectId || undefined;
-    const effectiveTopicId = topicId || targetDeck?.topicId || undefined;
+    const requestedRefs = await verifyOwnedStudyRefs(prisma, user.id, {
+      subjectId: subjectId !== undefined && subjectId !== null && subjectId !== "" ? subjectId : undefined,
+      topicId: topicId !== undefined && topicId !== null && topicId !== "" ? topicId : undefined,
+      noteId,
+    });
+    if (!requestedRefs.ok) {
+      return NextResponse.json({ error: requestedRefs.error }, { status: requestedRefs.status });
+    }
 
-    let subjectName = "";
-    let topicName = "";
-    let noteContent = "";
+    // Fallback to owned parent deck links only when caller omitted subjectId/topicId
+    const effectiveSubjectId = requestedRefs.subjectId ?? targetDeck?.subjectId ?? null;
+    const effectiveTopicId = requestedRefs.topicId ?? targetDeck?.topicId ?? null;
 
-    if (effectiveSubjectId) {
+    let subjectName = requestedRefs.subjectName;
+    let topicName = requestedRefs.topicName;
+    const noteContent = requestedRefs.noteContent;
+
+    if (!subjectName && effectiveSubjectId) {
       const s = await prisma.subject.findFirst({
         where: { id: effectiveSubjectId, userId: user.id },
+        select: { name: true },
       });
       if (s) subjectName = s.name;
     }
 
-    if (effectiveTopicId) {
+    if (!topicName && effectiveTopicId) {
       const t = await prisma.topic.findFirst({
         where: { id: effectiveTopicId, subject: { userId: user.id } },
+        select: { name: true },
       });
       if (t) topicName = t.name;
     }
 
-    if (noteId) {
-      const n = await prisma.note.findFirst({
-        where: { id: noteId, userId: user.id },
-      });
-      if (n) noteContent = n.content;
-    }
-
     const deckTitle =
       targetDeck?.title ||
-      title ||
+      cleanTitle ||
       (topicName ? `${topicName} Deck` : subjectName ? `${subjectName} Deck` : "Revision Deck");
 
     const creditCheck = await validateAndReserveCredit(userId, modelId, user.email, "FLASHCARDS", {
@@ -125,7 +162,7 @@ export async function POST(request: Request) {
       await prisma.flashcard.createMany({
         data: cardsData.map((c) => ({
           deckId: targetDeck!.id,
-          topicId: effectiveTopicId || null,
+          topicId: effectiveTopicId,
           front: c.front,
           back: c.back,
           reviewStage: 0,
@@ -142,12 +179,12 @@ export async function POST(request: Request) {
       deck = await prisma.flashcardDeck.create({
         data: {
           userId: user.id,
-          subjectId: effectiveSubjectId || null,
-          topicId: effectiveTopicId || null,
+          subjectId: effectiveSubjectId,
+          topicId: effectiveTopicId,
           title: deckTitle,
           cards: {
             create: cardsData.map((c) => ({
-              topicId: effectiveTopicId || null,
+              topicId: effectiveTopicId,
               front: c.front,
               back: c.back,
               reviewStage: 0,

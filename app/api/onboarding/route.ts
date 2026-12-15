@@ -14,6 +14,7 @@ import {
   PreferredStudyPeriod,
 } from "@/lib/firebase/schedule-data";
 import { getFirebaseDataConnectContext } from "@/lib/firebase/data-connect";
+import { cleanupReplacedSubjectsDependentsInTx } from "@/lib/study/study-task-cleanup";
 
 export async function GET(request: Request) {
   try {
@@ -108,8 +109,13 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const body = await request.json();
-    const { profile, subjects, topics, schedule } = body;
+    let body: any;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ error: "Invalid JSON payload." }, { status: 400 });
+    }
+    const { profile, subjects, topics, schedule } = body || {};
 
     // Validate payloads against the shared onboarding schemas
     const profileResult = profileStepSchema.safeParse(profile);
@@ -179,12 +185,28 @@ export async function POST(request: Request) {
         },
       });
 
-      // 2. Replace Subjects and Topics (delete old ones first to prevent duplicates)
+      // 2. Replace Subjects and Topics (cascade-clean tasks & unlink dependent records first)
       if (Array.isArray(subjects) && subjects.length > 0) {
-        // Remove existing subjects (cascades to topics via schema onDelete: Cascade)
-        await tx.subject.deleteMany({
+        const existingSubjects = await tx.subject.findMany({
           where: { userId: user.id },
+          select: {
+            id: true,
+            name: true,
+            topics: { select: { id: true } },
+          },
         });
+
+        if (existingSubjects.length > 0) {
+          await cleanupReplacedSubjectsDependentsInTx(tx, {
+            userId: user.id,
+            subjects: existingSubjects,
+          });
+
+          // Remove existing subjects (cascades to topics via schema onDelete: Cascade)
+          await tx.subject.deleteMany({
+            where: { userId: user.id },
+          });
+        }
 
         for (const subj of subjects) {
           const createdSubject = await tx.subject.create({

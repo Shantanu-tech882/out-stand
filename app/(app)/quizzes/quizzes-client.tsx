@@ -83,6 +83,7 @@ export function QuizzesClient({
   const [submitted, setSubmitted] = useState(false);
   const [submittingAttempt, setSubmittingAttempt] = useState(false);
   const [finalScore, setFinalScore] = useState<number | null>(null);
+  const [attemptError, setAttemptError] = useState<string | null>(null);
 
   const activeTopics = subjects.find((s) => s.id === subjectId)?.topics || [];
 
@@ -129,6 +130,7 @@ export function QuizzesClient({
     setSelectedAnswers({});
     setSubmitted(false);
     setFinalScore(null);
+    setAttemptError(null);
   };
 
   const handleSelectOption = (option: string) => {
@@ -153,6 +155,7 @@ export function QuizzesClient({
     setSubmitted(true);
     setFinalScore(score);
     setSubmittingAttempt(true);
+    setAttemptError(null);
 
     try {
       const res = await fetch(`/api/quizzes/${activeQuiz.id}/attempt`, {
@@ -181,9 +184,16 @@ export function QuizzesClient({
             return q;
           })
         );
+      } else {
+        setAttemptError(
+          "Quiz score checked locally, but we couldn't save your attempt history. Please try again."
+        );
       }
     } catch (e) {
       console.error(e);
+      setAttemptError(
+        "Network error saving quiz attempt. Your score was checked locally."
+      );
     } finally {
       setSubmittingAttempt(false);
     }
@@ -341,6 +351,22 @@ export function QuizzesClient({
               })()}
 
               {/* Explanation (Shown when submitted) */}
+              {attemptError && (
+                <Card className="p-3 border-amber-500/30 bg-amber-500/10 text-amber-300 text-body-sm flex justify-between items-center gap-3">
+                  <div className="flex items-center gap-2">
+                    <span className="material-symbols-outlined text-base">warning</span>
+                    <span>{attemptError}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setAttemptError(null)}
+                    className="text-xs underline hover:no-underline shrink-0"
+                  >
+                    Dismiss
+                  </button>
+                </Card>
+              )}
+
               {submitted && (
                 <Card className="p-4 bg-surface-1 border-border text-body-sm space-y-1">
                   <span className="font-bold text-foreground block text-label-sm">Explanation:</span>

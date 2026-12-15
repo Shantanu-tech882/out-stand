@@ -2,6 +2,12 @@ import { NextResponse } from "next/server";
 import { getAuthenticatedUser, type AuthHelperOptions } from "@/lib/firebase/auth-helper";
 import { prisma } from "@/lib/prisma";
 import { addXpAndCheckAchievements } from "@/lib/gamification";
+import {
+  checkRateLimit,
+  createRateLimitResponse,
+  RATE_LIMIT_POLICIES,
+} from "@/lib/rate-limiter";
+import { parseJsonObject } from "@/lib/validations/api-requests";
 
 export async function POST(
   request: Request,
@@ -15,6 +21,14 @@ export async function POST(
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const rateLimit = await checkRateLimit(
+      `user:${user.id}:study_write`,
+      RATE_LIMIT_POLICIES.STUDY_WRITE
+    );
+    if (!rateLimit.allowed) {
+      return createRateLimitResponse(rateLimit);
+    }
+
     const quiz = await prisma.quiz.findFirst({
       where: { id: params.id, userId: user.id },
       include: { questions: true },
@@ -24,8 +38,12 @@ export async function POST(
       return NextResponse.json({ error: "Quiz not found" }, { status: 404 });
     }
 
-    const body = await request.json();
-    const { answers } = body;
+    const parsedBody = await parseJsonObject(request);
+    if (!parsedBody.ok) {
+      return parsedBody.response;
+    }
+
+    const { answers } = parsedBody.data as { answers?: any };
 
     if (!answers || typeof answers !== "object") {
       return NextResponse.json(

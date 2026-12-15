@@ -4,6 +4,12 @@ import { prisma } from "@/lib/prisma";
 import { calculateNextReviewDate } from "@/lib/spaced-repetition";
 import { addXpAndCheckAchievements } from "@/lib/gamification";
 import { REVIEW_IDEMPOTENCY_WINDOW_MS } from "@smartstudy/shared";
+import {
+  checkRateLimit,
+  createRateLimitResponse,
+  RATE_LIMIT_POLICIES,
+} from "@/lib/rate-limiter";
+import { parseJsonObject } from "@/lib/validations/api-requests";
 
 export async function POST(request: Request) {
   try {
@@ -13,17 +19,38 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const { cardId, rating } = await request.json(); // rating: 1 (Again), 2 (Hard), 3 (Good), 4 (Easy)
+    const rateLimit = await checkRateLimit(
+      `user:${user.id}:study_write`,
+      RATE_LIMIT_POLICIES.STUDY_WRITE
+    );
+    if (!rateLimit.allowed) {
+      return createRateLimitResponse(rateLimit);
+    }
 
-    if (!cardId || typeof rating !== "number" || rating < 1 || rating > 4) {
+    const parsedBody = await parseJsonObject(request);
+    if (!parsedBody.ok) {
+      return parsedBody.response;
+    }
+
+    const { cardId, rating } = parsedBody.data; // rating: 1 (Again), 2 (Hard), 3 (Good), 4 (Easy)
+
+    if (
+      typeof cardId !== "string" ||
+      !cardId.trim() ||
+      typeof rating !== "number" ||
+      !Number.isInteger(rating) ||
+      rating < 1 ||
+      rating > 4
+    ) {
       return NextResponse.json(
-        { error: "cardId and rating (1-4) are required." },
+        { error: "cardId and integer rating (1-4) are required." },
         { status: 400 }
       );
     }
+    const cleanCardId = cardId.trim();
 
     const card = await prisma.flashcard.findFirst({
-      where: { id: cardId, deck: { userId: user.id } },
+      where: { id: cleanCardId, deck: { userId: user.id } },
     });
 
     if (!card) {

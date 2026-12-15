@@ -129,11 +129,19 @@ export function FlashcardsClient({
     setReviewing(true);
 
     try {
-      await fetch("/api/flashcards/review", {
+      const res = await fetch("/api/flashcards/review", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ cardId: currentCard.id, rating }),
       });
+
+      if (!res.ok) {
+        setStatusMessage({
+          type: "error",
+          text: "Unable to save your flashcard review right now. Please try again.",
+        });
+        return;
+      }
 
       if (currentIndex < (activeDeck.cards?.length ?? 0) - 1) {
         setCurrentIndex((prev) => prev + 1);
@@ -148,6 +156,10 @@ export function FlashcardsClient({
       }
     } catch (e) {
       console.error(e);
+      setStatusMessage({
+        type: "error",
+        text: "Network error saving your flashcard review. Please try again.",
+      });
     } finally {
       setReviewing(false);
     }

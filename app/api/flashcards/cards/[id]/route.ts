@@ -9,6 +9,7 @@ import {
 import { getFirebaseDataConnectContext } from "@/lib/firebase/data-connect";
 import { deleteUserFlashcardCard } from "@/lib/study/content-deletion";
 import { prisma } from "@/lib/prisma";
+import { parseOptionalId } from "@/lib/validations/api-requests";
 
 export const dynamic = "force-dynamic";
 
@@ -86,6 +87,18 @@ export async function PATCH(request: Request, context: RouteParams) {
       );
     }
 
+    let verifiedTopicIdUpdate: string | null | undefined = undefined;
+    if (topicId !== undefined) {
+      const topicParsed = parseOptionalId(topicId);
+      if (!topicParsed.ok) {
+        return NextResponse.json(
+          { error: "Invalid topicId parameter." },
+          { status: 400 }
+        );
+      }
+      verifiedTopicIdUpdate = topicParsed.id;
+    }
+
     // Path A: Firebase Data Connect
     if (isFirebaseSqlConnectFlashcardsEnabled()) {
       const fbContext = await getFirebaseDataConnectContext(request);
@@ -105,7 +118,10 @@ export async function PATCH(request: Request, context: RouteParams) {
         front: trimmedFront ?? existingRecord.card.front,
         back: trimmedBack ?? existingRecord.card.back,
         reviewStage: existingRecord.card.reviewStage,
-        topicId: topicId !== undefined ? (topicId ? String(topicId).trim() : null) : existingRecord.card.topicId,
+        topicId:
+          verifiedTopicIdUpdate !== undefined
+            ? verifiedTopicIdUpdate
+            : existingRecord.card.topicId,
         lastReviewedAt: existingRecord.card.lastReviewedAt,
         nextReviewAt: existingRecord.card.nextReviewAt,
       });
@@ -137,12 +153,28 @@ export async function PATCH(request: Request, context: RouteParams) {
       );
     }
 
+    if (typeof verifiedTopicIdUpdate === "string") {
+      const ownedTopic = await prisma.topic.findFirst({
+        where: {
+          id: verifiedTopicIdUpdate,
+          subject: { userId: user.id },
+        },
+        select: { id: true },
+      });
+      if (!ownedTopic) {
+        return NextResponse.json(
+          { error: "Topic not found or access denied." },
+          { status: 404 }
+        );
+      }
+    }
+
     const updated = await prisma.flashcard.update({
       where: { id: cardId },
       data: {
         ...(trimmedFront !== undefined ? { front: trimmedFront } : {}),
         ...(trimmedBack !== undefined ? { back: trimmedBack } : {}),
-        ...(topicId !== undefined ? { topicId: topicId ? String(topicId).trim() : null } : {}),
+        ...(verifiedTopicIdUpdate !== undefined ? { topicId: verifiedTopicIdUpdate } : {}),
       },
     });
 

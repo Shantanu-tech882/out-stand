@@ -8,6 +8,12 @@ import {
 import { getFirebaseSubjectsForApi } from "@/lib/firebase/subject-data";
 import { type AuthHelperOptions } from "@/lib/firebase/auth-helper";
 import { prisma } from "@/lib/prisma";
+import {
+  checkRateLimit,
+  createRateLimitResponse,
+  RATE_LIMIT_POLICIES,
+} from "@/lib/rate-limiter";
+import { parseJsonObject } from "@/lib/validations/api-requests";
 
 export async function GET(
   request: Request,
@@ -48,8 +54,21 @@ export async function PATCH(
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const rateLimit = await checkRateLimit(
+      `user:${backend.userId}:study_write`,
+      RATE_LIMIT_POLICIES.STUDY_WRITE
+    );
+    if (!rateLimit.allowed) {
+      return createRateLimitResponse(rateLimit);
+    }
+
+    const parsedBody = await parseJsonObject(request);
+    if (!parsedBody.ok) {
+      return parsedBody.response;
+    }
+
     const { title, content, subjectId, topicId, summary, keyConcepts } =
-      await request.json();
+      parsedBody.data as Record<string, any>;
 
     if (backend.kind === "firebase") {
       const existing = await getFirebaseNoteForApi(backend.context, params.id);
@@ -176,6 +195,14 @@ export async function DELETE(
     const backend = await resolveNotesApiBackend(request, options?.authOptions);
     if (backend.kind === "unauthorized") {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const rateLimit = await checkRateLimit(
+      `user:${backend.userId}:study_write`,
+      RATE_LIMIT_POLICIES.STUDY_WRITE
+    );
+    if (!rateLimit.allowed) {
+      return createRateLimitResponse(rateLimit);
     }
 
     if (backend.kind === "firebase") {

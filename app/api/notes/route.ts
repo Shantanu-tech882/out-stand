@@ -7,6 +7,12 @@ import {
 import { getFirebaseSubjectsForApi } from "@/lib/firebase/subject-data";
 import { type AuthHelperOptions } from "@/lib/firebase/auth-helper";
 import { prisma } from "@/lib/prisma";
+import {
+  checkRateLimit,
+  createRateLimitResponse,
+  RATE_LIMIT_POLICIES,
+} from "@/lib/rate-limiter";
+import { parseJsonObject } from "@/lib/validations/api-requests";
 
 export const dynamic = "force-dynamic";
 
@@ -47,8 +53,21 @@ export async function POST(request: Request, options?: { authOptions?: AuthHelpe
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const { title, content, subjectId, topicId } = await request.json();
-    if (!title || !title.trim()) {
+    const rateLimit = await checkRateLimit(
+      `user:${backend.userId}:study_write`,
+      RATE_LIMIT_POLICIES.STUDY_WRITE
+    );
+    if (!rateLimit.allowed) {
+      return createRateLimitResponse(rateLimit);
+    }
+
+    const parsedBody = await parseJsonObject(request);
+    if (!parsedBody.ok) {
+      return parsedBody.response;
+    }
+
+    const { title, content, subjectId, topicId } = parsedBody.data as Record<string, any>;
+    if (!title || typeof title !== "string" || !title.trim()) {
       return NextResponse.json({ error: "Note title is required" }, { status: 400 });
     }
 

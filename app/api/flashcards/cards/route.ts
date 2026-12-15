@@ -8,6 +8,7 @@ import {
 import { getFirebaseDataConnectContext } from "@/lib/firebase/data-connect";
 import { deleteUserFlashcardCard } from "@/lib/study/content-deletion";
 import { prisma } from "@/lib/prisma";
+import { parseOptionalId } from "@/lib/validations/api-requests";
 
 export const dynamic = "force-dynamic";
 
@@ -78,6 +79,15 @@ export async function POST(request: Request) {
       );
     }
 
+    const topicIdParsed = parseOptionalId(topicId);
+    if (!topicIdParsed.ok) {
+      return NextResponse.json(
+        { error: "Invalid topicId parameter." },
+        { status: 400 }
+      );
+    }
+    const cleanTopicId = topicIdParsed.id;
+
     // Path A: Firebase Data Connect
     if (isFirebaseSqlConnectFlashcardsEnabled()) {
       const context = await getFirebaseDataConnectContext(request);
@@ -89,7 +99,7 @@ export async function POST(request: Request) {
         deckId: deckId.trim(),
         front: trimmedFront,
         back: trimmedBack,
-        topicId: topicId ? String(topicId).trim() : null,
+        topicId: cleanTopicId,
       });
 
       if (!card) {
@@ -117,12 +127,30 @@ export async function POST(request: Request) {
       );
     }
 
+    let verifiedTopicId: string | null = deck.topicId || null;
+    if (cleanTopicId) {
+      const ownedTopic = await prisma.topic.findFirst({
+        where: {
+          id: cleanTopicId,
+          subject: { userId: user.id },
+        },
+        select: { id: true },
+      });
+      if (!ownedTopic) {
+        return NextResponse.json(
+          { error: "Topic not found or access denied." },
+          { status: 404 }
+        );
+      }
+      verifiedTopicId = ownedTopic.id;
+    }
+
     const card = await prisma.flashcard.create({
       data: {
         deckId: deck.id,
         front: trimmedFront,
         back: trimmedBack,
-        topicId: topicId ? String(topicId).trim() : deck.topicId || null,
+        topicId: verifiedTopicId,
         reviewStage: 0,
       },
     });

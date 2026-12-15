@@ -47,8 +47,35 @@ export interface DecodedFirebaseTokenLike {
 }
 
 export interface AuthHelperOptions {
-  verifyFirebaseIdToken?: (token: string) => Promise<DecodedFirebaseTokenLike>;
-  verifyFirebaseSessionCookie?: (cookie: string) => Promise<DecodedFirebaseTokenLike>;
+  verifyFirebaseIdToken?: (
+    token: string,
+    checkRevoked?: boolean
+  ) => Promise<DecodedFirebaseTokenLike>;
+  verifyFirebaseSessionCookie?: (
+    cookie: string,
+    checkRevoked?: boolean
+  ) => Promise<DecodedFirebaseTokenLike>;
+}
+
+const REVOKED_OR_DISABLED_AUTH_CODES = new Set([
+  "auth/id-token-revoked",
+  "auth/session-cookie-revoked",
+  "auth/user-disabled",
+]);
+
+function normalizeAuthVerificationError(err: unknown): Error {
+  const candidate = err as { code?: unknown; message?: unknown } | null;
+  const code = typeof candidate?.code === "string" ? candidate.code : "";
+  if (REVOKED_OR_DISABLED_AUTH_CODES.has(code)) {
+    const message =
+      typeof candidate?.message === "string" && candidate.message.trim()
+        ? candidate.message
+        : `Firebase authentication rejected (${code})`;
+    const error = new Error(message);
+    (error as Error & { code?: string }).code = code;
+    return error;
+  }
+  return err instanceof Error ? err : new Error(String(err));
 }
 
 /**
@@ -177,7 +204,7 @@ export async function getAuthenticatedUser(
 
     try {
       const verifyFn = options?.verifyFirebaseIdToken || verifyIdToken;
-      const decoded = await verifyFn(token);
+      const decoded = await verifyFn(token, true);
 
       if (decoded?.uid) {
         return {
@@ -195,7 +222,7 @@ export async function getAuthenticatedUser(
     } catch (err: unknown) {
       return {
         user: null,
-        error: err instanceof Error ? err : new Error(String(err)),
+        error: normalizeAuthVerificationError(err),
         authMethod: "none",
       };
     }
@@ -222,7 +249,7 @@ export async function getAuthenticatedUser(
 
     try {
       const verifyFn = options?.verifyFirebaseSessionCookie || verifySessionCookie;
-      const decoded = await verifyFn(sessionCookie);
+      const decoded = await verifyFn(sessionCookie, true);
 
       if (decoded?.uid) {
         return {
@@ -240,7 +267,7 @@ export async function getAuthenticatedUser(
     } catch (err: unknown) {
       return {
         user: null,
-        error: err instanceof Error ? err : new Error(String(err)),
+        error: normalizeAuthVerificationError(err),
         authMethod: "none",
       };
     }
@@ -273,7 +300,7 @@ export async function getFirebaseAuthenticatedUser(
     const token = authHeader.substring(7).trim();
     if (token) {
       try {
-        const decoded = await verifyIdToken(token);
+        const decoded = await verifyIdToken(token, true);
         return {
           user: normalizeFirebaseUser(decoded),
           error: null,
@@ -282,7 +309,7 @@ export async function getFirebaseAuthenticatedUser(
       } catch (err: unknown) {
         return {
           user: null,
-          error: err instanceof Error ? err : new Error(String(err)),
+          error: normalizeAuthVerificationError(err),
           authMethod: "none",
         };
       }
@@ -300,7 +327,7 @@ export async function getFirebaseAuthenticatedUser(
 
   if (sessionCookie) {
     try {
-      const decoded = await verifySessionCookie(sessionCookie);
+      const decoded = await verifySessionCookie(sessionCookie, true);
       return {
         user: normalizeFirebaseUser(decoded),
         error: null,
@@ -309,7 +336,7 @@ export async function getFirebaseAuthenticatedUser(
     } catch (err: unknown) {
       return {
         user: null,
-        error: err instanceof Error ? err : new Error(String(err)),
+        error: normalizeAuthVerificationError(err),
         authMethod: "none",
       };
     }

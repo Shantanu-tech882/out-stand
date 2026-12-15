@@ -11,6 +11,11 @@ import {
   buildActiveSubjectTaskIndex,
   isStudyTaskLinkedToActiveSubject,
 } from "@/lib/study/study-task-cleanup";
+import {
+  checkRateLimit,
+  createRateLimitResponse,
+  RATE_LIMIT_POLICIES,
+} from "@/lib/rate-limiter";
 
 export async function GET(request: Request) {
   try {
@@ -129,17 +134,39 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const { id, completed } = await request.json();
+    const rateLimit = await checkRateLimit(
+      `user:${user.id}:study_write`,
+      RATE_LIMIT_POLICIES.STUDY_WRITE
+    );
+    if (!rateLimit.allowed) {
+      return createRateLimitResponse(rateLimit);
+    }
 
-    if (!id || typeof completed !== "boolean") {
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json(
+        { error: "Invalid request body" },
+        { status: 400 }
+      );
+    }
+
+    const { id, completed } =
+      body && typeof body === "object"
+        ? (body as { id?: unknown; completed?: unknown })
+        : {};
+
+    if (!id || typeof id !== "string" || !id.trim() || typeof completed !== "boolean") {
       return NextResponse.json(
         { error: "Task ID and completed boolean are required" },
         { status: 400 }
       );
     }
 
+    const cleanId = id.trim();
     const task = await prisma.studyTask.findUnique({
-      where: { id },
+      where: { id: cleanId },
       include: { plan: true },
     });
 
@@ -153,7 +180,7 @@ export async function PATCH(request: Request) {
     const wasAlreadyCompleted = task.completed;
 
     const updatedTask = await prisma.studyTask.update({
-      where: { id },
+      where: { id: cleanId },
       data: {
         completed,
         completedAt: completed
@@ -170,8 +197,11 @@ export async function PATCH(request: Request) {
     });
 
     if (task.topicId) {
-      const topic = await prisma.topic.findUnique({
-        where: { id: task.topicId },
+      const topic = await prisma.topic.findFirst({
+        where: {
+          id: task.topicId,
+          subject: { userId: user.id },
+        },
       });
 
       if (topic) {
@@ -181,8 +211,11 @@ export async function PATCH(request: Request) {
           ? "WEAK"
           : "PENDING";
 
-        await prisma.topic.update({
-          where: { id: task.topicId },
+        await prisma.topic.updateMany({
+          where: {
+            id: task.topicId,
+            subject: { userId: user.id },
+          },
           data: { status: nextStatus },
         });
 

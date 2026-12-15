@@ -42,6 +42,7 @@ export default async function QuizzesPage() {
             },
           },
           orderBy: { createdAt: "desc" },
+          take: 50,
         });
 
     const subjectsRequest = subjectsBackend.kind === "firebase"
@@ -59,7 +60,9 @@ export default async function QuizzesPage() {
       : notesBackend.kind === "prisma"
         ? prisma.note.findMany({
             where: { userId: notesBackend.userId },
+            select: { id: true, title: true },
             orderBy: { title: "asc" },
+            take: 100,
           })
         : Promise.resolve([]);
 

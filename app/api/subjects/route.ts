@@ -5,6 +5,15 @@ import {
   resolveSubjectApiBackend,
 } from "@/lib/firebase/subject-data";
 import { prisma } from "@/lib/prisma";
+import {
+  checkRateLimit,
+  createRateLimitResponse,
+  RATE_LIMIT_POLICIES,
+} from "@/lib/rate-limiter";
+import {
+  parseJsonObject,
+  parseValidDateInput,
+} from "@/lib/validations/api-requests";
 
 export async function GET(request: Request) {
   try {
@@ -42,7 +51,20 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const { name, examDate } = await request.json();
+    const rateLimit = await checkRateLimit(
+      `user:${backend.userId}:study_write`,
+      RATE_LIMIT_POLICIES.STUDY_WRITE
+    );
+    if (!rateLimit.allowed) {
+      return createRateLimitResponse(rateLimit);
+    }
+
+    const parsedBody = await parseJsonObject(request);
+    if (!parsedBody.ok) {
+      return parsedBody.response;
+    }
+
+    const { name, examDate } = parsedBody.data;
 
     if (!name || typeof name !== "string" || !name.trim()) {
       return NextResponse.json(
@@ -51,9 +73,10 @@ export async function POST(request: Request) {
       );
     }
 
-    if (!examDate) {
+    const parsedExamDate = parseValidDateInput(examDate);
+    if (!parsedExamDate) {
       return NextResponse.json(
-        { error: "Exam date is required" },
+        { error: "Valid exam date is required" },
         { status: 400 }
       );
     }
@@ -62,13 +85,13 @@ export async function POST(request: Request) {
       ? await createFirebaseSubjectForApi(
           backend.context,
           name.trim(),
-          new Date(examDate)
+          parsedExamDate
         )
       : await prisma.subject.create({
           data: {
             userId: backend.userId,
             name: name.trim(),
-            examDate: new Date(examDate),
+            examDate: parsedExamDate,
           },
           include: { topics: true },
         });

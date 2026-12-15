@@ -18,6 +18,12 @@ import {
   createRateLimitResponse,
   RATE_LIMIT_POLICIES,
 } from "@/lib/rate-limiter";
+import {
+  parseGenerationCount,
+  parseJsonObject,
+  parseQuizDifficulty,
+  verifyOwnedStudyRefs,
+} from "@/lib/validations/api-requests";
 
 export async function POST(request: Request) {
   let userId = "";
@@ -40,16 +46,37 @@ export async function POST(request: Request) {
     }
 
     userId = user.id;
-    const body = await request.json();
+    const parsedBody = await parseJsonObject(request);
+    if (!parsedBody.ok) {
+      return parsedBody.response;
+    }
+
     const {
       title,
       subjectId,
       topicId,
       noteId,
-      count = 5,
-      difficulty = "MEDIUM",
+      count: rawCount,
+      difficulty: rawDifficulty,
       modelId: requestedModelId,
-    } = body;
+    } = parsedBody.data;
+
+    if (title !== undefined && title !== null && typeof title !== "string") {
+      return NextResponse.json({ error: "Invalid quiz title." }, { status: 400 });
+    }
+    const cleanTitle = typeof title === "string" ? title.trim().slice(0, 200) : "";
+
+    const countResult = parseGenerationCount(rawCount, 5);
+    if (!countResult.ok) {
+      return NextResponse.json({ error: countResult.error }, { status: 400 });
+    }
+    const count = countResult.count;
+
+    const difficultyResult = parseQuizDifficulty(rawDifficulty, "MEDIUM");
+    if (!difficultyResult.ok) {
+      return NextResponse.json({ error: difficultyResult.error }, { status: 400 });
+    }
+    const difficulty = difficultyResult.difficulty;
 
     if (requestedModelId !== undefined && requestedModelId !== null && requestedModelId !== "") {
       if (typeof requestedModelId !== "string" || !isKnownOrLegacyModelId(requestedModelId)) {
@@ -61,33 +88,26 @@ export async function POST(request: Request) {
       modelId = resolveCanonicalModelId(requestedModelId);
     }
 
-    let subjectName = "";
-    let topicName = "";
-    let noteContent = "";
-
-    if (subjectId) {
-      const s = await prisma.subject.findFirst({
-        where: { id: subjectId, userId: user.id },
-      });
-      if (s) subjectName = s.name;
+    const refs = await verifyOwnedStudyRefs(prisma, user.id, {
+      subjectId,
+      topicId,
+      noteId,
+    });
+    if (!refs.ok) {
+      return NextResponse.json({ error: refs.error }, { status: refs.status });
     }
 
-    if (topicId) {
-      const t = await prisma.topic.findFirst({
-        where: { id: topicId, subject: { userId: user.id } },
-      });
-      if (t) topicName = t.name;
-    }
-
-    if (noteId) {
-      const n = await prisma.note.findFirst({
-        where: { id: noteId, userId: user.id },
-      });
-      if (n) noteContent = n.content;
-    }
+    const {
+      subjectId: verifiedSubjectId,
+      subjectName,
+      topicId: verifiedTopicId,
+      topicName,
+      noteId: verifiedNoteId,
+      noteContent,
+    } = refs;
 
     const quizTitle =
-      title ||
+      cleanTitle ||
       (topicName ? `${topicName} Quiz` : subjectName ? `${subjectName} Quiz` : "Practice Quiz");
 
     const creditCheck = await validateAndReserveCredit(userId, modelId, user.email, "QUIZ", {
@@ -114,9 +134,9 @@ export async function POST(request: Request) {
     const createdQuiz = await prisma.quiz.create({
       data: {
         userId: user.id,
-        subjectId: subjectId || null,
-        topicId: topicId || null,
-        noteId: noteId || null,
+        subjectId: verifiedSubjectId,
+        topicId: verifiedTopicId,
+        noteId: verifiedNoteId,
         title: quizTitle,
         difficulty,
         questions: {

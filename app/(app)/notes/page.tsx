@@ -22,6 +22,7 @@ export default async function NotesPage() {
       : prisma.note.findMany({
           where: { userId: notesBackend.userId },
           orderBy: { updatedAt: "desc" },
+          take: 100,
         });
     const subjectsRequest = subjectsBackend.kind === "firebase"
       ? getFirebaseSubjectsForApi(subjectsBackend.context)
