@@ -313,10 +313,18 @@ async function runAllTests() {
     assert.ok(cardsContent.includes("userId: user.id"), "cards/route.ts must verify parent deck ownership");
 
     // PATCH & DELETE /api/flashcards/cards/[id]
+    const deletionHelperPath = path.resolve(ROOT_DIR, "lib/study/content-deletion.ts");
+    const deletionHelperContent = fs.readFileSync(deletionHelperPath, "utf8");
     assert.ok(cardIdContent.includes("export async function PATCH"), "cards/[id]/route.ts must export PATCH");
     assert.ok(cardIdContent.includes("export async function DELETE"), "cards/[id]/route.ts must export DELETE");
     assert.ok(cardIdContent.includes("prisma.flashcard.update"), "cards/[id]/route.ts must update card");
-    assert.ok(cardIdContent.includes("prisma.flashcard.delete"), "cards/[id]/route.ts must delete card");
+    assert.ok(
+      cardIdContent.includes("prisma.flashcard.delete") ||
+        (cardIdContent.includes("deleteUserFlashcardCard") &&
+          /flashcard\.(delete|deleteMany)/.test(deletionHelperContent) &&
+          deletionHelperContent.includes("deck: { userId }")),
+      "cards/[id]/route.ts must delete card with ownership enforcement"
+    );
     assert.ok(cardIdContent.includes("userId: user.id"), "cards/[id]/route.ts must enforce ownership via deck relation");
   });
 

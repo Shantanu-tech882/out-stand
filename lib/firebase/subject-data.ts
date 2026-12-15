@@ -10,6 +10,10 @@ import {
   getFirebaseDataConnectContext,
   type FirebaseDataConnectContext,
 } from "./data-connect";
+import {
+  cascadeDeleteFirebaseSubjectDependents,
+  type FirebaseCascadeDeps,
+} from "./study-cascade";
 
 const HYPHENATED_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const COMPACT_UUID = /^[0-9a-f]{32}$/i;
@@ -166,12 +170,35 @@ export async function updateFirebaseSubjectForApi(
 
 export async function deleteFirebaseSubjectForApi(
   context: FirebaseDataConnectContext,
-  id: string
+  id: string,
+  deps?: Partial<FirebaseCascadeDeps> & {
+    getMySubjects?: typeof getMySubjects;
+    deleteMySubject?: typeof deleteMySubject;
+  }
 ): Promise<boolean> {
   const dataConnectId = toDataConnectUuid(id);
   if (!dataConnectId) return false;
 
-  const deleted = await deleteMySubject(
+  const listSubjects = deps?.getMySubjects ?? getMySubjects;
+  const response = await listSubjects(context.dataConnect, context.userOptions);
+  const existing = (response.data.subjects ?? [])
+    .map(mapSubjectDataConnectToApi)
+    .find((subject) => toDataConnectUuid(subject.id) === dataConnectId);
+
+  if (!existing) return false;
+
+  await cascadeDeleteFirebaseSubjectDependents(
+    context,
+    {
+      subjectId: existing.id,
+      subjectName: existing.name,
+      topicIds: existing.topics.map((t) => t.id),
+    },
+    deps
+  );
+
+  const removeSubject = deps?.deleteMySubject ?? deleteMySubject;
+  const deleted = await removeSubject(
     context.dataConnect,
     { id: dataConnectId },
     context.userOptions

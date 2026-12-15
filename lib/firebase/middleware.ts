@@ -9,6 +9,7 @@ import { FIREBASE_SESSION_COOKIE_NAME } from "./auth-constants";
 const PROTECTED_APP_ROUTES = [
   "/dashboard",
   "/billing",
+  "/pricing",
   "/subjects",
   "/plan",
   "/notes",

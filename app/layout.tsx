@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Hanken_Grotesk } from "next/font/google";
 import { ThemeProvider } from "@/components/providers/theme-provider";
 import { PwaProvider } from "@/components/providers/pwa-provider";
+import "katex/dist/katex.min.css";
 import "./globals.css";
 
 const hankenGrotesk = Hanken_Grotesk({

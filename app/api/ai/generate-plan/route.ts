@@ -195,7 +195,7 @@ export async function POST(request: Request) {
 
     const actualCredits = creditCheck.userSub.isAdmin ? 0 : creditCheck.creditsRequired;
 
-    // Phase 2: Settle reservation (PENDING → SETTLED, create linked AIUsageLog)
+    // Settle reservation (PENDING -> SETTLED, upsert aggregated AIUsageSummary)
     await settleCreditReservation({
       reservationId,
       creditsUsed: actualCredits,

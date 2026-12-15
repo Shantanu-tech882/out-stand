@@ -12,6 +12,10 @@ import {
   type SubjectApiTopic,
 } from "./subject-data";
 import { toDataConnectUuid } from "./subject-data";
+import {
+  cascadeDeleteFirebaseTopicDependents,
+  type FirebaseCascadeDeps,
+} from "./study-cascade";
 
 export type TopicApiRecord = SubjectApiTopic;
 
@@ -84,13 +88,30 @@ export async function updateFirebaseTopicForApi(
 
 export async function deleteFirebaseTopicForApi(
   context: FirebaseDataConnectContext,
-  id: string
+  id: string,
+  deps?: Partial<FirebaseCascadeDeps> & {
+    findTopic?: (
+      context: FirebaseDataConnectContext,
+      id: string
+    ) => Promise<TopicApiRecord | null>;
+    deleteMyTopic?: typeof deleteMyTopic;
+  }
 ): Promise<boolean> {
   const normalizedId = toDataConnectUuid(id);
   if (!normalizedId) return false;
-  const existing = await findFirebaseTopicForApi(context, normalizedId);
+  const existing = deps?.findTopic
+    ? await deps.findTopic(context, normalizedId)
+    : await findFirebaseTopicForApi(context, normalizedId);
   if (!existing) return false;
-  const deleted = await deleteMyTopic(
+
+  await cascadeDeleteFirebaseTopicDependents(
+    context,
+    { topicId: existing.id },
+    deps
+  );
+
+  const removeTopic = deps?.deleteMyTopic ?? deleteMyTopic;
+  const deleted = await removeTopic(
     context.dataConnect,
     { id: normalizedId },
     context.userOptions

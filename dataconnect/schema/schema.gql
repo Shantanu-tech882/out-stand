@@ -111,8 +111,8 @@ type StudyTask
   id: UUID! @default(expr: "uuidV4()") @col(name: "id")
   planId: UUID! @index @col(name: "planId")
   plan: StudyPlan! @ref(fields: "planId", references: "id")
-  subjectId: UUID @col(name: "subjectId")
-  topicId: UUID @col(name: "topicId")
+  subjectId: UUID @index @col(name: "subjectId")
+  topicId: UUID @index @col(name: "topicId")
   title: String! @col(name: "title")
   subjectName: String! @col(name: "subjectName")
   date: Timestamp! @col(name: "date")
@@ -133,7 +133,7 @@ type Note
   id: UUID! @default(expr: "uuidV4()") @col(name: "id")
   userId: String! @index @col(name: "userId")
   subjectId: UUID @col(name: "subjectId")
-  topicId: UUID @col(name: "topicId")
+  topicId: UUID @index @col(name: "topicId")
   title: String! @col(name: "title")
   content: String! @col(name: "content")
   summary: String @col(name: "summary")
@@ -145,8 +145,8 @@ type Note
 type Quiz @table(name: "Quiz") {
   id: UUID! @default(expr: "uuidV4()") @col(name: "id")
   userId: String! @index @col(name: "userId")
-  subjectId: UUID @col(name: "subjectId")
-  topicId: UUID @col(name: "topicId")
+  subjectId: UUID @index @col(name: "subjectId")
+  topicId: UUID @index @col(name: "topicId")
   noteId: UUID @col(name: "noteId")
   title: String! @col(name: "title")
   difficulty: String! @default(value: "MEDIUM") @col(name: "difficulty")
@@ -177,8 +177,8 @@ type QuizAttempt @table(name: "QuizAttempt") {
 type FlashcardDeck @table(name: "FlashcardDeck") {
   id: UUID! @default(expr: "uuidV4()") @col(name: "id")
   userId: String! @index @col(name: "userId")
-  subjectId: UUID @col(name: "subjectId")
-  topicId: UUID @col(name: "topicId")
+  subjectId: UUID @index @col(name: "subjectId")
+  topicId: UUID @index @col(name: "topicId")
   title: String! @col(name: "title")
   createdAt: Timestamp! @default(expr: "request.time") @col(name: "createdAt")
 }
@@ -187,7 +187,7 @@ type Flashcard @table(name: "Flashcard") {
   id: UUID! @default(expr: "uuidV4()") @col(name: "id")
   deckId: UUID! @index @col(name: "deckId")
   deck: FlashcardDeck! @ref(fields: "deckId", references: "id")
-  topicId: UUID @col(name: "topicId")
+  topicId: UUID @index @col(name: "topicId")
   front: String! @col(name: "front")
   back: String! @col(name: "back")
   reviewStage: Int! @default(value: 0) @col(name: "reviewStage")
@@ -246,6 +246,7 @@ type UserSubscription @table(name: "UserSubscription") {
   renewsAt: Timestamp! @col(name: "renewsAt")
   version: Int! @default(value: 1) @col(name: "version")
   pendingCredits: Int! @default(value: 0) @col(name: "pendingCredits")
+  activePaymentId: String @col(name: "activePaymentId")
   createdAt: Timestamp! @default(expr: "request.time") @col(name: "createdAt")
   updatedAt: Timestamp! @default(expr: "request.time") @col(name: "updatedAt")
 }
@@ -294,6 +295,43 @@ type Payment @table(name: "Payment") {
   metadata: String @col(name: "metadata")
   createdAt: Timestamp! @default(expr: "request.time") @index @col(name: "createdAt")
   updatedAt: Timestamp! @default(expr: "request.time") @col(name: "updatedAt")
+}
+
+type AIUsageSummary
+  @table(name: "AIUsageSummary")
+  @unique(fields: ["userId", "feature", "modelId"]) {
+  id: UUID! @default(expr: "uuidV4()") @col(name: "id")
+  userId: String! @index @col(name: "userId")
+  feature: String! @col(name: "feature")
+  modelId: String! @col(name: "modelId")
+  creditsUsed: Int! @default(value: 0) @col(name: "creditsUsed")
+  requestCount: Int! @default(value: 0) @col(name: "requestCount")
+  updatedAt: Timestamp! @default(expr: "request.time") @col(name: "updatedAt")
+}
+
+type TutorSession
+  @table(name: "TutorSession")
+  @index(fields: ["userId", "updatedAt"]) {
+  id: UUID! @default(expr: "uuidV4()") @col(name: "id")
+  userId: String! @col(name: "userId")
+  title: String! @col(name: "title")
+  subjectId: UUID @index @col(name: "subjectId")
+  topicId: UUID @index @col(name: "topicId")
+  modelId: String! @default(value: "fast") @col(name: "modelId")
+  depth: String! @default(value: "intermediate") @col(name: "depth")
+  createdAt: Timestamp! @default(expr: "request.time") @col(name: "createdAt")
+  updatedAt: Timestamp! @default(expr: "request.time") @col(name: "updatedAt")
+}
+
+type TutorMessage
+  @table(name: "TutorMessage")
+  @index(fields: ["sessionId", "createdAt"]) {
+  id: UUID! @default(expr: "uuidV4()") @col(name: "id")
+  sessionId: UUID! @col(name: "sessionId")
+  session: TutorSession! @ref(fields: "sessionId", references: "id")
+  role: String! @col(name: "role")
+  content: String! @col(name: "content")
+  createdAt: Timestamp! @default(expr: "request.time") @col(name: "createdAt")
 }
 
 

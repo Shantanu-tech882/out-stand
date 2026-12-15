@@ -5,6 +5,7 @@ import { updateSession } from "../../lib/firebase/middleware";
 const PROTECTED_ROOTS = [
   "/dashboard",
   "/billing",
+  "/pricing",
   "/subjects",
   "/plan",
   "/notes",
@@ -36,7 +37,6 @@ const FALSE_PREFIX_ROUTES = [
 ];
 
 const PUBLIC_ROUTES = [
-  "/pricing",
   "/offline",
 ];
 
@@ -56,7 +56,7 @@ const API_ROUTES = [
 async function main(): Promise<void> {
   let passedTests = 0;
 
-  // 1. Unauthenticated requests to all 11 protected route roots redirect to /login (307)
+  // 1. Unauthenticated requests to all 12 protected route roots redirect to /login (307)
     for (const route of PROTECTED_ROOTS) {
       const req = new NextRequest(`https://smartstudy.test${route}`);
       const res = await updateSession(req);

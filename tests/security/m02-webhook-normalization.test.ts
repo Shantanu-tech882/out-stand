@@ -52,6 +52,7 @@ interface MockSubscriptionRecord {
   monthlyCredits: number;
   extraCredits: number;
   pendingCredits: number;
+  activePaymentId?: string | null;
   version: number;
   renewsAt: Date;
 }
@@ -141,6 +142,7 @@ const mockPrisma: any = {
         monthlyCredits: data.monthlyCredits ?? 50,
         extraCredits: data.extraCredits ?? 0,
         pendingCredits: data.pendingCredits ?? 0,
+        activePaymentId: data.activePaymentId ?? null,
         version: data.version ?? 1,
         renewsAt: data.renewsAt ? new Date(data.renewsAt) : new Date(Date.now() + 30 * 86400000),
       };
@@ -165,6 +167,7 @@ const mockPrisma: any = {
             monthlyCredits: create.monthlyCredits || 50,
             extraCredits: create.extraCredits || 0,
             pendingCredits: 0,
+            activePaymentId: create.activePaymentId ?? null,
             version: 1,
             renewsAt: create.renewsAt || new Date(Date.now() + 30 * 86400000),
           };

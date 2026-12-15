@@ -46,7 +46,7 @@ const scalarTypeMap: Record<string, string> = {
   Decimal: "Float",
 };
 const uuidTextFieldNames = new Set([
-  "id", "subjectId", "planId", "topicId", "noteId", "quizId", "deckId", "reservationId",
+  "id", "subjectId", "planId", "topicId", "noteId", "quizId", "deckId", "reservationId", "sessionId",
 ]);
 
 let mappedScalarCount = 0;
@@ -92,12 +92,12 @@ for (const expected of expectedEnums) {
   assert.deepEqual(actualValues, expectedValues, `Enum values must match for ${expected.name}.`);
 }
 
-assert.equal(mappedScalarCount, 168, "Every current Prisma scalar column must be mapped explicitly.");
+assert.equal(mappedScalarCount, 190, "Every current Prisma scalar column must be mapped explicitly.");
 const indexDirectiveCount = (schema.match(/@index\b/g) ?? []).length;
 const uniqueDirectiveCount = (schema.match(/@unique\b/g) ?? []).length;
-assert.equal(indexDirectiveCount, 28, "SQL Connect must retain every non-unique source index shape.");
-assert.equal(uniqueDirectiveCount, 7, "SQL Connect must retain every source unique index.");
-assert.equal(indexDirectiveCount + uniqueDirectiveCount + expectedModels.length, 54,
+assert.equal(indexDirectiveCount, 41, "SQL Connect must retain every non-unique source index shape.");
+assert.equal(uniqueDirectiveCount, 8, "SQL Connect must retain every source unique index.");
+assert.equal(indexDirectiveCount + uniqueDirectiveCount + expectedModels.length, 71,
   "Explicit indexes, unique indexes, and primary keys must match the live source index count.");
 const operations = readFileSync("dataconnect/default/operations.gql", "utf8");
 const ownerScopedReadOperations = [
@@ -131,4 +131,4 @@ const availableModelsBody = operations.slice(
 assert.match(availableModelsBody, /@auth\(level: USER\)/, "The AI model catalog must require Firebase authentication.");
 assert.match(availableModelsBody, /where: \{ available: \{ eq: true \} \}/, "Only enabled AI models may be queried.");
 
-console.log(`PASS: ${expectedModels.length} models, ${expectedEnums.length} enums, ${mappedScalarCount} exact column mappings, 54 index definitions, and owner-scoped reads match the source contract.`);
+console.log(`PASS: ${expectedModels.length} models, ${expectedEnums.length} enums, ${mappedScalarCount} exact column mappings, 71 index definitions, and owner-scoped reads match the source contract.`);

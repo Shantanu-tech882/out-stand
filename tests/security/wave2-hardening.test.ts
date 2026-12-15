@@ -48,13 +48,14 @@ async function main() {
   // 1. AUD-18: Safe Markdown + KaTeX component & AbortController cancellation
   {
     const mdSrc = fs.readFileSync(path.resolve("components/study/tutor-markdown.tsx"), "utf8");
+    const layoutSrc = fs.readFileSync(path.resolve("app/layout.tsx"), "utf8");
     const tutorSrc = fs.readFileSync(path.resolve("app/(app)/tutor/tutor-client.tsx"), "utf8");
 
     assert.ok(mdSrc.includes("react-markdown"));
     assert.ok(mdSrc.includes("remark-gfm"));
     assert.ok(mdSrc.includes("remark-math"));
     assert.ok(mdSrc.includes("rehype-katex"));
-    assert.ok(mdSrc.includes("katex/dist/katex.min.css"));
+    assert.ok(layoutSrc.includes("katex/dist/katex.min.css"));
     assert.ok(!mdSrc.includes("rehype-raw") && !mdSrc.includes("rehypeRaw"), "Raw HTML execution must remain disabled");
     assert.ok(mdSrc.includes("getSafeHref"));
 
