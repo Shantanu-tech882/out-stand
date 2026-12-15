@@ -35,6 +35,7 @@ const SESSION_DURATION_MS = 5 * 24 * 60 * 60 * 1000;
 const SESSION_DURATION_SEC = 5 * 24 * 60 * 60;
 
 export interface SessionRouteOptions {
+  params?: Promise<Record<string, never>>;
   verifyIdToken?: (
     token: string,
     checkRevoked?: boolean

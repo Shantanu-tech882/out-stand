@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 
 export async function DELETE(
   request: Request,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const backend = await resolveFlashcardApiBackend(request);
@@ -18,7 +18,8 @@ export async function DELETE(
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const deckId = params?.id?.trim();
+    const { id } = await params;
+    const deckId = id?.trim();
     if (!deckId) {
       return NextResponse.json({ error: "Deck ID is required." }, { status: 400 });
     }

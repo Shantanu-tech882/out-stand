@@ -150,7 +150,7 @@ async function runAllTests(): Promise<void> {
       const req = createMockRequest(`http://localhost:3000/api/quizzes/${QUIZ_ID}/attempt`, "POST", {
         answers: ["Paris"],
       });
-      const res = await recordQuizAttempt(req, { params: { id: QUIZ_ID } });
+      const res = await recordQuizAttempt(req, { params: Promise.resolve({ id: QUIZ_ID }) });
       assert.strictEqual(res.status, 401);
       const body = await res.json();
       assert.strictEqual(body.error, "Unauthorized");
@@ -165,7 +165,7 @@ async function runAllTests(): Promise<void> {
       );
       const res = await recordQuizAttempt(
         req,
-        { params: { id: "non_existent_quiz" } },
+        { params: Promise.resolve({ id: "non_existent_quiz" }) },
         createAuthOptions(USER_STUDENT)
       );
       assert.strictEqual(res.status, 404);
@@ -187,7 +187,7 @@ async function runAllTests(): Promise<void> {
       );
       const res = await recordQuizAttempt(
         req,
-        { params: { id: QUIZ_ID } },
+        { params: Promise.resolve({ id: QUIZ_ID }) },
         createAuthOptions(USER_STUDENT)
       );
       assert.strictEqual(res.status, 400);
@@ -204,7 +204,7 @@ async function runAllTests(): Promise<void> {
       );
       const res = await recordQuizAttempt(
         req,
-        { params: { id: QUIZ_ID } },
+        { params: Promise.resolve({ id: QUIZ_ID }) },
         createAuthOptions(USER_STUDENT)
       );
       assert.strictEqual(res.status, 400);
@@ -221,7 +221,7 @@ async function runAllTests(): Promise<void> {
       );
       const res = await recordQuizAttempt(
         req,
-        { params: { id: QUIZ_ID } },
+        { params: Promise.resolve({ id: QUIZ_ID }) },
         createAuthOptions(USER_STUDENT)
       );
       assert.strictEqual(res.status, 400);
@@ -238,7 +238,7 @@ async function runAllTests(): Promise<void> {
       );
       const res = await recordQuizAttempt(
         req,
-        { params: { id: QUIZ_ID } },
+        { params: Promise.resolve({ id: QUIZ_ID }) },
         createAuthOptions(USER_STUDENT)
       );
       assert.strictEqual(res.status, 200);
@@ -261,7 +261,7 @@ async function runAllTests(): Promise<void> {
       );
       const res = await recordQuizAttempt(
         req,
-        { params: { id: QUIZ_ID } },
+        { params: Promise.resolve({ id: QUIZ_ID }) },
         createAuthOptions(USER_STUDENT)
       );
       assert.strictEqual(res.status, 200);
@@ -279,7 +279,7 @@ async function runAllTests(): Promise<void> {
       );
       const res = await recordQuizAttempt(
         req,
-        { params: { id: QUIZ_ID } },
+        { params: Promise.resolve({ id: QUIZ_ID }) },
         createAuthOptions(USER_STUDENT)
       );
       assert.strictEqual(res.status, 200);
@@ -296,7 +296,7 @@ async function runAllTests(): Promise<void> {
       );
       const res = await recordQuizAttempt(
         req,
-        { params: { id: QUIZ_ID } },
+        { params: Promise.resolve({ id: QUIZ_ID }) },
         createAuthOptions(USER_STUDENT)
       );
       assert.strictEqual(res.status, 200);
@@ -313,7 +313,7 @@ async function runAllTests(): Promise<void> {
       );
       const res = await recordQuizAttempt(
         req,
-        { params: { id: QUIZ_ID } },
+        { params: Promise.resolve({ id: QUIZ_ID }) },
         createAuthOptions(USER_STUDENT)
       );
       assert.strictEqual(res.status, 200);
@@ -336,7 +336,7 @@ async function runAllTests(): Promise<void> {
       );
       const res = await recordQuizAttempt(
         req,
-        { params: { id: QUIZ_ID } },
+        { params: Promise.resolve({ id: QUIZ_ID }) },
         createAuthOptions(USER_STUDENT)
       );
       assert.strictEqual(res.status, 200);
@@ -361,7 +361,7 @@ async function runAllTests(): Promise<void> {
       );
       const res = await recordQuizAttempt(
         req,
-        { params: { id: QUIZ_ID } },
+        { params: Promise.resolve({ id: QUIZ_ID }) },
         createAuthOptions(USER_STUDENT)
       );
       assert.strictEqual(res.status, 200);
@@ -379,7 +379,7 @@ async function runAllTests(): Promise<void> {
         { answers: ["Paris"] },
         USER_STUDENT
       );
-      await recordQuizAttempt(req, { params: { id: QUIZ_ID } }, createAuthOptions(USER_STUDENT));
+      await recordQuizAttempt(req, { params: Promise.resolve({ id: QUIZ_ID }) }, createAuthOptions(USER_STUDENT));
       assert.ok(xpAwarded, "XP must be awarded");
       const awarded = xpAwarded as { userId: string; xp: number; action: string };
       assert.strictEqual(awarded.userId, USER_STUDENT);

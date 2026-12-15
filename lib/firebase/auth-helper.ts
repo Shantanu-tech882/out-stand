@@ -108,21 +108,22 @@ export function inspectJwtIssuer(token: string): "firebase" | "unknown" {
   return "unknown";
 }
 
-function readAuthorizationHeader(request?: Request): string | null {
+async function readAuthorizationHeader(request?: Request): Promise<string | null> {
   if (request?.headers) {
     const header = request.headers.get("authorization");
     if (header) return header;
   }
 
   try {
-    return headers().get("authorization");
+    const headerStore = await headers();
+    return headerStore.get("authorization");
   } catch {
     // headers() may throw outside of a Next.js request context
     return null;
   }
 }
 
-function readSessionCookie(request?: Request): { value: string | null; malformed: boolean } {
+async function readSessionCookie(request?: Request): Promise<{ value: string | null; malformed: boolean }> {
   if (request?.headers) {
     const cookieHeader = request.headers.get("cookie");
     if (cookieHeader) {
@@ -140,7 +141,8 @@ function readSessionCookie(request?: Request): { value: string | null; malformed
   }
 
   try {
-    const value = cookies().get(FIREBASE_SESSION_COOKIE_NAME)?.value || null;
+    const cookieStore = await cookies();
+    const value = cookieStore.get(FIREBASE_SESSION_COOKIE_NAME)?.value || null;
     return { value, malformed: false };
   } catch {
     // cookies() may throw outside of a Next.js request context
@@ -167,7 +169,7 @@ export async function getAuthenticatedUser(
   options?: AuthHelperOptions
 ): Promise<AuthUserResult> {
   // 1. Authorization: Bearer <Firebase ID Token>
-  const authHeader = readAuthorizationHeader(request);
+  const authHeader = await readAuthorizationHeader(request);
   if (authHeader) {
     if (!authHeader.toLowerCase().startsWith("bearer")) {
       return {
@@ -229,7 +231,7 @@ export async function getAuthenticatedUser(
   }
 
   // 2. Web Session Cookie (__session)
-  const { value: sessionCookie, malformed } = readSessionCookie(request);
+  const { value: sessionCookie, malformed } = await readSessionCookie(request);
   if (malformed) {
     return {
       user: null,
@@ -295,7 +297,7 @@ export async function getFirebaseAuthenticatedUser(
     };
   }
 
-  const authHeader = readAuthorizationHeader(request);
+  const authHeader = await readAuthorizationHeader(request);
   if (authHeader?.toLowerCase().startsWith("bearer ")) {
     const token = authHeader.substring(7).trim();
     if (token) {
@@ -316,7 +318,7 @@ export async function getFirebaseAuthenticatedUser(
     }
   }
 
-  const { value: sessionCookie, malformed } = readSessionCookie(request);
+  const { value: sessionCookie, malformed } = await readSessionCookie(request);
   if (malformed) {
     return {
       user: null,

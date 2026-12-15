@@ -4,11 +4,12 @@ import { prisma } from "@/lib/prisma";
 import { OnboardingClient } from "./onboarding-client";
 
 interface OnboardingPageProps {
-  searchParams?: {
+  searchParams?: Promise<{
     edit?: string;
     from?: string;
+    mode?: string;
     [key: string]: string | string[] | undefined;
-  };
+  }>;
 }
 
 export default async function OnboardingPage({ searchParams }: OnboardingPageProps) {
@@ -18,10 +19,11 @@ export default async function OnboardingPage({ searchParams }: OnboardingPagePro
     redirect("/login");
   }
 
+  const resolvedSearchParams = searchParams ? await searchParams : {};
   const isEditMode =
-    searchParams?.edit === "true" ||
-    searchParams?.from === "settings" ||
-    searchParams?.mode === "edit";
+    resolvedSearchParams?.edit === "true" ||
+    resolvedSearchParams?.from === "settings" ||
+    resolvedSearchParams?.mode === "edit";
 
   // Reverse guard: If already onboarded, redirect straight to dashboard UNLESS explicitly editing from settings
   if (!isEditMode) {

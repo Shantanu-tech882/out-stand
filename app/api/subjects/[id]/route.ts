@@ -19,7 +19,7 @@ import {
 
 export async function GET(
   request: Request,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const backend = await resolveSubjectApiBackend(request);
@@ -28,7 +28,7 @@ export async function GET(
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const { id } = params;
+    const { id } = await params;
 
     if (!id || typeof id !== "string") {
       return NextResponse.json({ error: "Invalid subject ID" }, { status: 400 });
@@ -67,7 +67,7 @@ export async function GET(
 
 export async function PATCH(
   request: Request,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const backend = await resolveSubjectApiBackend(request);
@@ -84,7 +84,7 @@ export async function PATCH(
       return createRateLimitResponse(rateLimit);
     }
 
-    const { id } = params;
+    const { id } = await params;
     const parsedBody = await parseJsonObject(request);
     if (!parsedBody.ok) {
       return parsedBody.response;
@@ -155,7 +155,7 @@ export async function PATCH(
 
 export async function DELETE(
   request: Request,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const backend = await resolveSubjectApiBackend(request);
@@ -172,7 +172,7 @@ export async function DELETE(
       return createRateLimitResponse(rateLimit);
     }
 
-    const { id } = params;
+    const { id } = await params;
 
     if (backend.kind === "firebase") {
       const deleted = await deleteFirebaseSubjectForApi(backend.context, id);

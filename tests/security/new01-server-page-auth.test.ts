@@ -23,7 +23,7 @@ interface PageTestCase {
 
 const testPages: PageTestCase[] = [
   { name: "FlashcardsPage (/flashcards)", render: () => FlashcardsPage() },
-  { name: "FocusPage (/focus)", render: () => FocusPage({ searchParams: {} }) },
+  { name: "FocusPage (/focus)", render: () => FocusPage({ searchParams: Promise.resolve({}) }) },
   { name: "NotesPage (/notes)", render: () => NotesPage() },
   { name: "QuizzesPage (/quizzes)", render: () => QuizzesPage() },
   { name: "TutorPage (/tutor)", render: () => TutorPage() },

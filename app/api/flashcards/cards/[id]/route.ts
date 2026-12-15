@@ -14,7 +14,7 @@ import { parseOptionalId } from "@/lib/validations/api-requests";
 export const dynamic = "force-dynamic";
 
 interface RouteParams {
-  params: Promise<{ id: string }> | { id: string };
+  params: Promise<{ id: string }>;
 }
 
 /**

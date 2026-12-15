@@ -168,7 +168,7 @@ async function runAllTests(): Promise<void> {
 
     await runTest("1.2 PATCH /api/notes/[id] rejects unauthenticated requests with 401", async () => {
       const req = createMockRequest("http://localhost:3000/api/notes/note_1", "PATCH", { title: "Updated" });
-      const res = await updateNote(req, { params: { id: "note_1" } });
+      const res = await updateNote(req, { params: Promise.resolve({ id: "note_1" }) });
       assert.strictEqual(res.status, 401);
     });
 
@@ -275,7 +275,7 @@ async function runAllTests(): Promise<void> {
         { title: "New Title" },
         USER_ALICE
       );
-      const res = await updateNote(req, { params: { id: "non_existent" } }, createAuthOptions(USER_ALICE));
+      const res = await updateNote(req, { params: Promise.resolve({ id: "non_existent" }) }, createAuthOptions(USER_ALICE));
       assert.strictEqual(res.status, 404);
       const body = await res.json();
       assert.strictEqual(body.error, "Note not found");
@@ -290,7 +290,7 @@ async function runAllTests(): Promise<void> {
       );
       const res = await updateNote(
         req,
-        { params: { id: ALICE_EXISTING_NOTE.id } },
+        { params: Promise.resolve({ id: ALICE_EXISTING_NOTE.id }) },
         createAuthOptions(USER_ALICE)
       );
       assert.strictEqual(res.status, 404);
@@ -307,7 +307,7 @@ async function runAllTests(): Promise<void> {
       );
       const res = await updateNote(
         req,
-        { params: { id: ALICE_EXISTING_NOTE.id } },
+        { params: Promise.resolve({ id: ALICE_EXISTING_NOTE.id }) },
         createAuthOptions(USER_ALICE)
       );
       assert.strictEqual(res.status, 404);
@@ -325,7 +325,7 @@ async function runAllTests(): Promise<void> {
       );
       const res = await updateNote(
         req,
-        { params: { id: ALICE_EXISTING_NOTE.id } },
+        { params: Promise.resolve({ id: ALICE_EXISTING_NOTE.id }) },
         createAuthOptions(USER_ALICE)
       );
       assert.strictEqual(res.status, 400);
@@ -346,7 +346,7 @@ async function runAllTests(): Promise<void> {
       );
       const res = await updateNote(
         req,
-        { params: { id: ALICE_EXISTING_NOTE.id } },
+        { params: Promise.resolve({ id: ALICE_EXISTING_NOTE.id }) },
         createAuthOptions(USER_ALICE)
       );
       assert.strictEqual(res.status, 200);
@@ -364,7 +364,7 @@ async function runAllTests(): Promise<void> {
       );
       const res = await updateNote(
         req,
-        { params: { id: ALICE_EXISTING_NOTE.id } },
+        { params: Promise.resolve({ id: ALICE_EXISTING_NOTE.id }) },
         createAuthOptions(USER_ALICE)
       );
       assert.strictEqual(res.status, 200);

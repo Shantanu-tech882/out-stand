@@ -11,7 +11,7 @@ import { parseJsonObject } from "@/lib/validations/api-requests";
 
 export async function POST(
   request: Request,
-  { params }: { params: { id: string } },
+  { params }: { params: Promise<{ id: string }> },
   options?: { authOptions?: AuthHelperOptions }
 ) {
   try {
@@ -20,6 +20,8 @@ export async function POST(
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    const { id: quizId } = await params;
 
     const rateLimit = await checkRateLimit(
       `user:${user.id}:study_write`,
@@ -30,7 +32,7 @@ export async function POST(
     }
 
     const quiz = await prisma.quiz.findFirst({
-      where: { id: params.id, userId: user.id },
+      where: { id: quizId, userId: user.id },
       include: { questions: true },
     });
 
