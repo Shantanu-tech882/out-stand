@@ -1,10 +1,13 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { Trash2 } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { AIModelSelector } from "@/components/study/ai-model-selector";
+import { ConfirmDeleteModal } from "@/components/study/confirm-delete-modal";
 import { useUserData } from "@/components/providers/user-data-provider";
 
 interface Question {
@@ -52,9 +55,15 @@ export function QuizzesClient({
   subjects: Subject[];
   notes: Note[];
 }) {
+  const router = useRouter();
   const { refreshSubscription } = useUserData();
   const [quizzes, setQuizzes] = useState<Quiz[]>(initialQuizzes);
   const [isGeneratorOpen, setIsGeneratorOpen] = useState(false);
+
+  // Delete State
+  const [quizToDelete, setQuizToDelete] = useState<Quiz | null>(null);
+  const [deletingQuiz, setDeletingQuiz] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   // Generator form
   const [quizTitle, setQuizTitle] = useState("");
@@ -180,17 +189,65 @@ export function QuizzesClient({
     }
   };
 
+  const handleDeleteQuiz = async () => {
+    if (!quizToDelete || deletingQuiz) return;
+
+    const target = quizToDelete;
+    setDeletingQuiz(true);
+    setDeleteError(null);
+
+    try {
+      const res = await fetch(`/api/quizzes/${encodeURIComponent(target.id)}`, {
+        method: "DELETE",
+      });
+
+      if (!res.ok) {
+        setDeleteError("Unable to delete quiz right now. Please try again.");
+        setQuizToDelete(null);
+        return;
+      }
+
+      setQuizzes((prev) => prev.filter((q) => q.id !== target.id));
+      if (activeQuiz?.id === target.id) {
+        setActiveQuiz(null);
+      }
+      setQuizToDelete(null);
+      router.refresh();
+    } catch {
+      setDeleteError("Unable to delete quiz right now. Please try again.");
+      setQuizToDelete(null);
+    } finally {
+      setDeletingQuiz(false);
+    }
+  };
+
   return (
     <div>
       <PageHeader
         title="Quiz Generator & Practice Engine"
-        description="Generate custom practice tests, evaluate subject mastery, and earn XP."
+        description="Generate custom practice tests and evaluate subject mastery."
       >
         <Button onClick={() => setIsGeneratorOpen(true)} className="gap-2">
           <span className="material-symbols-outlined text-sm">auto_awesome</span>
           Generate Quiz
         </Button>
       </PageHeader>
+
+      {deleteError && (
+        <Card className="p-3 mb-6 border-destructive/30 bg-destructive/10 text-destructive text-body-sm flex justify-between items-center gap-3">
+          <div className="flex items-center gap-2">
+            <span className="material-symbols-outlined text-base">warning</span>
+            <span>{deleteError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setDeleteError(null)}
+            className="text-xs underline hover:no-underline"
+          >
+            Dismiss
+          </button>
+        </Card>
+      )}
 
       {/* Active Quiz Taking Modal */}
       {activeQuiz && (
@@ -316,7 +373,7 @@ export function QuizzesClient({
                 ) : (
                   <div className="flex items-center gap-3">
                     <span className="text-label-md font-bold text-emerald-400">
-                      Score: {finalScore} / {activeQuiz.questions?.length ?? 0} (+60 XP)
+                      Score: {finalScore} / {activeQuiz.questions?.length ?? 0}
                     </span>
                     <Button type="button" onClick={() => startQuiz(activeQuiz)}>
                       Retry Quiz
@@ -349,11 +406,26 @@ export function QuizzesClient({
             return (
               <Card key={q.id} className="p-4 bg-card border-border flex flex-col justify-between hover:border-primary/40 transition-colors">
                 <div>
-                  <div className="flex justify-between items-start mb-2">
-                    <h4 className="text-label-md font-bold text-foreground">{q.title}</h4>
-                    <span className="text-[10px] bg-surface-1 border border-border px-2 py-0.5 rounded text-muted-foreground uppercase">
-                      {q.difficulty}
-                    </span>
+                  <div className="flex justify-between items-start gap-2 mb-2">
+                    <h4 className="text-label-md font-bold text-foreground break-words">
+                      {q.title}
+                    </h4>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span className="text-[10px] bg-surface-1 border border-border px-2 py-0.5 rounded text-muted-foreground uppercase">
+                        {q.difficulty}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label="Delete quiz"
+                        onClick={() => {
+                          setDeleteError(null);
+                          setQuizToDelete(q);
+                        }}
+                        className="text-slate-400 hover:text-red-400 hover:bg-red-500/10 rounded-lg p-1.5 transition-colors"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
                   </div>
                   <p className="text-body-sm text-muted-foreground mb-4">
                     {q.questions?.length ?? 0} questions
@@ -502,6 +574,16 @@ export function QuizzesClient({
           </Card>
         </div>
       )}
+
+      <ConfirmDeleteModal
+        isOpen={quizToDelete !== null}
+        title={quizToDelete ? `Delete quiz '${quizToDelete.title}'?` : "Delete quiz?"}
+        description="This permanently removes the quiz along with its questions and attempt history."
+        confirmText="Delete"
+        loading={deletingQuiz}
+        onClose={() => setQuizToDelete(null)}
+        onConfirm={handleDeleteQuiz}
+      />
     </div>
   );
 }

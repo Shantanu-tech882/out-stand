@@ -55,6 +55,10 @@ const TIER_LABELS: Record<SubscriptionTier, string> = {
 const GREETING_TEXT =
   "Hello! I'm your SmartStudy AI Tutor. Select an AI model, subject, and topic, choose your preferred explanation depth, and ask me anything about your coursework!";
 
+// Tracks active session per user strictly in live SPA memory so tab switches preserve context,
+// while reloads or closing/reopening the app always open a fresh New Chat.
+const activeSessionByUser = new Map<string, string>();
+
 const TECHNICAL_ERROR_PATTERN =
   /(?:nvidia|gemini|anthropic|claude|openai|prisma|postgres|supabase|upstash|redis|firebase|api[ _-]?status|api[ _-]?key|failed|heavy usage|http|error)/i;
 
@@ -130,8 +134,6 @@ export function TutorClient({
   const editingSessionIdRef = useRef<string | null>(null);
   const renameInputRef = useRef<HTMLInputElement>(null);
 
-  const storageKey = userId ? `smartstudy_active_tutor_session_${userId}` : null;
-
   const subscription = (sharedSub as unknown as UserSubscription) || initialSubscription;
   const availableModels: AIModelDefinition[] =
     sharedModels.length > 0 ? sharedModels : DEFAULT_AI_MODELS;
@@ -141,18 +143,14 @@ export function TutorClient({
   const persistActiveSessionId = useCallback(
     (nextSessionId: string | null) => {
       setActiveSessionId(nextSessionId);
-      if (typeof window === "undefined" || !storageKey) return;
-      try {
-        if (nextSessionId) {
-          window.sessionStorage.setItem(storageKey, nextSessionId);
-        } else {
-          window.sessionStorage.removeItem(storageKey);
-        }
-      } catch {
-        // Ignore storage errors in restricted environments
+      if (!userId) return;
+      if (nextSessionId) {
+        activeSessionByUser.set(userId, nextSessionId);
+      } else {
+        activeSessionByUser.delete(userId);
       }
     },
-    [storageKey]
+    [userId]
   );
 
   const resetRenameState = useCallback(() => {
@@ -179,8 +177,8 @@ export function TutorClient({
       try {
         const res = await fetch(`/api/ai/tutor/sessions/${encodeURIComponent(sessionId)}`);
         if (!res.ok) {
-          if (res.status === 404 && storageKey && typeof window !== "undefined") {
-            window.sessionStorage.removeItem(storageKey);
+          if (res.status === 404 && userId && activeSessionByUser.get(userId) === sessionId) {
+            activeSessionByUser.delete(userId);
           }
           return false;
         }
@@ -253,13 +251,13 @@ export function TutorClient({
       initialSubjects,
       persistActiveSessionId,
       resetRenameState,
-      storageKey,
       subscription?.isAdmin,
       subscription?.tier,
+      userId,
     ]
   );
 
-  // Set client-side timestamp on greeting and auto-restore last active / latest session
+  // Set client-side greeting time and restore only an in-memory SPA session for the active user
   useEffect(() => {
     setMessages((prev) =>
       prev.map((msg, idx) =>
@@ -270,26 +268,11 @@ export function TutorClient({
     if (autoRestoredRef.current) return;
     autoRestoredRef.current = true;
 
-    let preferredSessionId: string | null = null;
-    if (typeof window !== "undefined" && storageKey) {
-      try {
-        const stored = window.sessionStorage.getItem(storageKey);
-        if (stored && initialSessions.some((s) => s.id === stored)) {
-          preferredSessionId = stored;
-        }
-      } catch {
-        // Ignore storage errors
-      }
+    const inMemorySessionId = userId ? activeSessionByUser.get(userId) : undefined;
+    if (inMemorySessionId && initialSessions.some((s) => s.id === inMemorySessionId)) {
+      void loadSessionById(inMemorySessionId, false);
     }
-
-    if (!preferredSessionId && initialSessions.length > 0) {
-      preferredSessionId = initialSessions[0].id;
-    }
-
-    if (preferredSessionId) {
-      void loadSessionById(preferredSessionId, false);
-    }
-  }, [initialSessions, loadSessionById, storageKey]);
+  }, [initialSessions, loadSessionById, userId]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });

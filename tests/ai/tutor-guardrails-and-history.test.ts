@@ -319,6 +319,7 @@ async function run() {
   {
     const schemaSrc = fs.readFileSync(path.resolve("prisma/schema.prisma"), "utf8");
     const routeSrc = fs.readFileSync(path.resolve("app/api/ai/tutor/route.ts"), "utf8");
+    const pageSrc = fs.readFileSync(path.resolve("app/(app)/tutor/page.tsx"), "utf8");
     const clientSrc = fs.readFileSync(path.resolve("app/(app)/tutor/tutor-client.tsx"), "utf8");
 
     assert.ok(schemaSrc.includes("model TutorSession"));
@@ -332,7 +333,17 @@ async function run() {
     assert.ok(l1Pos > 0 && reservePos > l1Pos, "Layer 1 pre-filter must execute BEFORE validateAndReserveCredit");
     assert.ok(l3Pos > reservePos, "Layer 3 output sanitizer must execute AFTER LLM generation");
 
-    assert.ok(clientSrc.includes("smartstudy_active_tutor_session_"));
+    // Tutor starts in clean New Chat on cold load/reload; activeSessionByUser only restores within live SPA
+    assert.ok(pageSrc.includes("initialSessions={initialSessions}"));
+    assert.ok(!pageSrc.includes("initialSession="));
+    assert.ok(!pageSrc.includes("initialMessages="));
+    assert.ok(!clientSrc.includes("sessionStorage"));
+    assert.ok(!clientSrc.includes("smartstudy_active_tutor_session_"));
+    assert.ok(!clientSrc.includes("initialSessions[0]"));
+    assert.ok(clientSrc.includes("const activeSessionByUser = new Map<string, string>()"));
+    assert.ok(clientSrc.includes("activeSessionByUser.set("));
+    assert.ok(clientSrc.includes("activeSessionByUser.delete("));
+    assert.ok(clientSrc.includes("activeSessionByUser.get("));
     assert.ok(clientSrc.includes("New Chat"));
     assert.ok(clientSrc.includes("History"));
     assert.ok(fs.existsSync(path.resolve("app/api/ai/tutor/sessions/route.ts")));

@@ -7,6 +7,7 @@ import {
   updateFirebaseFlashcardForApi,
 } from "@/lib/firebase/flashcard-data";
 import { getFirebaseDataConnectContext } from "@/lib/firebase/data-connect";
+import { deleteUserFlashcardCard } from "@/lib/study/content-deletion";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
@@ -195,31 +196,19 @@ export async function DELETE(request: Request, context: RouteParams) {
     }
 
     // Path B: PostgreSQL / Prisma
-    const existing = await prisma.flashcard.findFirst({
-      where: {
-        id: cardId,
-        deck: {
-          userId: user.id,
-        },
-      },
-    });
-
-    if (!existing) {
+    const deleted = await deleteUserFlashcardCard(prisma, cardId, user.id);
+    if (!deleted) {
       return NextResponse.json(
-        { error: "Flashcard not found or access denied." },
+        { error: "Flashcard not found." },
         { status: 404 }
       );
     }
-
-    await prisma.flashcard.delete({
-      where: { id: cardId },
-    });
 
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Error deleting flashcard:", error);
     return NextResponse.json(
-      { error: "Failed to delete flashcard." },
+      { error: "Unable to delete flashcard right now. Please try again." },
       { status: 500 }
     );
   }

@@ -1,4 +1,5 @@
 import {
+  deleteMyQuiz,
   getMyQuizzes,
   type GetMyQuizzesData,
 } from "../../dataconnect-generated/admin";
@@ -7,7 +8,7 @@ import {
   getFirebaseDataConnectContext,
   type FirebaseDataConnectContext,
 } from "./data-connect";
-import { toApiUuid } from "./subject-data";
+import { toApiUuid, toDataConnectUuid } from "./subject-data";
 
 type DataConnectQuiz = GetMyQuizzesData["quizzes"][number];
 
@@ -111,4 +112,27 @@ export async function getFirebaseQuizzesForApi(
   }
 
   return quizzes.map(mapQuizDataConnectToApi);
+}
+
+export async function deleteFirebaseQuizForApi(
+  context: FirebaseDataConnectContext,
+  id: string
+): Promise<boolean> {
+  const normalizedId = toDataConnectUuid(id);
+  if (!normalizedId) return false;
+
+  const quizzes = await getFirebaseQuizzesForApi(context);
+  const owned = quizzes.some((q) => toDataConnectUuid(q.id) === normalizedId);
+  if (!owned) return false;
+
+  try {
+    const response = await deleteMyQuiz(
+      context.dataConnect,
+      { id: normalizedId },
+      context.userOptions
+    );
+    return Boolean(response.data.quiz_delete);
+  } catch {
+    return false;
+  }
 }
