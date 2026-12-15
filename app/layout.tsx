@@ -1,15 +1,16 @@
 import type { Metadata, Viewport } from "next";
-import { Hanken_Grotesk } from "next/font/google";
+import localFont from "next/font/local";
 import { ThemeProvider } from "@/components/providers/theme-provider";
 import { PwaProvider } from "@/components/providers/pwa-provider";
-import "katex/dist/katex.min.css";
 import "./globals.css";
+import "material-symbols/outlined.css";
+import "katex/dist/katex.min.css";
 
-const hankenGrotesk = Hanken_Grotesk({
-  subsets: ["latin"],
+const hankenGrotesk = localFont({
+  src: "./fonts/HankenGrotesk-Variable.woff2",
   variable: "--font-hanken-grotesk",
   display: "swap",
-  weight: ["400", "500", "600", "700"],
+  weight: "400 700",
 });
 
 export const viewport: Viewport = {

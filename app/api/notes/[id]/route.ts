@@ -17,7 +17,7 @@ import { parseJsonObject } from "@/lib/validations/api-requests";
 
 export async function GET(
   request: Request,
-  { params }: { params: { id: string } },
+  { params }: { params: Promise<{ id: string }> },
   options?: { authOptions?: AuthHelperOptions }
 ) {
   try {
@@ -26,14 +26,16 @@ export async function GET(
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const { id: noteId } = await params;
+
     if (backend.kind === "firebase") {
-      const note = await getFirebaseNoteForApi(backend.context, params.id);
+      const note = await getFirebaseNoteForApi(backend.context, noteId);
       if (!note) return NextResponse.json({ error: "Note not found" }, { status: 404 });
       return NextResponse.json(note);
     }
 
     const note = await prisma.note.findFirst({
-      where: { id: params.id, userId: backend.userId },
+      where: { id: noteId, userId: backend.userId },
     });
     if (!note) return NextResponse.json({ error: "Note not found" }, { status: 404 });
     return NextResponse.json(note);
@@ -45,7 +47,7 @@ export async function GET(
 
 export async function PATCH(
   request: Request,
-  { params }: { params: { id: string } },
+  { params }: { params: Promise<{ id: string }> },
   options?: { authOptions?: AuthHelperOptions }
 ) {
   try {
@@ -53,6 +55,8 @@ export async function PATCH(
     if (backend.kind === "unauthorized") {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    const { id: noteId } = await params;
 
     const rateLimit = await checkRateLimit(
       `user:${backend.userId}:study_write`,
@@ -71,7 +75,7 @@ export async function PATCH(
       parsedBody.data as Record<string, any>;
 
     if (backend.kind === "firebase") {
-      const existing = await getFirebaseNoteForApi(backend.context, params.id);
+      const existing = await getFirebaseNoteForApi(backend.context, noteId);
       if (!existing) return NextResponse.json({ error: "Note not found" }, { status: 404 });
 
       const targetSubjectId = subjectId !== undefined ? (subjectId || null) : (existing.subjectId || null);
@@ -118,13 +122,13 @@ export async function PATCH(
       if (summary !== undefined) changes.summary = summary;
       if (keyConcepts !== undefined) changes.keyConcepts = keyConcepts;
 
-      const updated = await updateFirebaseNoteForApi(backend.context, params.id, changes);
+      const updated = await updateFirebaseNoteForApi(backend.context, noteId, changes);
       if (!updated) return NextResponse.json({ error: "Note not found" }, { status: 404 });
       return NextResponse.json(updated);
     }
 
     const existing = await prisma.note.findFirst({
-      where: { id: params.id, userId: backend.userId },
+      where: { id: noteId, userId: backend.userId },
     });
     if (!existing) return NextResponse.json({ error: "Note not found" }, { status: 404 });
 
@@ -176,7 +180,7 @@ export async function PATCH(
     if (keyConcepts !== undefined) updateData.keyConcepts = keyConcepts;
 
     const updated = await prisma.note.update({
-      where: { id: params.id },
+      where: { id: noteId },
       data: updateData,
     });
     return NextResponse.json(updated);
@@ -188,7 +192,7 @@ export async function PATCH(
 
 export async function DELETE(
   request: Request,
-  { params }: { params: { id: string } },
+  { params }: { params: Promise<{ id: string }> },
   options?: { authOptions?: AuthHelperOptions }
 ) {
   try {
@@ -196,6 +200,8 @@ export async function DELETE(
     if (backend.kind === "unauthorized") {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    const { id: noteId } = await params;
 
     const rateLimit = await checkRateLimit(
       `user:${backend.userId}:study_write`,
@@ -206,17 +212,17 @@ export async function DELETE(
     }
 
     if (backend.kind === "firebase") {
-      const deleted = await deleteFirebaseNoteForApi(backend.context, params.id);
+      const deleted = await deleteFirebaseNoteForApi(backend.context, noteId);
       if (!deleted) return NextResponse.json({ error: "Note not found" }, { status: 404 });
       return NextResponse.json({ success: true });
     }
 
     const existing = await prisma.note.findFirst({
-      where: { id: params.id, userId: backend.userId },
+      where: { id: noteId, userId: backend.userId },
     });
     if (!existing) return NextResponse.json({ error: "Note not found" }, { status: 404 });
 
-    await prisma.note.delete({ where: { id: params.id } });
+    await prisma.note.delete({ where: { id: noteId } });
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Error deleting note:", error);

@@ -16,7 +16,12 @@ import { parseJsonObject } from "@/lib/validations/api-requests";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(request: Request, options?: { authOptions?: AuthHelperOptions }) {
+interface NotesRouteContext {
+  params?: Promise<Record<string, never>>;
+  authOptions?: AuthHelperOptions;
+}
+
+export async function GET(request: Request, options?: NotesRouteContext) {
   try {
     const backend = await resolveNotesApiBackend(request, options?.authOptions);
     if (backend.kind === "unauthorized") {
@@ -46,7 +51,7 @@ export async function GET(request: Request, options?: { authOptions?: AuthHelper
   }
 }
 
-export async function POST(request: Request, options?: { authOptions?: AuthHelperOptions }) {
+export async function POST(request: Request, options?: NotesRouteContext) {
   try {
     const backend = await resolveNotesApiBackend(request, options?.authOptions);
     if (backend.kind === "unauthorized") {

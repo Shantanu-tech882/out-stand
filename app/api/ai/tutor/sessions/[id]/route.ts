@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET(
   request: Request,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const { user } = await getAuthenticatedUser(request);
@@ -21,7 +21,8 @@ export async function GET(
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const sessionId = params?.id?.trim();
+    const { id } = await params;
+    const sessionId = id?.trim();
     if (!sessionId) {
       return NextResponse.json({ error: "Invalid session ID." }, { status: 400 });
     }
@@ -47,7 +48,7 @@ export async function GET(
 
 export async function DELETE(
   request: Request,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const { user } = await getAuthenticatedUser(request);
@@ -55,7 +56,8 @@ export async function DELETE(
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const sessionId = params?.id?.trim();
+    const { id } = await params;
+    const sessionId = id?.trim();
     if (!sessionId) {
       return NextResponse.json({ error: "Invalid session ID." }, { status: 400 });
     }
@@ -77,7 +79,7 @@ export async function DELETE(
 
 export async function PATCH(
   request: Request,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const { user } = await getAuthenticatedUser(request);
@@ -85,7 +87,8 @@ export async function PATCH(
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const sessionId = params?.id?.trim();
+    const { id } = await params;
+    const sessionId = id?.trim();
     if (!sessionId) {
       return NextResponse.json({ error: "Invalid session ID." }, { status: 400 });
     }

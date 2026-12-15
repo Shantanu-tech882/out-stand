@@ -8,13 +8,14 @@ import {
 import { FocusClient } from "./focus-client";
 
 interface FocusPageProps {
-  searchParams?: {
+  searchParams?: Promise<{
     taskId?: string;
     [key: string]: string | string[] | undefined;
-  };
+  }>;
 }
 
 export default async function FocusPage({ searchParams }: FocusPageProps) {
+  const resolvedSearchParams = searchParams ? await searchParams : {};
   const { user } = await getAuthenticatedUser();
 
   if (!user) {
@@ -57,10 +58,10 @@ export default async function FocusPage({ searchParams }: FocusPageProps) {
 
   // If a specific taskId was passed in query params, include it if owned and still linked to an active subject
   let allTasks = tasks;
-  if (searchParams?.taskId && !tasks.some((t) => t.id === searchParams.taskId)) {
+  if (resolvedSearchParams?.taskId && !tasks.some((t) => t.id === resolvedSearchParams.taskId)) {
     const specificTask = await prisma.studyTask.findFirst({
       where: {
-        id: searchParams.taskId,
+        id: resolvedSearchParams.taskId,
         plan: { userId: user.id },
       },
       select: {
@@ -95,7 +96,7 @@ export default async function FocusPage({ searchParams }: FocusPageProps) {
     <FocusClient
       tasks={serializedTasks}
       todayTasks={serializedTasks}
-      initialTaskId={searchParams?.taskId || ""}
+      initialTaskId={resolvedSearchParams?.taskId || ""}
     />
   );
 }

@@ -4,10 +4,11 @@ import { getFirebaseSubjectForApi, resolveSubjectApiBackend } from "@/lib/fireba
 import { SubjectDetailClient } from "./subject-detail-client";
 
 interface SubjectDetailPageProps {
-  params: { id: string };
+  params: Promise<{ id: string }>;
 }
 
 export default async function SubjectDetailPage({ params }: SubjectDetailPageProps) {
+  const { id } = await params;
   const backend = await resolveSubjectApiBackend();
   if (backend.kind === "unauthorized") redirect("/login");
 
@@ -24,7 +25,7 @@ export default async function SubjectDetailPage({ params }: SubjectDetailPagePro
   } | null;
 
   if (backend.kind === "firebase") {
-    const data = await getFirebaseSubjectForApi(backend.context, params.id);
+    const data = await getFirebaseSubjectForApi(backend.context, id);
     subject = data ? {
       id: data.id,
       name: data.name,
@@ -38,7 +39,7 @@ export default async function SubjectDetailPage({ params }: SubjectDetailPagePro
     } : null;
   } else {
     const data = await prisma.subject.findFirst({
-      where: { id: params.id, userId: backend.userId },
+      where: { id, userId: backend.userId },
       include: { topics: { orderBy: { createdAt: "asc" } } },
     });
     subject = data ? {
