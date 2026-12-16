@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { DEFAULT_AI_MODELS, SUBSCRIPTION_ENTITLEMENTS } from "../../packages/shared/types/ai-models";
+import { APP_NAME } from "../../packages/shared/constants";
 import { SAFE_CHECKOUT_ERROR, sanitizeBillingClientMessage } from "../../lib/billing/client-error";
 
 const ROOT = process.cwd();
@@ -44,6 +45,7 @@ test("1. DEFAULT_AI_MODELS contains strictly 3 clean models (Fast, Advance, Thin
 
   for (const m of DEFAULT_AI_MODELS) {
     assert.ok(!m.displayName.includes("SmartStudy"), `Unexpected SmartStudy prefix in ${m.displayName}`);
+    assert.ok(!m.displayName.includes("OUT-STAND"), `Unexpected OUT-STAND prefix in ${m.displayName}`);
     assert.ok(!m.displayName.includes("Gemini"), `Unexpected provider label in ${m.displayName}`);
     assert.ok(!m.displayName.includes("Claude"), `Unexpected provider label in ${m.displayName}`);
     assert.ok(!/credit/i.test(m.displayName), `Unexpected credit count in ${m.displayName}`);
@@ -147,6 +149,24 @@ test("6. Plan, Settings, Rate Limiter, Billing & API routes omit version tags, m
       `${relPath} must use sanitized 500/503 error message`
     );
   }
+});
+
+test("7. Rebrand to OUT-STAND updates shared branding, metadata, manifest, and Tutor persona cleanly", () => {
+  assert.strictEqual(APP_NAME, "OUT-STAND");
+
+  const layout = fs.readFileSync(path.join(ROOT, "app/layout.tsx"), "utf8");
+  const manifest = fs.readFileSync(path.join(ROOT, "app/manifest.ts"), "utf8");
+  const tutorClient = fs.readFileSync(path.join(ROOT, "app/(app)/tutor/tutor-client.tsx"), "utf8");
+  const guardrails = fs.readFileSync(path.join(ROOT, "lib/ai/tutor-guardrails.ts"), "utf8");
+
+  assert.ok(layout.includes('template: "%s | OUT-STAND"'));
+  assert.ok(layout.includes('applicationName: "OUT-STAND"'));
+  assert.ok(manifest.includes('name: "OUT-STAND"'));
+  assert.ok(manifest.includes('short_name: "OUT-STAND"'));
+  assert.ok(tutorClient.includes("OUT-STAND AI Tutor"));
+  assert.ok(guardrails.includes("I'm the OUT-STAND AI Tutor"));
+  assert.ok(!/SmartStudy/i.test(layout));
+  assert.ok(!/SmartStudy/i.test(manifest));
 });
 
 console.log("\n==================================================");

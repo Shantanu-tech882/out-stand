@@ -83,7 +83,7 @@ export default function ProfileScreen() {
   const handleSignOutPress = () => {
     Alert.alert(
       "Sign Out",
-      "Are you sure you want to sign out of SmartStudy AI?",
+      "Are you sure you want to sign out of OUT-STAND?",
       [
         { text: "Cancel", style: "cancel" },
         {

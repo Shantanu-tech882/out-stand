@@ -150,7 +150,7 @@ export function AvatarPickerModal({
                 Profile Avatar
               </h3>
               <p className="text-xs text-muted-foreground">
-                Personalize your SmartStudy AI presence
+                Personalize your OUT-STAND presence
               </p>
             </div>
           </div>

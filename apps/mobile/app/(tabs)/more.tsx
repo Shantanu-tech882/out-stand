@@ -76,7 +76,7 @@ const FEATURE_PREVIEWS: Record<string, FeaturePreview> = {
       "Ask questions, clarify difficult concepts, and get step-by-step problem breakdowns grounded in your subject curriculum with real-time credit balancing.",
     availability: "Coming soon on mobile",
     availabilityNotice:
-      "AI Tutor is currently accessible on the SmartStudy AI web application. Interactive mobile tutoring is coming soon to mobile.",
+      "AI Tutor is currently accessible on the OUT-STAND web application. Interactive mobile tutoring is coming soon to mobile.",
   },
   billing: {
     title: "Billing & Subscription",
@@ -86,7 +86,7 @@ const FEATURE_PREVIEWS: Record<string, FeaturePreview> = {
       "View your active plan, track monthly AI credit allocations, check daily usage analytics, and manage upgrades securely via Razorpay.",
     availability: "Available on web only",
     availabilityNotice:
-      "Subscription plan changes, AI credit top-ups, and invoices are managed securely on the SmartStudy AI web application.",
+      "Subscription plan changes, AI credit top-ups, and invoices are managed securely on the OUT-STAND web application.",
   },
 };
 
@@ -323,7 +323,7 @@ export default function MoreScreen() {
           </TouchableOpacity>
         </View>
 
-        <Text style={styles.versionText}>SmartStudy AI Mobile • v{appVersion}</Text>
+        <Text style={styles.versionText}>OUT-STAND Mobile • v{appVersion}</Text>
       </ScrollView>
 
       {/* Feature Preview Modal */}

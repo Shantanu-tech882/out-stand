@@ -2,8 +2,8 @@ import { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "SmartStudy AI — Personalized Study Planner",
-    short_name: "SmartStudy AI",
+    name: "OUT-STAND",
+    short_name: "OUT-STAND",
     description:
       "AI-powered study planner for college and university students. Organize subjects, track progress, and optimize your schedule.",
     start_url: "/dashboard",

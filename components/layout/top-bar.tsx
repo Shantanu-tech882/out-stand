@@ -70,7 +70,7 @@ export function TopBar() {
 
       applyUser(auth.currentUser);
       unsubscribe = onAuthStateChanged(auth, applyUser);
-    } catch {}
+    } catch { }
 
     return () => {
       if (unsubscribe) unsubscribe();
@@ -118,7 +118,7 @@ export function TopBar() {
     // 1. Destroy server session cookie (__session)
     try {
       await fetch("/api/auth/session", { method: "DELETE" });
-    } catch {}
+    } catch { }
 
     // 2. Sign out Firebase client if configured
     try {
@@ -126,7 +126,7 @@ export function TopBar() {
         const auth = getFirebaseAuth();
         await firebaseSignOut(auth);
       }
-    } catch {}
+    } catch { }
 
     router.push("/login");
     router.refresh();
@@ -135,9 +135,9 @@ export function TopBar() {
   const isExpanded = isDesktop ? desktopSidebarOpen : mobileDrawerOpen;
   const totalCreditsAllowed = subscription
     ? Math.max(
-        subscription.creditsRemaining,
-        (subscription.monthlyCredits || 0) + (subscription.extraCredits || 0)
-      )
+      subscription.creditsRemaining,
+      (subscription.monthlyCredits || 0) + (subscription.extraCredits || 0)
+    )
     : 0;
   const isLowCredits = subscription
     ? subscription.tier === "FREE"
@@ -191,8 +191,8 @@ export function TopBar() {
                 subscription.creditsRemaining === 0
                   ? "border-destructive/50 bg-destructive/10 text-destructive hover:bg-destructive/20"
                   : isLowCredits
-                  ? "border-warning/50 bg-warning/10 text-warning hover:bg-warning/20"
-                  : "border-border bg-card text-foreground hover:border-primary/50"
+                    ? "border-warning/50 bg-warning/10 text-warning hover:bg-warning/20"
+                    : "border-border bg-card text-foreground hover:border-primary/50"
               )}
               title="AI Credits Allowance • Click to manage"
             >
@@ -225,15 +225,15 @@ export function TopBar() {
                   subscription.creditsRemaining === 0
                     ? "bg-destructive text-destructive-foreground font-black"
                     : isLowCredits
-                    ? "bg-warning/20 text-warning font-black"
-                    : "bg-primary/10 text-primary"
+                      ? "bg-warning/20 text-warning font-black"
+                      : "bg-primary/10 text-primary"
                 )}
               >
                 {subscription.creditsRemaining === 0
                   ? "LIMIT REACHED"
                   : subscription.isAdmin
-                  ? "ADMIN"
-                  : subscription.tier}
+                    ? "ADMIN"
+                    : subscription.tier}
               </span>
             </Link>
           )}
@@ -243,7 +243,7 @@ export function TopBar() {
               type="button"
               onClick={installApp}
               className="hidden sm:flex px-3 py-1.5 rounded-lg border border-primary/40 bg-primary/10 text-primary hover:bg-primary/20 text-label-sm font-semibold transition-colors items-center gap-1.5 whitespace-nowrap"
-              title="Install SmartStudy AI App"
+              title="Install OUT-STAND App"
             >
               <span className="material-symbols-outlined text-[18px]">
                 download

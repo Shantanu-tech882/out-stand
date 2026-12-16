@@ -8,7 +8,7 @@ export default function OfflinePage() {
       </div>
       <h1 className="text-2xl font-bold mb-2">You are currently offline</h1>
       <p className="text-muted-foreground max-w-md mb-6">
-        SmartStudy AI requires an active internet connection to synchronize your study schedule and study tasks securely.
+        OUT-STAND requires an active internet connection to synchronize your study schedule and study tasks securely.
       </p>
       <Link
         href="/dashboard"

@@ -55,7 +55,7 @@ const TIER_LABELS: Record<SubscriptionTier, string> = {
 };
 
 const GREETING_TEXT =
-  "Hello! I'm your SmartStudy AI Tutor. Select an AI model, subject, and topic, choose your preferred explanation depth, and ask me anything about your coursework!";
+  "Hello! I'm your OUT-STAND AI Tutor. Select an AI model, subject, and topic, choose your preferred explanation depth, and ask me anything about your coursework!";
 
 // Tracks active session per user strictly in live SPA memory so tab switches preserve context,
 // while reloads or closing/reopening the app always open a fresh New Chat.

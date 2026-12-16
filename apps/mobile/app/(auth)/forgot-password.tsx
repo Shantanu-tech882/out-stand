@@ -131,7 +131,7 @@ export default function ForgotPasswordScreen() {
 
         {/* Header */}
         <View style={styles.header}>
-          <Text style={styles.brandTitle}>SmartStudy AI</Text>
+          <Text style={styles.brandTitle}>OUT-STAND</Text>
           <Text style={styles.screenTitle}>Reset Password</Text>
           <Text style={styles.subtitle}>
             Enter the email address associated with your account and we'll send

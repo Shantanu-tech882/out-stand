@@ -18,19 +18,24 @@ import {
   SAFE_CHECKOUT_ERROR,
   sanitizeBillingClientMessage,
 } from "@/lib/billing/client-error";
+import { isPaymentsEnabled } from "@/lib/billing/payments-config";
+import { PaymentsUnavailableBanner } from "@/components/billing/payments-unavailable-banner";
 import { useUserData } from "@/components/providers/user-data-provider";
 
 interface PricingClientProps {
   subscription: UserEntitlementStatus | null;
   entitlements: typeof SUBSCRIPTION_ENTITLEMENTS;
   creditPacks: CreditPack[];
+  paymentsEnabled?: boolean;
 }
 
 export function PricingClient({
   subscription,
   entitlements,
   creditPacks,
+  paymentsEnabled: paymentsEnabledProp,
 }: PricingClientProps) {
+  const paymentsEnabled = paymentsEnabledProp ?? isPaymentsEnabled();
   const router = useRouter();
   const { refreshSubscription, profile } = useUserData();
   const [currentSub, setCurrentSub] = useState<UserEntitlementStatus | null>(subscription);
@@ -56,7 +61,7 @@ export function PricingClient({
     : null;
 
   const handleSubscribe = async (tier: SubscriptionTier) => {
-    if (isPaidActive || tier === "FREE" || tier === activeTier) return;
+    if (!paymentsEnabled || isPaidActive || tier === "FREE" || tier === activeTier) return;
     setProcessingKey(`tier-${tier}`);
     setErrorMsg(null);
     setSuccessMsg(null);
@@ -83,7 +88,7 @@ export function PricingClient({
         amount: orderData.amount,
         currency: orderData.currency,
         keyId: orderData.keyId,
-        name: "SmartStudy AI",
+        name: "OUT-STAND",
         description: `Subscribe to ${tier} Plan`,
         userName: profile?.name || undefined,
       });
@@ -122,6 +127,7 @@ export function PricingClient({
   };
 
   const handleBuyCredits = async (pack: CreditPack) => {
+    if (!paymentsEnabled) return;
     setProcessingKey(`pack-${pack.id}`);
     setErrorMsg(null);
     setSuccessMsg(null);
@@ -148,7 +154,7 @@ export function PricingClient({
         amount: orderData.amount,
         currency: orderData.currency,
         keyId: orderData.keyId,
-        name: "SmartStudy AI",
+        name: "OUT-STAND",
         description: `${pack.credits} Extra AI Credits Pack`,
         userName: profile?.name || undefined,
       });
@@ -192,6 +198,8 @@ export function PricingClient({
         title="Upgrade your Study with"
         description="Choose the ideal plan for your academic goals or top up AI credits anytime."
       />
+
+      {!paymentsEnabled && <PaymentsUnavailableBanner />}
 
       {/* Notification Banners */}
       {successMsg && (
@@ -324,18 +332,26 @@ export function PricingClient({
                 <div className="pt-4 border-t border-border/50">
                   <Button
                     onClick={() => handleSubscribe(tier)}
-                    disabled={isPaidActive || isCurrent || tier === "FREE" || processingKey === `tier-${tier}`}
-                    variant={isCurrent ? "secondary" : isFeatured && !isPaidActive ? "primary" : "secondary"}
+                    disabled={
+                      isCurrent ||
+                      tier === "FREE" ||
+                      !paymentsEnabled ||
+                      isPaidActive ||
+                      processingKey === `tier-${tier}`
+                    }
+                    variant={isCurrent ? "secondary" : isFeatured && paymentsEnabled && !isPaidActive ? "primary" : "secondary"}
                     className="w-full"
                   >
                     {isCurrent
                       ? "Current Plan"
+                      : tier === "FREE"
+                      ? "Default Plan"
+                      : !paymentsEnabled
+                      ? "Temporarily Unavailable"
                       : isPaidActive
                       ? "Plan Locked"
                       : processingKey === `tier-${tier}`
                       ? "Processing..."
-                      : tier === "FREE"
-                      ? "Default Plan"
                       : `Subscribe to ${tier}`}
                   </Button>
                 </div>
@@ -389,12 +405,16 @@ export function PricingClient({
 
               <Button
                 size="sm"
-                variant={pack.popular ? "primary" : "secondary"}
+                variant={pack.popular && paymentsEnabled ? "primary" : "secondary"}
                 onClick={() => handleBuyCredits(pack)}
-                disabled={processingKey === `pack-${pack.id}`}
+                disabled={!paymentsEnabled || processingKey === `pack-${pack.id}`}
                 className="w-full"
               >
-                {processingKey === `pack-${pack.id}` ? "Processing..." : `Buy for ₹${pack.priceInr}`}
+                {!paymentsEnabled
+                  ? "Temporarily Unavailable"
+                  : processingKey === `pack-${pack.id}`
+                  ? "Processing..."
+                  : `Buy for ₹${pack.priceInr}`}
               </Button>
             </Card>
           ))}

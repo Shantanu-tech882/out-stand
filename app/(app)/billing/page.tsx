@@ -4,6 +4,7 @@ import { getUserSubscription } from "@/lib/ai/subscription-engine";
 import { getUserPaymentHistory } from "@/lib/billing/payment-service";
 import { prisma } from "@/lib/prisma";
 import { SUBSCRIPTION_ENTITLEMENTS, CREDIT_PACKS } from "@/lib/ai/model-registry";
+import { isPaymentsEnabled } from "@/lib/billing/payments-config";
 import { BillingClient } from "./billing-client";
 
 export default async function BillingPage() {
@@ -49,6 +50,7 @@ export default async function BillingPage() {
       totalCreditsConsumed={usageSummary._sum.creditsUsed || 0}
       entitlements={SUBSCRIPTION_ENTITLEMENTS}
       creditPacks={CREDIT_PACKS}
+      paymentsEnabled={isPaymentsEnabled()}
     />
   );
 }

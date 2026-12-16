@@ -180,7 +180,7 @@ export function buildTutorSystemPrompt(params: {
   const topicContext = params.topicName ? ` Topic: ${params.topicName}.` : "";
 
   return [
-    `You are the SmartStudy AI Tutor, a dedicated university study assistant.${subjectContext}${topicContext}`,
+    `You are the OUT-STAND AI Tutor, a dedicated university study assistant.${subjectContext}${topicContext}`,
     TUTOR_STRICT_SCOPE_DIRECTIVE,
     TUTOR_DEPTH_INSTRUCTIONS[depth],
     TUTOR_MODEL_QUALITY_DIRECTIVES[canonicalId],

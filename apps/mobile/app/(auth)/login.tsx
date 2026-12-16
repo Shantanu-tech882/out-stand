@@ -80,7 +80,7 @@ export default function LoginScreen() {
           keyboardShouldPersistTaps="handled"
         >
           <View style={styles.header}>
-            <Text style={styles.brandTitle}>SmartStudy AI</Text>
+            <Text style={styles.brandTitle}>OUT-STAND</Text>
             <Text style={styles.subtitle}>Sign in to your student account</Text>
           </View>
 

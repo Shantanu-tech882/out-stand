@@ -84,7 +84,7 @@ export default function SignupScreen() {
           keyboardShouldPersistTaps="handled"
         >
           <View style={styles.header}>
-            <Text style={styles.brandTitle}>SmartStudy AI</Text>
+            <Text style={styles.brandTitle}>OUT-STAND</Text>
             <Text style={styles.subtitle}>Create your student account</Text>
           </View>
 

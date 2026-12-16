@@ -2,6 +2,11 @@ import { NextResponse } from "next/server";
 import { getAuthenticatedUser } from "@/lib/firebase/auth-helper";
 import { createPaymentOrder } from "@/lib/billing/payment-service";
 import {
+  isPaymentsEnabled,
+  PAYMENTS_UNAVAILABLE_CODE,
+  PAYMENTS_UNAVAILABLE_MESSAGE,
+} from "@/lib/billing/payments-config";
+import {
   checkRateLimit,
   createRateLimitResponse,
   RATE_LIMIT_POLICIES,
@@ -15,6 +20,16 @@ export async function POST(request: Request) {
 
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    if (!isPaymentsEnabled()) {
+      return NextResponse.json(
+        {
+          error: PAYMENTS_UNAVAILABLE_MESSAGE,
+          code: PAYMENTS_UNAVAILABLE_CODE,
+        },
+        { status: 503 }
+      );
     }
 
     const rateLimit = await checkRateLimit(

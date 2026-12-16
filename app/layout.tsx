@@ -21,13 +21,30 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: "SmartStudy AI — Personalized Study Planner",
+  title: {
+    default: "OUT-STAND — Personalized Study Planner",
+    template: "%s | OUT-STAND",
+  },
+  applicationName: "OUT-STAND",
   description:
     "AI-powered personalized study planner for college and university students. Organize subjects, track progress, and optimize your study schedule.",
+  openGraph: {
+    title: "OUT-STAND — Personalized Study Planner",
+    description:
+      "AI-powered personalized study planner for college and university students. Organize subjects, track progress, and optimize your study schedule.",
+    siteName: "OUT-STAND",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "OUT-STAND — Personalized Study Planner",
+    description:
+      "AI-powered personalized study planner for college and university students.",
+  },
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
-    title: "SmartStudy AI",
+    title: "OUT-STAND",
   },
 };
 

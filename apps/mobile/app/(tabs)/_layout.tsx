@@ -69,7 +69,7 @@ export default function TabLayout() {
         name="index"
         options={{
           title: "Home",
-          headerTitle: "SmartStudy AI",
+          headerTitle: "OUT-STAND",
           headerShown: true,
           tabBarLabel: "Home",
           tabBarIcon: ({ focused }) => (

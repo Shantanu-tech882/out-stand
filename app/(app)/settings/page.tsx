@@ -17,6 +17,7 @@ import { UserAvatar } from "@/components/ui/user-avatar";
 import { AvatarPickerModal } from "@/components/ui/avatar-picker-modal";
 import { clearNotificationCache } from "@/components/layout/notification-center";
 import { clearUserDataCache } from "@/components/providers/user-data-provider";
+import { isPaymentsEnabled } from "@/lib/billing/payments-config";
 import {
   getStoredAvatar,
   getStoredAvatarSync,
@@ -26,6 +27,7 @@ import {
 export default function SettingsPage() {
   const router = useRouter();
   const { theme, setTheme } = useTheme();
+  const paymentsEnabled = isPaymentsEnabled();
   const [mounted, setMounted] = useState(false);
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [userName, setUserName] = useState<string | null>(null);
@@ -182,14 +184,23 @@ export default function SettingsPage() {
                 Billing & Credits
               </Button>
             </Link>
-            <Link href="/pricing">
-              <Button variant="primary" className="gap-2">
+            {paymentsEnabled ? (
+              <Link href="/pricing">
+                <Button variant="primary" className="gap-2">
+                  <span className="material-symbols-outlined text-lg">
+                    upgrade
+                  </span>
+                  Upgrade Plan
+                </Button>
+              </Link>
+            ) : (
+              <Button variant="secondary" disabled className="gap-2">
                 <span className="material-symbols-outlined text-lg">
                   upgrade
                 </span>
-                Upgrade Plan
+                Temporarily Unavailable
               </Button>
-            </Link>
+            )}
             <Link href="/settings/ai-usage">
               <Button variant="secondary" className="gap-2">
                 <span className="material-symbols-outlined text-lg">

@@ -307,7 +307,7 @@ export default function ResetPasswordScreen() {
       >
         {/* Header */}
         <View style={styles.header}>
-          <Text style={styles.brandTitle}>SmartStudy AI</Text>
+          <Text style={styles.brandTitle}>OUT-STAND</Text>
           <Text style={styles.screenTitle}>Set New Password</Text>
           <Text style={styles.subtitle}>
             {accountEmail

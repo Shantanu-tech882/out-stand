@@ -1,4 +1,4 @@
-export const APP_NAME = "SmartStudy AI";
+export const APP_NAME = "OUT-STAND";
 export const APP_TAGLINE = "Personalized Learning";
 
 export interface NavItem {
