@@ -8,9 +8,11 @@
   ],
   "scripts": {
     "dev": "next dev -H 0.0.0.0",
+    "postinstall": "prisma generate",
     "build": "prisma generate && next build",
     "start": "next start",
     "lint": "eslint .",
+    "test:ci": "tsx scripts/run-ci-tests.ts",
     "test:credit-accounting": "tsx tests/concurrency/credit-accounting.test.ts",
     "test:firebase-foundation": "tsx tests/firebase/foundation.test.ts",
     "test:server-auth-abstraction": "tsx tests/firebase/server-auth-abstraction.test.ts",

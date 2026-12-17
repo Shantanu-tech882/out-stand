@@ -1,0 +1,15 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "installCommand": "npm ci",
+  "buildCommand": "npm run build",
+  "crons": [
+    {
+      "path": "/api/cron/reconcile-credits",
+      "schedule": "0 2 * * *"
+    },
+    {
+      "path": "/api/cron/billing",
+      "schedule": "0 3 * * *"
+    }
+  ]
+}

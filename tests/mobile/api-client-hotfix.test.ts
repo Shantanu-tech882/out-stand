@@ -118,7 +118,7 @@ async function runAllTests() {
   // TEST 7: AddSubjectModal Loading Reset
   await runTest("7. AddSubjectModal always resets loading state in finally block", () => {
     const modalPath = path.resolve(MOBILE_DIR, "components/subjects/AddSubjectModal.tsx");
-    const content = fs.readFileSync(modalPath, "utf8");
+    const content = fs.readFileSync(modalPath, "utf8").replace(/\r\n/g, "\n");
 
     assert.ok(
       content.includes("setLoading(true)") && content.includes("finally {\n      setLoading(false);\n    }"),
