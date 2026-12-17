@@ -3,6 +3,11 @@ import { getAuthenticatedUser } from "@/lib/firebase/auth-helper";
 import { prisma } from "@/lib/prisma";
 import { triggerSpacedRepetitionOnCompletion } from "@/lib/spaced-repetition";
 import { addXpAndCheckAchievements } from "@/lib/gamification";
+import {
+  checkRateLimit,
+  createRateLimitResponse,
+  RATE_LIMIT_POLICIES,
+} from "@/lib/rate-limiter";
 
 const MAX_SESSION_MINUTES = 1440;
 
@@ -29,6 +34,14 @@ export async function POST(request: Request) {
 
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const rateLimit = await checkRateLimit(
+      `user:${user.id}:study_write`,
+      RATE_LIMIT_POLICIES.STUDY_WRITE
+    );
+    if (!rateLimit.allowed) {
+      return createRateLimitResponse(rateLimit);
     }
 
     let body: Record<string, unknown>;

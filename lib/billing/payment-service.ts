@@ -877,12 +877,37 @@ export async function verifyAndProcessPayment(params: VerifyPaymentParams) {
   };
 }
 
+export interface PublicPaymentHistoryItem {
+  id: string;
+  type: string;
+  tier: string | null;
+  creditsPurchased: number | null;
+  amount: number;
+  currency: string;
+  status: string;
+  providerOrderId: string | null;
+  createdAt: Date;
+}
+
 /**
- * Fetches user payment history.
+ * Fetches user payment history using a strict field projection (omitting raw metadata and provider payment secrets/tokens).
  */
-export async function getUserPaymentHistory(userId: string) {
+export async function getUserPaymentHistory(
+  userId: string
+): Promise<PublicPaymentHistoryItem[]> {
   return prisma.payment.findMany({
     where: { userId },
+    select: {
+      id: true,
+      type: true,
+      tier: true,
+      creditsPurchased: true,
+      amount: true,
+      currency: true,
+      status: true,
+      providerOrderId: true,
+      createdAt: true,
+    },
     orderBy: { createdAt: "desc" },
     take: 20,
   });

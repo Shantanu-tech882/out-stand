@@ -4,7 +4,10 @@ import { calculateDailyMetrics } from "@/lib/daily-metrics";
 import { calculateAdvancedAnalytics } from "@/lib/analytics-engine";
 import { generateSmartRecommendations } from "@/lib/smart-recommendations";
 import { getOrCreateGamificationProfile } from "@/lib/gamification";
-import { getUserSubscription } from "@/lib/ai/subscription-engine";
+import {
+  getUserSubscription,
+  toClientSubscriptionDTO,
+} from "@/lib/ai/subscription-engine";
 import { DashboardClient } from "./dashboard-client";
 
 export default async function DashboardPage() {
@@ -37,7 +40,7 @@ export default async function DashboardPage() {
       analytics={analytics}
       recommendations={recommendations}
       streakDays={gamification.streakDays}
-      subscription={subscription}
+      subscription={subscription ? toClientSubscriptionDTO(subscription) : undefined}
     />
   );
 }

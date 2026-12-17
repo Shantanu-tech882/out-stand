@@ -39,6 +39,39 @@ export interface UserEntitlementStatus {
   isAdmin?: boolean;
 }
 
+export interface ClientSubscriptionDTO {
+  tier: SubscriptionTier;
+  monthlyCredits: number;
+  extraCredits: number;
+  creditsUsed: number;
+  creditsRemaining: number;
+  renewsAt: Date;
+  isAdmin?: boolean;
+}
+
+export function toClientSubscriptionDTO(
+  sub: Pick<
+    UserEntitlementStatus,
+    | "tier"
+    | "monthlyCredits"
+    | "extraCredits"
+    | "creditsUsed"
+    | "creditsRemaining"
+    | "renewsAt"
+    | "isAdmin"
+  >
+): ClientSubscriptionDTO {
+  return {
+    tier: sub.tier,
+    monthlyCredits: sub.monthlyCredits,
+    extraCredits: sub.extraCredits,
+    creditsUsed: sub.creditsUsed,
+    creditsRemaining: sub.creditsRemaining,
+    renewsAt: sub.renewsAt,
+    isAdmin: Boolean(sub.isAdmin),
+  };
+}
+
 export type DbClientOrTx = PrismaClient | Prisma.TransactionClient;
 
 export interface GetUserSubscriptionOptions {

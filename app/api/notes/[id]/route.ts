@@ -71,8 +71,10 @@ export async function PATCH(
       return parsedBody.response;
     }
 
-    const { title, content, subjectId, topicId, summary, keyConcepts } =
+    const { title, content, subjectId: rawSubjectId, topicId: rawTopicId, summary, keyConcepts } =
       parsedBody.data as Record<string, any>;
+    const subjectId = rawSubjectId === "" ? null : rawSubjectId;
+    const topicId = rawTopicId === "" ? null : rawTopicId;
 
     if (backend.kind === "firebase") {
       const existing = await getFirebaseNoteForApi(backend.context, noteId);
@@ -117,8 +119,8 @@ export async function PATCH(
       } = {};
       if (typeof title === "string" && title.trim()) changes.title = title.trim();
       if (typeof content === "string") changes.content = content;
-      if (subjectId !== undefined) changes.subjectId = subjectId ?? null;
-      if (topicId !== undefined) changes.topicId = topicId ?? null;
+      if (rawSubjectId !== undefined) changes.subjectId = subjectId ?? null;
+      if (rawTopicId !== undefined) changes.topicId = topicId ?? null;
       if (summary !== undefined) changes.summary = summary;
       if (keyConcepts !== undefined) changes.keyConcepts = keyConcepts;
 
@@ -174,8 +176,8 @@ export async function PATCH(
     const updateData: Record<string, unknown> = {};
     if (typeof title === "string" && title.trim()) updateData.title = title.trim();
     if (typeof content === "string") updateData.content = content;
-    if (subjectId !== undefined) updateData.subjectId = subjectId;
-    if (topicId !== undefined) updateData.topicId = topicId;
+    if (rawSubjectId !== undefined) updateData.subjectId = subjectId ?? null;
+    if (rawTopicId !== undefined) updateData.topicId = topicId ?? null;
     if (summary !== undefined) updateData.summary = summary;
     if (keyConcepts !== undefined) updateData.keyConcepts = keyConcepts;
 

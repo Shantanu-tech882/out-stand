@@ -8,6 +8,12 @@ import {
   isFirebaseSqlConnectReviewsEnabled,
   updateFirebaseReviewTopicForApi,
 } from "@/lib/firebase/review-data";
+import {
+  checkRateLimit,
+  createRateLimitResponse,
+  RATE_LIMIT_POLICIES,
+} from "@/lib/rate-limiter";
+import { parseJsonObject } from "@/lib/validations/api-requests";
 
 export const dynamic = "force-dynamic";
 
@@ -77,8 +83,19 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const body = await request.json();
-    const { topicId } = body;
+    const rateLimit = await checkRateLimit(
+      `user:${user.id}:study_write`,
+      RATE_LIMIT_POLICIES.STUDY_WRITE
+    );
+    if (!rateLimit.allowed) {
+      return createRateLimitResponse(rateLimit);
+    }
+
+    const parsedBody = await parseJsonObject(request);
+    if (!parsedBody.ok) {
+      return parsedBody.response;
+    }
+    const { topicId } = parsedBody.data;
 
     if (!topicId || typeof topicId !== "string") {
       return NextResponse.json(

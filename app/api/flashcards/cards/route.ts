@@ -9,6 +9,11 @@ import { getFirebaseDataConnectContext } from "@/lib/firebase/data-connect";
 import { deleteUserFlashcardCard } from "@/lib/study/content-deletion";
 import { prisma } from "@/lib/prisma";
 import { parseOptionalId } from "@/lib/validations/api-requests";
+import {
+  checkRateLimit,
+  createRateLimitResponse,
+  RATE_LIMIT_POLICIES,
+} from "@/lib/rate-limiter";
 
 export const dynamic = "force-dynamic";
 
@@ -29,6 +34,14 @@ export async function POST(request: Request) {
     const { user } = await getAuthenticatedUser(request);
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const rateLimit = await checkRateLimit(
+      `user:${user.id}:study_write`,
+      RATE_LIMIT_POLICIES.STUDY_WRITE
+    );
+    if (!rateLimit.allowed) {
+      return createRateLimitResponse(rateLimit);
     }
 
     const body = await request.json().catch(() => null);
@@ -174,6 +187,14 @@ export async function DELETE(request: Request) {
     const { user } = await getAuthenticatedUser(request);
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const rateLimit = await checkRateLimit(
+      `user:${user.id}:study_write`,
+      RATE_LIMIT_POLICIES.STUDY_WRITE
+    );
+    if (!rateLimit.allowed) {
+      return createRateLimitResponse(rateLimit);
     }
 
     const { searchParams } = new URL(request.url);

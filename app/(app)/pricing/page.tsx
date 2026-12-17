@@ -1,5 +1,8 @@
 import { getAuthenticatedUser } from "@/lib/firebase/auth-helper";
-import { getUserSubscription } from "@/lib/ai/subscription-engine";
+import {
+  getUserSubscription,
+  toClientSubscriptionDTO,
+} from "@/lib/ai/subscription-engine";
 import { SUBSCRIPTION_ENTITLEMENTS, CREDIT_PACKS } from "@/lib/ai/model-registry";
 import { isPaymentsEnabled } from "@/lib/billing/payments-config";
 import { PricingClient } from "./pricing-client";
@@ -16,7 +19,7 @@ export default async function PricingPage() {
 
   return (
     <PricingClient
-      subscription={subscription}
+      subscription={subscription ? toClientSubscriptionDTO(subscription) : null}
       entitlements={SUBSCRIPTION_ENTITLEMENTS}
       creditPacks={CREDIT_PACKS}
       paymentsEnabled={isPaymentsEnabled()}

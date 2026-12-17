@@ -1,6 +1,9 @@
 import { redirect } from "next/navigation";
 import { getAuthenticatedUser } from "@/lib/firebase/auth-helper";
-import { getUserSubscription } from "@/lib/ai/subscription-engine";
+import {
+  getUserSubscription,
+  toClientSubscriptionDTO,
+} from "@/lib/ai/subscription-engine";
 import { getUserPaymentHistory } from "@/lib/billing/payment-service";
 import { prisma } from "@/lib/prisma";
 import { SUBSCRIPTION_ENTITLEMENTS, CREDIT_PACKS } from "@/lib/ai/model-registry";
@@ -44,7 +47,7 @@ export default async function BillingPage() {
 
   return (
     <BillingClient
-      subscription={subscription}
+      subscription={toClientSubscriptionDTO(subscription)}
       paymentHistory={paymentHistory}
       totalRequests={usageSummary._sum.requestCount || 0}
       totalCreditsConsumed={usageSummary._sum.creditsUsed || 0}

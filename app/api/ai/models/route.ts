@@ -2,6 +2,11 @@ import { NextResponse } from "next/server";
 import { getAuthenticatedUser } from "@/lib/firebase/auth-helper";
 import { getActiveModels, isTierAuthorized } from "@/lib/ai/model-registry";
 import { getUserSubscription } from "@/lib/ai/subscription-engine";
+import {
+  checkRateLimit,
+  createRateLimitResponse,
+  RATE_LIMIT_POLICIES,
+} from "@/lib/rate-limiter";
 
 export const dynamic = "force-dynamic";
 
@@ -11,6 +16,14 @@ export async function GET(request: Request) {
 
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const rateLimit = await checkRateLimit(
+      `user:${user.id}:read:ai_models`,
+      RATE_LIMIT_POLICIES.API_READ
+    );
+    if (!rateLimit.allowed) {
+      return createRateLimitResponse(rateLimit);
     }
 
     const sub = await getUserSubscription(user.id, user.email, { isEmailVerified: user.emailVerified });

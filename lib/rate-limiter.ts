@@ -62,6 +62,9 @@ export const RATE_LIMIT_POLICIES = {
 
   // Heavy analytics aggregation reads: 30 requests per minute per user
   ANALYTICS_READ: { limit: 30, windowMs: 60_000 } as const,
+
+  // Standard authenticated read endpoints: 60 requests per minute per user
+  API_READ: { limit: 60, windowMs: 60_000 } as const,
 } as const;
 
 /**
@@ -361,7 +364,11 @@ export async function checkRateLimit(
   } else if (isProd) {
     const redisStore = new UpstashRedisRateLimiterStore();
     if (!redisStore.isConfigured()) {
-      if (process.env.ENFORCE_REDIS_RATE_LIMIT === "true") {
+      const enforceRedis = process.env.ENFORCE_REDIS_RATE_LIMIT === "true";
+      const allowMemoryFallback =
+        process.env.ALLOW_IN_MEMORY_RATE_LIMIT === "true" && !enforceRedis;
+
+      if (!allowMemoryFallback) {
         console.error("[RATE-LIMITER] Redis is not configured in production. Failing closed.");
         return {
           allowed: false,
@@ -376,7 +383,7 @@ export async function checkRateLimit(
 
       if (!hasWarnedNoRedis) {
         console.warn(
-          "[RATE-LIMITER] Upstash Redis not configured. Falling back to in-memory rate limiter with 5,000 key cap."
+          "[RATE-LIMITER] Upstash Redis not configured; ALLOW_IN_MEMORY_RATE_LIMIT=true enabled."
         );
         hasWarnedNoRedis = true;
       }

@@ -11,6 +11,7 @@ import {
   createRateLimitResponse,
   RATE_LIMIT_POLICIES,
 } from "@/lib/rate-limiter";
+import { parseJsonObject } from "@/lib/validations/api-requests";
 
 export const dynamic = "force-dynamic";
 
@@ -40,10 +41,17 @@ export async function POST(request: Request) {
       return createRateLimitResponse(rateLimit);
     }
 
-    const body = await request.json();
-    const { type, tier, creditPackId } = body;
+    const parsedBody = await parseJsonObject(request);
+    if (!parsedBody.ok) {
+      return parsedBody.response;
+    }
+    const { type, tier, creditPackId } = parsedBody.data as {
+      type?: unknown;
+      tier?: unknown;
+      creditPackId?: unknown;
+    };
 
-    if (!type || !["SUBSCRIPTION", "CREDIT_PACK"].includes(type)) {
+    if (typeof type !== "string" || !["SUBSCRIPTION", "CREDIT_PACK"].includes(type)) {
       return NextResponse.json(
         { error: "Valid type (SUBSCRIPTION or CREDIT_PACK) is required." },
         { status: 400 }
@@ -52,9 +60,9 @@ export async function POST(request: Request) {
 
     const order = await createPaymentOrder({
       userId: user.id,
-      type,
-      tier,
-      creditPackId,
+      type: type as "SUBSCRIPTION" | "CREDIT_PACK",
+      tier: typeof tier === "string" ? (tier as any) : undefined,
+      creditPackId: typeof creditPackId === "string" ? creditPackId : undefined,
     });
 
     return NextResponse.json(order);

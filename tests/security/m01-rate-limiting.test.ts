@@ -282,9 +282,10 @@ async function main() {
       delete process.env.UPSTASH_REDIS_REST_TOKEN;
       __setRateLimiterStore(null);
 
-      // Case A: Redis unconfigured in production with ENFORCE_REDIS_RATE_LIMIT -> fail closed with 503
-      process.env.ENFORCE_REDIS_RATE_LIMIT = "true";
-      const unconfResult = await checkRateLimit("user:prod_user_enforced", { limit: 5, windowMs: 60_000 });
+      // Case A: Redis unconfigured in production -> fails closed with 503 by default
+      delete process.env.ENFORCE_REDIS_RATE_LIMIT;
+      delete process.env.ALLOW_IN_MEMORY_RATE_LIMIT;
+      const unconfResult = await checkRateLimit("user:prod_user_default_fail_closed", { limit: 5, windowMs: 60_000 });
       assert.strictEqual(unconfResult.allowed, false);
       assert.strictEqual(unconfResult.status, 503);
       assert.strictEqual(unconfResult.error, "Service is temporarily unavailable. Please try again in a moment.");
@@ -294,12 +295,20 @@ async function main() {
       const unconfJson = await unconfResp.json();
       assert.strictEqual(unconfJson.error, "Service is temporarily unavailable. Please try again in a moment.");
       assert.ok(!/rate\s*limit|redis|upstash/i.test(unconfJson.error));
-      delete process.env.ENFORCE_REDIS_RATE_LIMIT;
 
-      // Case A2: Redis unconfigured in production without ENFORCE_REDIS_RATE_LIMIT -> fallback to in-memory store
+      // Case A2: Explicit ALLOW_IN_MEMORY_RATE_LIMIT="true" permits in-memory fallback when ENFORCE_REDIS_RATE_LIMIT is not true
+      process.env.ALLOW_IN_MEMORY_RATE_LIMIT = "true";
       const fallbackResult = await checkRateLimit("user:prod_user_fallback", { limit: 5, windowMs: 60_000 });
-      assert.strictEqual(fallbackResult.allowed, true, "Must fall back to in-memory store when Redis is unconfigured");
+      assert.strictEqual(fallbackResult.allowed, true, "Must allow in-memory fallback only when ALLOW_IN_MEMORY_RATE_LIMIT=true");
       assert.strictEqual(fallbackResult.remaining, 4);
+
+      // Case A3: ENFORCE_REDIS_RATE_LIMIT="true" overrides ALLOW_IN_MEMORY_RATE_LIMIT and fails closed
+      process.env.ENFORCE_REDIS_RATE_LIMIT = "true";
+      const enforcedResult = await checkRateLimit("user:prod_user_enforced", { limit: 5, windowMs: 60_000 });
+      assert.strictEqual(enforcedResult.allowed, false);
+      assert.strictEqual(enforcedResult.status, 503);
+      delete process.env.ENFORCE_REDIS_RATE_LIMIT;
+      delete process.env.ALLOW_IN_MEMORY_RATE_LIMIT;
 
       // Case B: Redis throws runtime connection / network exception -> fail closed with 503
       const brokenStore: RateLimiterStore = {

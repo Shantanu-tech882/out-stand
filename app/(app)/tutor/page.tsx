@@ -1,7 +1,10 @@
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { getAuthenticatedUser } from "@/lib/firebase/auth-helper";
-import { getUserSubscription } from "@/lib/ai/subscription-engine";
+import {
+  getUserSubscription,
+  toClientSubscriptionDTO,
+} from "@/lib/ai/subscription-engine";
 import { listUserTutorSessions } from "@/lib/ai/tutor-sessions";
 import { TutorClient } from "./tutor-client";
 
@@ -52,7 +55,7 @@ export default async function TutorPage() {
     <TutorClient
       userId={user.id}
       initialSubjects={subjects}
-      initialSubscription={subscription}
+      initialSubscription={toClientSubscriptionDTO(subscription)}
       initialSessions={initialSessions}
     />
   );

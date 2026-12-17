@@ -15,6 +15,11 @@ import {
 } from "@/lib/firebase/schedule-data";
 import { getFirebaseDataConnectContext } from "@/lib/firebase/data-connect";
 import { cleanupReplacedSubjectsDependentsInTx } from "@/lib/study/study-task-cleanup";
+import {
+  checkRateLimit,
+  createRateLimitResponse,
+  RATE_LIMIT_POLICIES,
+} from "@/lib/rate-limiter";
 
 export async function GET(request: Request) {
   try {
@@ -22,6 +27,14 @@ export async function GET(request: Request) {
 
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const rateLimit = await checkRateLimit(
+      `user:${user.id}:read:onboarding`,
+      RATE_LIMIT_POLICIES.API_READ
+    );
+    if (!rateLimit.allowed) {
+      return createRateLimitResponse(rateLimit);
     }
 
     const [profile, subjects, initialSchedule] = await Promise.all([
@@ -107,6 +120,14 @@ export async function POST(request: Request) {
 
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const rateLimit = await checkRateLimit(
+      `user:${user.id}:study_write`,
+      RATE_LIMIT_POLICIES.STUDY_WRITE
+    );
+    if (!rateLimit.allowed) {
+      return createRateLimitResponse(rateLimit);
     }
 
     let body: any;

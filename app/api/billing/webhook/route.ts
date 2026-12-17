@@ -71,7 +71,7 @@ export async function POST(request: Request) {
     const rawBody = await request.text();
     const signature = request.headers.get("x-razorpay-signature");
 
-    const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET;
+    const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET?.trim();
 
     // Fail closed: Webhook secret must be configured strictly (no fallback to API secret)
     if (!webhookSecret) {

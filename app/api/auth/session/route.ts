@@ -44,22 +44,61 @@ export interface SessionRouteOptions {
   getOnboardingStatus?: (userId: string) => Promise<boolean>;
 }
 
-function isSecureRequest(request?: Request): boolean {
-  if (!request) return false;
+function extractRequestHostname(request?: Request): string {
+  if (!request) return "";
 
-  // 1. Check standard reverse proxy header (Cloudflare, Vercel, Nginx, AWS ALB)
-  const proto = request.headers.get("x-forwarded-proto");
-  if (proto) {
-    return proto.toLowerCase() === "https";
+  const hostHeader = request.headers.get("host")?.trim();
+  if (hostHeader) {
+    if (hostHeader.startsWith("[")) {
+      const endBracket = hostHeader.indexOf("]");
+      if (endBracket !== -1) {
+        return hostHeader.slice(0, endBracket + 1).toLowerCase();
+      }
+    }
+    return hostHeader.split(":")[0].trim().toLowerCase();
   }
 
-  // 2. Check URL protocol
   try {
-    const url = new URL(request.url);
-    if (url.protocol === "https:") {
+    return new URL(request.url).hostname.toLowerCase();
+  } catch {
+    return "";
+  }
+}
+
+export function isSecureRequest(request?: Request): boolean {
+  const isProd = process.env.NODE_ENV === "production";
+
+  if (request) {
+    // 1. Check standard reverse proxy header (split comma-separated proxy chains)
+    const proto = request.headers.get("x-forwarded-proto");
+    if (proto) {
+      const firstProto = proto.split(",")[0]?.trim().toLowerCase();
+      if (firstProto === "https") {
+        return true;
+      }
+    }
+
+    // 2. Check URL protocol
+    try {
+      const url = new URL(request.url);
+      if (url.protocol === "https:") {
+        return true;
+      }
+    } catch {}
+  }
+
+  // 3. In production, enforce Secure unless running on local loopback host
+  if (isProd) {
+    const hostname = extractRequestHostname(request);
+    if (
+      hostname !== "localhost" &&
+      hostname !== "127.0.0.1" &&
+      hostname !== "[::1]" &&
+      hostname !== "::1"
+    ) {
       return true;
     }
-  } catch {}
+  }
 
   return false;
 }

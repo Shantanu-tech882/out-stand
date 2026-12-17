@@ -23,6 +23,8 @@ import {
   parseOptionalId,
 } from "@/lib/validations/api-requests";
 
+export const MAX_SUMMARIZE_NOTE_CHARS = 30_000;
+
 export async function POST(request: Request) {
   let userId = "";
   let modelId = "fast";
@@ -64,6 +66,15 @@ export async function POST(request: Request) {
     if (!content || typeof content !== "string" || !content.trim()) {
       return NextResponse.json(
         { error: "Note content is required." },
+        { status: 400 }
+      );
+    }
+
+    if (content.length > MAX_SUMMARIZE_NOTE_CHARS) {
+      return NextResponse.json(
+        {
+          error: `Note content must be at most ${MAX_SUMMARIZE_NOTE_CHARS.toLocaleString()} characters.`,
+        },
         { status: 400 }
       );
     }
