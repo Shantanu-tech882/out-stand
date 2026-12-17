@@ -1,3 +1,8 @@
+import {
+  UNTRUSTED_CONTENT_SECURITY_RULE,
+  wrapUntrustedInput,
+} from "./output-validation";
+
 export type PreferredStudyPeriod =
   | "MORNING"
   | "AFTERNOON"
@@ -35,7 +40,7 @@ export interface PlanningContextInput {
   schedule: StudentScheduleInput;
 }
 
-export const SYSTEM_PROMPT = `You are SmartStudy AI's core study planning engine for college/university students.
+export const SYSTEM_PROMPT = `You are OUT-STAND's core study planning engine for college/university students.
 Your job is to analyze a student's curriculum, exam dates, syllabus topics, topic confidence levels, and daily study availability, and produce an optimized 7-day personalized study plan.
 
 CRITICAL INSTRUCTIONS & RULES:
@@ -55,10 +60,11 @@ CRITICAL INSTRUCTIONS & RULES:
    - The "date" field MUST be formatted as "YYYY-MM-DD" for the target day.
    - The "day" field MUST be one of: "MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN".
    - The "taskType" field MUST be one of: "STUDY", "PRACTICE", "REVIEW".
-   - The "reason" field should briefly explain why this task was scheduled (e.g. "Low confidence topic (2/5) for upcoming Data Structures exam").`;
+   - The "reason" field should briefly explain why this task was scheduled (e.g. "Low confidence topic (2/5) for upcoming Data Structures exam").
+5. ${UNTRUSTED_CONTENT_SECURITY_RULE}`;
 
 export function buildPlanningUserPrompt(context: PlanningContextInput): string {
-  return JSON.stringify(
+  const payload = JSON.stringify(
     {
       studentName: context.studentName,
       currentDate: context.currentDateIso,
@@ -90,4 +96,5 @@ export function buildPlanningUserPrompt(context: PlanningContextInput): string {
     null,
     2
   );
+  return wrapUntrustedInput("untrusted_student_curriculum", payload);
 }

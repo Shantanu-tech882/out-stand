@@ -1,35 +1,41 @@
+import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { createClient } from "@/lib/supabase/server";
+import { getFirebaseNotesForApi, resolveNotesApiBackend } from "@/lib/firebase/note-data";
+import { getFirebaseSubjectsForApi, resolveSubjectApiBackend } from "@/lib/firebase/subject-data";
 import { NotesClient } from "./notes-client";
 
 export default async function NotesPage() {
-  const supabase = createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const [notesBackend, subjectsBackend] = await Promise.all([
+    resolveNotesApiBackend(),
+    resolveSubjectApiBackend(),
+  ]);
+
+  if (notesBackend.kind === "unauthorized") {
+    redirect("/login");
+  }
 
   let notes: any[] = [];
   let subjects: any[] = [];
-
-  if (user) {
-    try {
-      const [dbNotes, dbSubjects] = await Promise.all([
-        prisma.note.findMany({
-          where: { userId: user.id },
+  try {
+    const notesRequest = notesBackend.kind === "firebase"
+      ? getFirebaseNotesForApi(notesBackend.context)
+      : prisma.note.findMany({
+          where: { userId: notesBackend.userId },
           orderBy: { updatedAt: "desc" },
-        }),
-        prisma.subject.findMany({
-          where: { userId: user.id },
-          include: { topics: true },
-          orderBy: { name: "asc" },
-        }),
-      ]);
-      notes = dbNotes;
-      subjects = dbSubjects;
-    } catch (err) {
-      console.warn("NotesPage: Parallel query failed:", err);
-    }
+          take: 100,
+        });
+    const subjectsRequest = subjectsBackend.kind === "firebase"
+      ? getFirebaseSubjectsForApi(subjectsBackend.context)
+      : subjectsBackend.kind === "prisma"
+        ? prisma.subject.findMany({
+            where: { userId: subjectsBackend.userId },
+            include: { topics: true },
+            orderBy: { name: "asc" },
+          })
+        : Promise.resolve([]);
+    [notes, subjects] = await Promise.all([notesRequest, subjectsRequest]);
+  } catch (err) {
+    console.warn("NotesPage: Parallel query failed:", err);
   }
-
   return <NotesClient initialNotes={notes} subjects={subjects} />;
 }

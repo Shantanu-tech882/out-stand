@@ -10,7 +10,6 @@ export default function DashboardLoading() {
         <div className="flex items-center gap-3">
           <div className="h-12 w-28 bg-card border border-border/50 rounded-xl" />
           <div className="h-12 w-24 bg-card border border-border/50 rounded-xl" />
-          <div className="h-12 w-24 bg-card border border-border/50 rounded-xl" />
         </div>
       </div>
 

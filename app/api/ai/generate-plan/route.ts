@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getAuthenticatedUser } from "@/lib/supabase/auth-helper";
+import { getAuthenticatedUser } from "@/lib/firebase/auth-helper";
 import { prisma } from "@/lib/prisma";
 import { getAIProvider } from "@/lib/ai/providers/factory";
 import { AIProviderError } from "@/lib/ai/providers/types";
@@ -9,16 +9,32 @@ import {
   settleCreditReservation,
   releaseCreditReservation,
 } from "@/lib/ai/credit-engine";
+import {
+  isKnownOrLegacyModelId,
+  resolveCanonicalModelId,
+} from "@/lib/ai/model-registry";
 import { SubscriptionDatabaseError } from "@/lib/ai/subscription-engine";
 import type {
   PlanningContextInput,
+  StudentScheduleInput,
   StudentSubjectInput,
   StudentTopicInput,
 } from "@/lib/ai/prompts";
+import {
+  getFirebaseStudyPreferenceForApi,
+  isFirebaseSqlConnectScheduleEnabled,
+} from "@/lib/firebase/schedule-data";
+import { getFirebaseDataConnectContext } from "@/lib/firebase/data-connect";
+import {
+  checkRateLimit,
+  createRateLimitResponse,
+  RATE_LIMIT_POLICIES,
+} from "@/lib/rate-limiter";
+import { parseJsonObject } from "@/lib/validations/api-requests";
 
 export async function POST(request: Request) {
   let userId = "";
-  let modelId = "smartstudy-fast";
+  let modelId = "fast";
   let reservationId = "";
 
   try {
@@ -28,53 +44,48 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const rateLimit = await checkRateLimit(
+      `user:${user.id}`,
+      RATE_LIMIT_POLICIES.AI_GENERATION
+    );
+    if (!rateLimit.allowed) {
+      return createRateLimitResponse(rateLimit);
+    }
+
     userId = user.id;
-    let body: any = {};
-    try {
-      body = await request.json();
-    } catch {
-      // Empty body allowed
+    const parsedBody = await parseJsonObject(request, { allowEmpty: true });
+    if (!parsedBody.ok) {
+      return parsedBody.response;
     }
-    if (body?.modelId) modelId = body.modelId;
-
-    // Phase 1: Reserve credits (durable PENDING reservation)
-    const creditCheck = await validateAndReserveCredit(userId, modelId, user.email);
-    if (!creditCheck.allowed) {
-      // Insufficient credits: return 403 immediately (no settlement/release needed)
-      return NextResponse.json(
-        { error: creditCheck.errorMessage, code: creditCheck.errorCode },
-        { status: 403 }
-      );
+    const body = parsedBody.data;
+    if (body?.modelId !== undefined && body?.modelId !== null && body?.modelId !== "") {
+      if (typeof body.modelId !== "string" || !isKnownOrLegacyModelId(body.modelId)) {
+        return NextResponse.json(
+          { error: "Invalid AI model selected.", code: "INVALID_MODEL" },
+          { status: 400 }
+        );
+      }
+      modelId = resolveCanonicalModelId(body.modelId);
     }
 
-    reservationId = creditCheck.reservationId!;
-
-    // Fetch authenticated student profile
-    const profile = await prisma.profile.findUnique({
-      where: { userId: user.id },
-    });
+    // Fetch authenticated student profile and subjects BEFORE reserving credits
+    const [profile, dbSubjects] = await Promise.all([
+      prisma.profile.findUnique({
+        where: { userId: user.id },
+      }),
+      prisma.subject.findMany({
+        where: { userId: user.id },
+        include: {
+          topics: {
+            orderBy: { createdAt: "asc" },
+          },
+        },
+        orderBy: { examDate: "asc" },
+      }),
+    ]);
     const studentName = profile?.name || user.email?.split("@")[0] || "Student";
 
-    // Fetch active subjects
-    const dbSubjects = await prisma.subject.findMany({
-      where: { userId: user.id },
-      include: {
-        topics: {
-          orderBy: { createdAt: "asc" },
-        },
-      },
-      orderBy: { examDate: "asc" },
-    });
-
     if (dbSubjects.length === 0) {
-      // Release reservation before returning error
-      await releaseCreditReservation({
-        reservationId,
-        failureReason: "No active subjects found",
-      }).catch((releaseErr) => {
-        console.error("Failed to release credit reservation:", releaseErr);
-      });
-
       return NextResponse.json(
         {
           error: "No active subjects found. Please add subjects to generate a study plan.",
@@ -112,14 +123,6 @@ export async function POST(request: Request) {
     });
 
     if (formattedTopics.length === 0) {
-      // Release reservation before returning error
-      await releaseCreditReservation({
-        reservationId,
-        failureReason: "No syllabus topics found",
-      }).catch((releaseErr) => {
-        console.error("Failed to release credit reservation:", releaseErr);
-      });
-
       return NextResponse.json(
         {
           error: "No syllabus topics found. Please add topics to your subjects before generating a plan.",
@@ -129,16 +132,51 @@ export async function POST(request: Request) {
       );
     }
 
-    // Fetch schedule preference
-    const pref = await prisma.studyPreference.findUnique({
-      where: { userId: user.id },
+    const creditCheck = await validateAndReserveCredit(userId, modelId, user.email, "PLAN", {
+      isEmailVerified: user.emailVerified,
     });
+    if (!creditCheck.allowed) {
+      // Insufficient credits: return 403 immediately (no settlement/release needed)
+      return NextResponse.json(
+        { error: creditCheck.errorMessage, code: creditCheck.errorCode },
+        { status: 403 }
+      );
+    }
 
-    const schedule = {
-      weekdayMinutes: pref?.weekdayMinutes || 60,
-      weekendMinutes: pref?.weekendMinutes || 120,
-      preferredPeriod: pref?.preferredPeriod || "FLEXIBLE",
+    reservationId = creditCheck.reservationId!;
+
+    // Fetch schedule preference aligned with active schedule backend
+    let schedule: StudentScheduleInput = {
+      weekdayMinutes: 60,
+      weekendMinutes: 120,
+      preferredPeriod: "FLEXIBLE",
     };
+
+    if (isFirebaseSqlConnectScheduleEnabled()) {
+      const scheduleContext = await getFirebaseDataConnectContext(request);
+      if (scheduleContext) {
+        const fbPref = await getFirebaseStudyPreferenceForApi(scheduleContext);
+        if (fbPref) {
+          schedule = {
+            weekdayMinutes: fbPref.weekdayMinutes,
+            weekendMinutes: fbPref.weekendMinutes,
+            preferredPeriod: fbPref.preferredPeriod,
+          };
+        }
+      }
+    } else {
+      const pref = await prisma.studyPreference.findUnique({
+        where: { userId: user.id },
+      });
+
+      if (pref) {
+        schedule = {
+          weekdayMinutes: pref.weekdayMinutes,
+          weekendMinutes: pref.weekendMinutes,
+          preferredPeriod: pref.preferredPeriod as StudentScheduleInput["preferredPeriod"],
+        };
+      }
+    }
 
     const planningContext: PlanningContextInput = {
       studentName,
@@ -149,16 +187,19 @@ export async function POST(request: Request) {
     };
 
     // Execute AI generation using dynamic provider
-    const provider = getAIProvider(modelId);
+    const provider = getAIProvider(creditCheck.modelDef.id);
     const validatedPlan = await provider.generateStudyPlan(planningContext);
 
     // Persist plan inside transaction
     const activePlan = await persistValidatedStudyPlan(user.id, validatedPlan);
 
-    // Phase 2: Settle reservation (PENDING → SETTLED, create linked AIUsageLog)
+    const actualCredits = creditCheck.userSub.isAdmin ? 0 : creditCheck.creditsRequired;
+
+    // Settle reservation (PENDING -> SETTLED, upsert aggregated AIUsageSummary)
     await settleCreditReservation({
       reservationId,
-      creditsUsed: creditCheck.modelDef.creditCost,
+      creditsUsed: actualCredits,
+      modelId: creditCheck.modelDef.id,
     });
 
     return NextResponse.json({
@@ -183,10 +224,12 @@ export async function POST(request: Request) {
             error.code === "GEMINI_API_KEY_MISSING");
         const status = isMissingKey ? 503 : 500;
 
+        console.error("Error generating study plan:", error);
         return NextResponse.json(
           {
-            error: error instanceof Error ? error.message : "Failed to generate study plan.",
-            code: error instanceof AIProviderError ? error.code : undefined,
+            error:
+              "Something went wrong while processing your request. Please try again.",
+            code: isMissingKey ? "SERVICE_UNAVAILABLE" : "INTERNAL_ERROR",
           },
           { status }
         );
@@ -203,7 +246,8 @@ export async function POST(request: Request) {
       console.error("Unexpected error in /api/ai/generate-plan:", error);
       return NextResponse.json(
         {
-          error: "An unexpected system error occurred while generating your study plan.",
+          error:
+            "Something went wrong while processing your request. Please try again.",
           code: "INTERNAL_ERROR",
         },
         { status: 500 }
@@ -218,10 +262,12 @@ export async function POST(request: Request) {
         error.code === "GEMINI_API_KEY_MISSING";
       const status = isMissingKey ? 503 : 500;
 
+      console.error("Error generating study plan:", error);
       return NextResponse.json(
         {
-          error: error.message,
-          code: error.code,
+          error:
+            "Something went wrong while processing your request. Please try again.",
+          code: isMissingKey ? "SERVICE_UNAVAILABLE" : "INTERNAL_ERROR",
         },
         { status }
       );
@@ -230,7 +276,8 @@ export async function POST(request: Request) {
     console.error("Unexpected error in /api/ai/generate-plan:", error);
     return NextResponse.json(
       {
-        error: "An unexpected system error occurred while generating your study plan.",
+        error:
+          "Something went wrong while processing your request. Please try again.",
         code: "INTERNAL_ERROR",
       },
       { status: 500 }

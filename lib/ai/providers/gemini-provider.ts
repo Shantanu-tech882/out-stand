@@ -8,8 +8,83 @@ import {
 } from "./types";
 import type { PlanningContextInput } from "../prompts";
 import type { AIPlanResponse } from "../../validations/ai-plan";
+import {
+  getModelDefinition,
+  resolveCanonicalModelId,
+  type AIModelDefinition,
+  type CanonicalAIModelId,
+} from "@smartstudy/shared";
+import {
+  buildFlashcardsSystemPrompt,
+  buildNoteSummarySystemPrompt,
+  buildQuizSystemPrompt,
+  buildStudyPlanSystemPrompt,
+  buildTutorSystemPrompt,
+  getFeatureGenerationConfig,
+  getModelExecutionProfile,
+  getTutorGenerationConfig,
+  type GenerationCallConfig,
+} from "../prompt-config";
+import {
+  buildDelimitedFeatureContext,
+  validateFlashcardsOutput,
+  validateNoteSummaryOutput,
+  validateQuizQuestionsOutput,
+  wrapUntrustedInput,
+} from "../output-validation";
+
+/**
+ * Strips optional markdown fences (```json ... ``` or ``` ... ```) and extracts clean JSON text.
+ */
+export function extractJsonText(raw: string): string {
+  const trimmed = raw.trim();
+  const fenceMatch = trimmed.match(/```(?:json)?\s*([\s\S]*?)\s*```/);
+  if (fenceMatch) {
+    return fenceMatch[1].trim();
+  }
+  return trimmed.replace(/^```json\s*/i, "").replace(/^```\s*/, "").replace(/\s*```$/, "").trim();
+}
+
+/**
+ * Extracts non-thought answer text from Gemini 2.5 candidate parts.
+ */
+export function extractGeminiCandidateText(data: unknown): string {
+  const parts = (data as any)?.candidates?.[0]?.content?.parts;
+  if (!Array.isArray(parts)) return "";
+
+  const answerText = parts
+    .filter((p: any) => typeof p?.text === "string" && p.thought !== true)
+    .map((p: any) => p.text)
+    .join("")
+    .trim();
+
+  if (answerText) return answerText;
+
+  const anyText = parts.find((p: any) => typeof p?.text === "string")?.text;
+  return typeof anyText === "string" ? anyText.trim() : "";
+}
+
+export interface GeminiContentItem {
+  role: "user" | "model";
+  parts: Array<{ text: string }>;
+}
+
+export interface GeminiCallOptions {
+  model?: string;
+  fallbackModel?: string;
+  thinkingBudget?: number;
+  fallbackThinkingBudget?: number;
+  maxOutputTokens?: number;
+  temperature?: number;
+}
 
 export class GeminiProvider implements AIProvider {
+  public readonly modelId: CanonicalAIModelId;
+
+  constructor(modelId: string = "fast") {
+    this.modelId = resolveCanonicalModelId(modelId);
+  }
+
   private getApiKey(): string {
     const key = process.env.GEMINI_API_KEY;
     if (!key || !key.trim()) {
@@ -21,44 +96,216 @@ export class GeminiProvider implements AIProvider {
     return key.trim();
   }
 
-  private async callGeminiApi(
-    systemPrompt: string,
-    userPrompt: string
+  /**
+   * Calls Google Gemini REST API with native multi-turn conversation support,
+   * tier-calibrated thinking budgets & output token ceilings, graceful model
+   * fallback (e.g. gemini-2.5-pro -> gemini-2.5-flash on 404/429), and
+   * built-in exponential backoff retry on HTTP 429 and 503.
+   */
+  async callGemini(
+    systemInstruction: string,
+    contents: GeminiContentItem[],
+    callOptions?: GeminiCallOptions
   ): Promise<string> {
     const apiKey = this.getApiKey();
-    try {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`;
-      const res = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [
-            {
-              role: "user",
-              parts: [{ text: `${systemPrompt}\n\nUser Input:\n${userPrompt}` }],
-            },
-          ],
-        }),
-      });
+    const profile = getModelExecutionProfile(this.modelId);
 
-      if (!res.ok) {
-        const errText = await res.text();
-        throw new Error(`Gemini API status ${res.status}: ${errText}`);
+    let activeModel = callOptions?.model || profile.geminiModel;
+    const fallbackModel = callOptions?.fallbackModel ?? profile.geminiFallbackModel;
+    let activeThinkingBudget = callOptions?.thinkingBudget ?? profile.thinkingBudget;
+    const fallbackThinkingBudget =
+      callOptions?.fallbackThinkingBudget ?? profile.fallbackThinkingBudget;
+    const maxOutputTokens =
+      callOptions?.maxOutputTokens ?? profile.tutorMaxOutputTokens.intermediate;
+    const temperature = callOptions?.temperature ?? profile.temperature;
+
+    let includeThinkingConfig = true;
+    let hasSwitchedToFallback = activeModel === fallbackModel;
+    const maxRetries = 2;
+    const maxTotalAttempts = 4;
+    let attempt = 0;
+    let totalAttempts = 0;
+    const timeoutMs =
+      this.modelId === "thinking" || maxOutputTokens >= 4096 ? 45_000 : 30_000;
+
+    while (attempt <= maxRetries && totalAttempts < maxTotalAttempts) {
+      totalAttempts++;
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${activeModel}:generateContent`;
+
+      const generationConfig: Record<string, unknown> = {
+        temperature,
+        maxOutputTokens,
+      };
+      if (includeThinkingConfig) {
+        generationConfig.thinkingConfig = {
+          thinkingBudget: activeThinkingBudget,
+        };
       }
 
-      const data = await res.json();
-      const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
-      if (!text) {
-        throw new Error("Empty text returned from Gemini API.");
+      const body: Record<string, unknown> = {
+        contents,
+        generationConfig,
+      };
+      if (systemInstruction && systemInstruction.trim()) {
+        body.systemInstruction = {
+          parts: [{ text: systemInstruction.trim() }],
+        };
       }
-      return text.trim();
-    } catch (err: unknown) {
-      if (err instanceof AIProviderError) throw err;
-      throw new AIProviderError(
-        `Gemini API Request Failed: ${err instanceof Error ? err.message : "Network failure"}`,
-        "API_REQUEST_FAILED"
-      );
+
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => {
+        controller.abort(
+          new Error(`Gemini API request timed out after ${timeoutMs}ms`)
+        );
+      }, timeoutMs);
+
+      try {
+        const res = await fetch(url, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": apiKey,
+          },
+          body: JSON.stringify(body),
+          signal: controller.signal,
+        });
+
+        if (!res.ok) {
+          const errText = await res.text();
+
+          // Graceful fallback from primary tier model (e.g. Pro -> Flash or Flash-Lite -> Flash)
+          if (
+            !hasSwitchedToFallback &&
+            fallbackModel &&
+            activeModel !== fallbackModel &&
+            (res.status === 404 || res.status === 429 || res.status === 503) &&
+            totalAttempts < maxTotalAttempts
+          ) {
+            console.warn(
+              `[GeminiProvider] Model '${activeModel}' returned HTTP ${res.status}. Falling back gracefully to '${fallbackModel}' (thinkingBudget=${fallbackThinkingBudget}).`
+            );
+            activeModel = fallbackModel;
+            activeThinkingBudget = fallbackThinkingBudget;
+            hasSwitchedToFallback = true;
+            continue;
+          }
+
+          // If thinkingConfig is rejected by an older/restricted model variant, retry once without it or on fallback
+          if (
+            res.status === 400 &&
+            includeThinkingConfig &&
+            errText.toLowerCase().includes("thinking") &&
+            totalAttempts < maxTotalAttempts
+          ) {
+            if (!hasSwitchedToFallback && fallbackModel && activeModel !== fallbackModel) {
+              activeModel = fallbackModel;
+              activeThinkingBudget = fallbackThinkingBudget;
+              hasSwitchedToFallback = true;
+              continue;
+            }
+            includeThinkingConfig = false;
+            continue;
+          }
+
+          if (
+            (res.status === 429 || res.status === 503) &&
+            attempt < maxRetries &&
+            totalAttempts < maxTotalAttempts
+          ) {
+            const delayMs = attempt === 0 ? 1500 : 3000;
+            console.warn(
+              `[GeminiProvider] HTTP ${res.status} encountered on '${activeModel}'. Retrying in ${delayMs}ms (attempt ${attempt + 1}/${maxRetries})...`
+            );
+            await new Promise((resolve) => setTimeout(resolve, delayMs));
+            attempt++;
+            continue;
+          }
+
+          throw new AIProviderError(
+            `Gemini API status ${res.status}: ${errText}`,
+            "API_REQUEST_FAILED",
+            res.status
+          );
+        }
+
+        const data = await res.json();
+        const text = extractGeminiCandidateText(data);
+        if (!text) {
+          throw new AIProviderError(
+            "Empty text returned from Gemini API.",
+            "API_REQUEST_FAILED",
+            500
+          );
+        }
+        return text;
+      } catch (err: unknown) {
+        if (err instanceof AIProviderError) {
+          if (
+            (err.status === 429 || err.status === 503) &&
+            attempt < maxRetries &&
+            totalAttempts < maxTotalAttempts
+          ) {
+            const delayMs = attempt === 0 ? 1500 : 3000;
+            console.warn(
+              `[GeminiProvider] Retryable error (${err.message}). Retrying in ${delayMs}ms (attempt ${attempt + 1}/${maxRetries})...`
+            );
+            await new Promise((resolve) => setTimeout(resolve, delayMs));
+            attempt++;
+            continue;
+          }
+          throw err;
+        }
+
+        if (attempt < maxRetries && totalAttempts < maxTotalAttempts) {
+          const delayMs = attempt === 0 ? 1500 : 3000;
+          console.warn(
+            `[GeminiProvider] Network exception (${err instanceof Error ? err.message : String(err)}). Retrying in ${delayMs}ms...`
+          );
+          await new Promise((resolve) => setTimeout(resolve, delayMs));
+          attempt++;
+          continue;
+        }
+
+        throw new AIProviderError(
+          `Gemini API Request Failed: ${err instanceof Error ? err.message : "Network failure"}`,
+          "API_REQUEST_FAILED"
+        );
+      } finally {
+        clearTimeout(timeoutId);
+      }
     }
+
+    throw new AIProviderError(
+      "Gemini API call exceeded maximum retries.",
+      "API_REQUEST_FAILED",
+      503
+    );
+  }
+
+  private async callGeminiApi(
+    systemPrompt: string,
+    userPrompt: string,
+    callConfig?: GenerationCallConfig
+  ): Promise<string> {
+    return this.callGemini(
+      systemPrompt,
+      [
+        {
+          role: "user",
+          parts: [{ text: userPrompt }],
+        },
+      ],
+      callConfig
+        ? {
+            model: callConfig.geminiModel,
+            fallbackModel: callConfig.geminiFallbackModel,
+            thinkingBudget: callConfig.thinkingBudget,
+            fallbackThinkingBudget: callConfig.fallbackThinkingBudget,
+            maxOutputTokens: callConfig.maxOutputTokens,
+            temperature: callConfig.temperature,
+          }
+        : undefined
+    );
   }
 
   async generateTutorResponse(params: {
@@ -68,42 +315,101 @@ export class GeminiProvider implements AIProvider {
     mode?: "beginner" | "intermediate" | "advanced";
   }): Promise<string> {
     const mode = params.mode || "intermediate";
-    const subjectContext = params.subjectName ? ` Subject: ${params.subjectName}.` : "";
-    const topicContext = params.topicName ? ` Topic: ${params.topicName}.` : "";
+    let systemPrompt = buildTutorSystemPrompt({
+      modelId: this.modelId,
+      mode,
+      subjectName: params.subjectName,
+      topicName: params.topicName,
+    });
+    const callConfig = getTutorGenerationConfig(this.modelId, mode);
 
-    const systemPrompt = `You are SmartStudy AI's expert university tutor.${subjectContext}${topicContext}
-Target Explanation Depth: ${mode.toUpperCase()} (beginner = simple analogies, intermediate = clear breakdown, advanced = deep formulaic/technical depth).
-Be encouraging, structured, concise, and pedagogical. Use markdown formatting.`;
+    // Process and normalize messages (ignore untrusted client-injected system roles)
+    const rawItems: Array<{ role: "user" | "model"; text: string }> = [];
 
-    const conversationStr = params.messages.map((m) => `${m.role.toUpperCase()}: ${m.content}`).join("\n");
-    return this.callGeminiApi(systemPrompt, conversationStr);
+    for (const m of params.messages) {
+      if (!m.content || !m.content.trim()) continue;
+      const role = m.role as string;
+      if (role === "assistant" || role === "model") {
+        rawItems.push({ role: "model", text: m.content.trim() });
+      } else if (role === "user") {
+        rawItems.push({
+          role: "user",
+          text: wrapUntrustedInput("untrusted_student_message", m.content.trim()),
+        });
+      }
+    }
+
+    // Merge consecutive messages of the same role so Gemini never rejects non-alternating turns
+    const mergedItems: Array<{ role: "user" | "model"; text: string }> = [];
+    for (const item of rawItems) {
+      const prev = mergedItems[mergedItems.length - 1];
+      if (prev && prev.role === item.role) {
+        prev.text = `${prev.text}\n\n${item.text}`;
+      } else {
+        mergedItems.push({ ...item });
+      }
+    }
+
+    // Ensure the conversation starts with a 'user' message
+    if (mergedItems.length > 0 && mergedItems[0].role === "model") {
+      mergedItems.unshift({ role: "user", text: "Hello" });
+    }
+
+    // Convert to GeminiContentItem format, ensuring adjacent turns are clean
+    const contents: GeminiContentItem[] = [];
+    for (const item of mergedItems) {
+      const prev = contents[contents.length - 1];
+      if (prev && prev.role === item.role) {
+        prev.parts[0].text = `${prev.parts[0].text}\n\n${item.text}`;
+      } else {
+        contents.push({
+          role: item.role,
+          parts: [{ text: item.text }],
+        });
+      }
+    }
+
+    if (contents.length === 0) {
+      contents.push({
+        role: "user",
+        parts: [{ text: "Hello! How can you help me study?" }],
+      });
+    }
+
+    return this.callGemini(systemPrompt, contents, {
+      model: callConfig.geminiModel,
+      fallbackModel: callConfig.geminiFallbackModel,
+      thinkingBudget: callConfig.thinkingBudget,
+      fallbackThinkingBudget: callConfig.fallbackThinkingBudget,
+      maxOutputTokens: callConfig.maxOutputTokens,
+      temperature: callConfig.temperature,
+    });
   }
 
   async generateNoteSummary(noteContent: string): Promise<NoteSummaryResult> {
-    const systemPrompt = `Summarize the user's study note into structured JSON. Return ONLY valid JSON with structure:
-{
-  "summary": "Concise 2-3 sentence overview.",
-  "keyConcepts": ["Concept 1", "Concept 2"],
-  "definitions": [{"term": "Term 1", "definition": "Definition 1"}],
-  "examTips": ["Important tip for exam"]
-}`;
+    const systemPrompt = buildNoteSummarySystemPrompt(this.modelId);
+    const callConfig = getFeatureGenerationConfig(this.modelId, "summary");
+    const delimitedNote = wrapUntrustedInput(
+      "untrusted_student_note",
+      noteContent.trim().slice(0, 30_000)
+    );
 
-    const raw = await this.callGeminiApi(systemPrompt, `Note Content:\n${noteContent}`);
-    const cleaned = raw.replace(/^```json\s*/, "").replace(/\s*```$/, "");
+    const raw = await this.callGeminiApi(
+      systemPrompt,
+      `Study Note:\n${delimitedNote}`,
+      callConfig
+    );
+    const cleaned = extractJsonText(raw);
+    let parsed: unknown;
     try {
-      const parsed = JSON.parse(cleaned);
-      return {
-        summary: parsed.summary || "Summary unavailable.",
-        keyConcepts: Array.isArray(parsed.keyConcepts) ? parsed.keyConcepts : [],
-        definitions: Array.isArray(parsed.definitions) ? parsed.definitions : [],
-        examTips: Array.isArray(parsed.examTips) ? parsed.examTips : [],
-      };
+      parsed = JSON.parse(cleaned);
     } catch {
       throw new AIProviderError(
         "Failed to parse note summary response as JSON.",
         "JSON_PARSE_ERROR"
       );
     }
+    return validateNoteSummaryOutput(parsed);
   }
 
   async generateQuiz(params: {
@@ -113,45 +419,31 @@ Be encouraging, structured, concise, and pedagogical. Use markdown formatting.`;
     count?: number;
     difficulty?: string;
   }): Promise<GeneratedQuizQuestion[]> {
-    const count = params.count || 5;
-    const difficulty = params.difficulty || "MEDIUM";
-    const contextStr = [
-      params.subjectName && `Subject: ${params.subjectName}`,
-      params.topicName && `Topic: ${params.topicName}`,
-      params.noteContent && `Note Text: ${params.noteContent}`,
-    ]
-      .filter(Boolean)
-      .join("\n");
+    const contextStr = buildDelimitedFeatureContext(params);
 
-    const systemPrompt = `Generate a ${count}-question study quiz (${difficulty} difficulty). Return ONLY valid JSON array:
-[
-  {
-    "question": "Question text?",
-    "type": "MCQ",
-    "options": ["Option A", "Option B", "Option C", "Option D"],
-    "answer": "Option A",
-    "explanation": "Explanation of why this is correct."
-  }
-]`;
+    const systemPrompt = buildQuizSystemPrompt({
+      modelId: this.modelId,
+      count: params.count,
+      difficulty: params.difficulty,
+    });
+    const callConfig = getFeatureGenerationConfig(this.modelId, "quiz");
 
-    const raw = await this.callGeminiApi(systemPrompt, `Context:\n${contextStr}`);
-    const cleaned = raw.replace(/^```json\s*/, "").replace(/\s*```$/, "");
+    const raw = await this.callGeminiApi(
+      systemPrompt,
+      `Study Context:\n${contextStr}`,
+      callConfig
+    );
+    const cleaned = extractJsonText(raw);
+    let parsed: unknown;
     try {
-      const parsed = JSON.parse(cleaned);
-      if (!Array.isArray(parsed)) throw new Error("Expected JSON array");
-      return parsed.map((q) => ({
-        question: q.question || "Question",
-        type: q.type || "MCQ",
-        options: Array.isArray(q.options) ? q.options : [],
-        answer: q.answer || "",
-        explanation: q.explanation || "",
-      }));
+      parsed = JSON.parse(cleaned);
     } catch {
       throw new AIProviderError(
         "Failed to parse quiz response as JSON.",
         "JSON_PARSE_ERROR"
       );
     }
+    return validateQuizQuestionsOutput(parsed);
   }
 
   async generateFlashcards(params: {
@@ -160,39 +452,34 @@ Be encouraging, structured, concise, and pedagogical. Use markdown formatting.`;
     noteContent?: string;
     count?: number;
   }): Promise<GeneratedFlashcard[]> {
-    const count = params.count || 5;
-    const contextStr = [
-      params.subjectName && `Subject: ${params.subjectName}`,
-      params.topicName && `Topic: ${params.topicName}`,
-      params.noteContent && `Note Text: ${params.noteContent}`,
-    ]
-      .filter(Boolean)
-      .join("\n");
+    const contextStr = buildDelimitedFeatureContext(params);
 
-    const systemPrompt = `Generate ${count} revision flashcards. Return ONLY valid JSON array:
-[
-  { "front": "Concept/Question", "back": "Clear concise answer" }
-]`;
+    const systemPrompt = buildFlashcardsSystemPrompt({
+      modelId: this.modelId,
+      count: params.count,
+    });
+    const callConfig = getFeatureGenerationConfig(this.modelId, "flashcards");
 
-    const raw = await this.callGeminiApi(systemPrompt, `Context:\n${contextStr}`);
-    const cleaned = raw.replace(/^```json\s*/, "").replace(/\s*```$/, "");
+    const raw = await this.callGeminiApi(
+      systemPrompt,
+      `Study Context:\n${contextStr}`,
+      callConfig
+    );
+    const cleaned = extractJsonText(raw);
+    let parsed: unknown;
     try {
-      const parsed = JSON.parse(cleaned);
-      if (!Array.isArray(parsed)) throw new Error("Expected JSON array");
-      return parsed.map((c) => ({
-        front: c.front || "Front",
-        back: c.back || "Back",
-      }));
+      parsed = JSON.parse(cleaned);
     } catch {
       throw new AIProviderError(
         "Failed to parse flashcard response as JSON.",
         "JSON_PARSE_ERROR"
       );
     }
+    return validateFlashcardsOutput(parsed);
   }
 
   async generateStudyPlan(context: PlanningContextInput): Promise<AIPlanResponse> {
-    const { SYSTEM_PROMPT, buildPlanningUserPrompt } = await import("../prompts");
+    const { buildPlanningUserPrompt } = await import("../prompts");
     const { aiPlanSchema } = await import("../../validations/ai-plan");
 
     if (!context.subjects.length || !context.topics.length) {
@@ -202,15 +489,11 @@ Be encouraging, structured, concise, and pedagogical. Use markdown formatting.`;
       );
     }
 
+    const systemPrompt = buildStudyPlanSystemPrompt(this.modelId);
+    const callConfig = getFeatureGenerationConfig(this.modelId, "plan");
     const userPrompt = buildPlanningUserPrompt(context);
-    const raw = await this.callGeminiApi(SYSTEM_PROMPT, userPrompt);
-
-    let cleaned = raw.trim();
-    if (cleaned.startsWith("```json")) {
-      cleaned = cleaned.replace(/^```json\s*/, "").replace(/\s*```$/, "");
-    } else if (cleaned.startsWith("```")) {
-      cleaned = cleaned.replace(/^```\s*/, "").replace(/\s*```$/, "");
-    }
+    const raw = await this.callGeminiApi(systemPrompt, userPrompt, callConfig);
+    const cleaned = extractJsonText(raw);
 
     let parsedJson: unknown;
     try {
@@ -231,5 +514,13 @@ Be encouraging, structured, concise, and pedagogical. Use markdown formatting.`;
     }
 
     return validationResult.data;
+  }
+
+  getActualModelDefinition(): AIModelDefinition {
+    return getModelDefinition(this.modelId);
+  }
+
+  getActualProviderName(): "GEMINI" {
+    return "GEMINI";
   }
 }

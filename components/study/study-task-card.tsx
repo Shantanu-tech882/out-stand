@@ -1,6 +1,6 @@
 "use client";
 
-import { cn } from "@/lib/utils";
+import { cn, formatAcademicName } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import type { StudyTask, Priority } from "@smartstudy/shared";
@@ -50,7 +50,7 @@ export function StudyTaskCard({
               task.completed && "line-through decoration-border text-muted-foreground"
             )}
           >
-            {task.title}
+            {formatAcademicName(task.title)}
           </h4>
           <Badge variant={task.completed ? "success" : task.priority}>
             {task.completed ? "Completed" : priorityLabels[task.priority]}
@@ -63,7 +63,7 @@ export function StudyTaskCard({
               <span className="material-symbols-outlined text-[14px]">
                 {task.subjectIcon || "book"}
               </span>
-              {task.subject}
+              {formatAcademicName(task.subject)}
             </span>
             <span className="w-1 h-1 rounded-full bg-border" />
             <span className="flex items-center gap-1">

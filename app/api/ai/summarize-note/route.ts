@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getAuthenticatedUser } from "@/lib/supabase/auth-helper";
+import { getAuthenticatedUser } from "@/lib/firebase/auth-helper";
 import { prisma } from "@/lib/prisma";
 import { getAIProvider } from "@/lib/ai/providers/factory";
 import { AIProviderError } from "@/lib/ai/providers/types";
@@ -8,11 +8,26 @@ import {
   settleCreditReservation,
   releaseCreditReservation,
 } from "@/lib/ai/credit-engine";
+import {
+  isKnownOrLegacyModelId,
+  resolveCanonicalModelId,
+} from "@/lib/ai/model-registry";
 import { SubscriptionDatabaseError } from "@/lib/ai/subscription-engine";
+import {
+  checkRateLimit,
+  createRateLimitResponse,
+  RATE_LIMIT_POLICIES,
+} from "@/lib/rate-limiter";
+import {
+  parseJsonObject,
+  parseOptionalId,
+} from "@/lib/validations/api-requests";
+
+export const MAX_SUMMARIZE_NOTE_CHARS = 30_000;
 
 export async function POST(request: Request) {
   let userId = "";
-  let modelId = "smartstudy-fast";
+  let modelId = "fast";
   let reservationId = "";
 
   try {
@@ -22,10 +37,31 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const rateLimit = await checkRateLimit(
+      `user:${user.id}`,
+      RATE_LIMIT_POLICIES.AI_GENERATION
+    );
+    if (!rateLimit.allowed) {
+      return createRateLimitResponse(rateLimit);
+    }
+
     userId = user.id;
-    const body = await request.json();
-    const { noteId, content, modelId: requestedModelId } = body;
-    if (requestedModelId) modelId = requestedModelId;
+    const parsedBody = await parseJsonObject(request);
+    if (!parsedBody.ok) {
+      return parsedBody.response;
+    }
+
+    const { noteId: rawNoteId, content, modelId: requestedModelId } = parsedBody.data;
+
+    if (requestedModelId !== undefined && requestedModelId !== null && requestedModelId !== "") {
+      if (typeof requestedModelId !== "string" || !isKnownOrLegacyModelId(requestedModelId)) {
+        return NextResponse.json(
+          { error: "Invalid AI model selected.", code: "INVALID_MODEL" },
+          { status: 400 }
+        );
+      }
+      modelId = resolveCanonicalModelId(requestedModelId);
+    }
 
     if (!content || typeof content !== "string" || !content.trim()) {
       return NextResponse.json(
@@ -34,8 +70,37 @@ export async function POST(request: Request) {
       );
     }
 
-    // Phase 1: Reserve credits (durable PENDING reservation)
-    const creditCheck = await validateAndReserveCredit(userId, modelId, user.email);
+    if (content.length > MAX_SUMMARIZE_NOTE_CHARS) {
+      return NextResponse.json(
+        {
+          error: `Note content must be at most ${MAX_SUMMARIZE_NOTE_CHARS.toLocaleString()} characters.`,
+        },
+        { status: 400 }
+      );
+    }
+
+    const noteIdParsed = parseOptionalId(rawNoteId);
+    if (!noteIdParsed.ok) {
+      return NextResponse.json({ error: "Invalid noteId." }, { status: 400 });
+    }
+    const cleanNoteId = noteIdParsed.id;
+
+    if (cleanNoteId) {
+      const existing = await prisma.note.findFirst({
+        where: { id: cleanNoteId, userId: user.id },
+        select: { id: true },
+      });
+      if (!existing) {
+        return NextResponse.json(
+          { error: "Note not found or access denied." },
+          { status: 404 }
+        );
+      }
+    }
+
+    const creditCheck = await validateAndReserveCredit(userId, modelId, user.email, "SUMMARIZE", {
+      isEmailVerified: user.emailVerified,
+    });
     if (!creditCheck.allowed) {
       // Insufficient credits: return 403 immediately (no settlement/release needed)
       return NextResponse.json(
@@ -45,29 +110,27 @@ export async function POST(request: Request) {
     }
 
     reservationId = creditCheck.reservationId!;
-    const provider = getAIProvider(modelId);
+    const provider = getAIProvider(creditCheck.modelDef.id);
     const result = await provider.generateNoteSummary(content);
 
-    // If noteId provided, update Note model
-    if (noteId) {
-      const existing = await prisma.note.findFirst({
-        where: { id: noteId, userId: user.id },
+    // If noteId provided (already verified above), update Note model
+    if (cleanNoteId) {
+      await prisma.note.updateMany({
+        where: { id: cleanNoteId, userId: user.id },
+        data: {
+          summary: result.summary,
+          keyConcepts: JSON.stringify(result.keyConcepts),
+        },
       });
-      if (existing) {
-        await prisma.note.update({
-          where: { id: noteId },
-          data: {
-            summary: result.summary,
-            keyConcepts: JSON.stringify(result.keyConcepts),
-          },
-        });
-      }
     }
 
-    // Phase 2: Settle reservation (PENDING → SETTLED, create linked AIUsageLog)
+    const actualCredits = creditCheck.userSub.isAdmin ? 0 : creditCheck.creditsRequired;
+
+    // Settle reservation (PENDING -> SETTLED, upsert aggregated AIUsageSummary)
     await settleCreditReservation({
       reservationId,
-      creditsUsed: creditCheck.modelDef.creditCost,
+      creditsUsed: actualCredits,
+      modelId: creditCheck.modelDef.id,
     });
 
     return NextResponse.json(result);
@@ -89,10 +152,12 @@ export async function POST(request: Request) {
             error.code === "GEMINI_API_KEY_MISSING");
         const status = isMissingKey ? 503 : 500;
 
+        console.error("Error summarizing note:", error);
         return NextResponse.json(
           {
-            error: error instanceof Error ? error.message : "Failed to summarize note.",
-            code: error instanceof AIProviderError ? error.code : undefined,
+            error:
+              "Something went wrong while processing your request. Please try again.",
+            code: isMissingKey ? "SERVICE_UNAVAILABLE" : "INTERNAL_ERROR",
           },
           { status }
         );
@@ -106,8 +171,13 @@ export async function POST(request: Request) {
         console.error("Failed to release credit reservation:", releaseErr);
       });
 
+      console.error("Error summarizing note:", error);
       return NextResponse.json(
-        { error: "Failed to summarize note." },
+        {
+          error:
+            "Something went wrong while processing your request. Please try again.",
+          code: "INTERNAL_ERROR",
+        },
         { status: 500 }
       );
     }
@@ -119,13 +189,23 @@ export async function POST(request: Request) {
         error.code === "NVIDIA_API_KEY_MISSING" ||
         error.code === "GEMINI_API_KEY_MISSING";
       const status = isMissingKey ? 503 : 500;
+      console.error("Error summarizing note:", error);
       return NextResponse.json(
-        { error: error.message, code: error.code },
+        {
+          error:
+            "Something went wrong while processing your request. Please try again.",
+          code: isMissingKey ? "SERVICE_UNAVAILABLE" : "INTERNAL_ERROR",
+        },
         { status }
       );
     }
+    console.error("Error summarizing note:", error);
     return NextResponse.json(
-      { error: "Failed to summarize note." },
+      {
+        error:
+          "Something went wrong while processing your request. Please try again.",
+        code: "INTERNAL_ERROR",
+      },
       { status: 500 }
     );
   }

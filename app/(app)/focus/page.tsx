@@ -1,25 +1,102 @@
+import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { createClient } from "@/lib/supabase/server";
+import { getAuthenticatedUser } from "@/lib/firebase/auth-helper";
+import {
+  buildActiveSubjectTaskIndex,
+  isStudyTaskLinkedToActiveSubject,
+} from "@/lib/study/study-task-cleanup";
 import { FocusClient } from "./focus-client";
 
-export default async function FocusPage() {
-  const supabase = createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+interface FocusPageProps {
+  searchParams?: Promise<{
+    taskId?: string;
+    [key: string]: string | string[] | undefined;
+  }>;
+}
 
-  const now = new Date();
-  const startOfDay = new Date(now.toISOString().split("T")[0] + "T00:00:00.000Z");
+export default async function FocusPage({ searchParams }: FocusPageProps) {
+  const resolvedSearchParams = searchParams ? await searchParams : {};
+  const { user } = await getAuthenticatedUser();
 
-  const todayTasks = user
-    ? await prisma.studyTask.findMany({
-        where: {
-          plan: { userId: user.id },
-          date: { gte: startOfDay },
-        },
-        orderBy: { date: "asc" },
-      })
-    : [];
+  if (!user) {
+    redirect("/login");
+  }
 
-  return <FocusClient todayTasks={todayTasks} />;
+  // Fetch active subjects and incomplete study tasks in parallel
+  const [subjects, rawTasks] = await Promise.all([
+    prisma.subject.findMany({
+      where: { userId: user.id },
+      select: {
+        id: true,
+        name: true,
+        topics: { select: { id: true } },
+      },
+    }),
+    prisma.studyTask.findMany({
+      where: {
+        plan: { userId: user.id },
+        completed: false,
+      },
+      orderBy: { date: "asc" },
+      select: {
+        id: true,
+        subjectId: true,
+        topicId: true,
+        title: true,
+        subjectName: true,
+        durationMinutes: true,
+        completed: true,
+        date: true,
+      },
+    }),
+  ]);
+
+  const activeSubjectIndex = buildActiveSubjectTaskIndex(subjects);
+  const tasks = rawTasks.filter((t) =>
+    isStudyTaskLinkedToActiveSubject(t, activeSubjectIndex)
+  );
+
+  // If a specific taskId was passed in query params, include it if owned and still linked to an active subject
+  let allTasks = tasks;
+  if (resolvedSearchParams?.taskId && !tasks.some((t) => t.id === resolvedSearchParams.taskId)) {
+    const specificTask = await prisma.studyTask.findFirst({
+      where: {
+        id: resolvedSearchParams.taskId,
+        plan: { userId: user.id },
+      },
+      select: {
+        id: true,
+        subjectId: true,
+        topicId: true,
+        title: true,
+        subjectName: true,
+        durationMinutes: true,
+        completed: true,
+        date: true,
+      },
+    });
+    if (
+      specificTask &&
+      isStudyTaskLinkedToActiveSubject(specificTask, activeSubjectIndex)
+    ) {
+      allTasks = [specificTask, ...tasks];
+    }
+  }
+
+  const serializedTasks = allTasks.map((t) => ({
+    id: t.id,
+    title: t.title,
+    subjectName: t.subjectName,
+    durationMinutes: t.durationMinutes,
+    completed: t.completed,
+    scheduledDate: t.date.toISOString(),
+  }));
+
+  return (
+    <FocusClient
+      tasks={serializedTasks}
+      todayTasks={serializedTasks}
+      initialTaskId={resolvedSearchParams?.taskId || ""}
+    />
+  );
 }

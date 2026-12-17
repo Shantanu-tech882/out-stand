@@ -1,0 +1,2876 @@
+extend type AICreditReservation {
+  """
+  ✨ List `AIUsageLog` objects in a one-to-one relationship (where `AIUsageLog`.`reservation` is this object).
+  """
+  aIUsageLog_on_reservation: AIUsageLog @fdc_generated(from: "AIUsageLog.reservation", purpose: QUERY_SINGLE_ONE_TO_ONE)
+  """
+  Implicit metadata field that cannot be written. It provides extra information about query results.
+  """
+  _metadata: _Metadata @fdc_generated(from: "AICreditReservation", purpose: METADATA_FIELD)
+  """
+  ✨ Count the number of rows in the `AICreditReservation` table.
+  """
+  _count: Int! @fdc_generated(from: "AICreditReservation.", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `AICreditReservation` table where the `billingCycleEnd` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  billingCycleEnd_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "AICreditReservation.billingCycleEnd", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `AICreditReservation` table where the `billingCycleStart` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  billingCycleStart_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "AICreditReservation.billingCycleStart", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `AICreditReservation` table where the `createdAt` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  createdAt_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "AICreditReservation.createdAt", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `AICreditReservation` table where the `creditsReserved` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  creditsReserved_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "AICreditReservation.creditsReserved", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `AICreditReservation` table where the `failureReason` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  failureReason_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "AICreditReservation.failureReason", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `AICreditReservation` table where the `feature` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  feature_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "AICreditReservation.feature", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `AICreditReservation` table where the `id` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  id_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "AICreditReservation.id", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `AICreditReservation` table where the `modelId` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  modelId_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "AICreditReservation.modelId", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `AICreditReservation` table where the `releasedAt` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  releasedAt_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "AICreditReservation.releasedAt", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `AICreditReservation` table where the `settledAt` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  settledAt_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "AICreditReservation.settledAt", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `AICreditReservation` table where the `status` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  status_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "AICreditReservation.status", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `AICreditReservation` table where the `updatedAt` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  updatedAt_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "AICreditReservation.updatedAt", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `AICreditReservation` table where the `userId` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  userId_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "AICreditReservation.userId", purpose: QUERY_COUNT)
+  """
+  ✨ Sum the `creditsReserved` field in the `AICreditReservation` table.
+  """
+  creditsReserved_sum(
+    """
+    Set to true to sum the distinct values.
+    """
+    distinct: Boolean = false
+  ): Int @fdc_generated(from: "AICreditReservation.creditsReserved", purpose: QUERY_SUM)
+  """
+  ✨ Average the `creditsReserved` field in the `AICreditReservation` table.
+  """
+  creditsReserved_avg(
+    """
+    Set to true to average the distinct values.
+    """
+    distinct: Boolean = false
+  ): Float @fdc_generated(from: "AICreditReservation.creditsReserved", purpose: QUERY_AVG)
+  """
+  ✨ Minimum of the `billingCycleEnd` field in the `AICreditReservation` table.
+  """
+  billingCycleEnd_min: Timestamp @fdc_generated(from: "AICreditReservation.billingCycleEnd", purpose: QUERY_MIN)
+  """
+  ✨ Minimum of the `billingCycleStart` field in the `AICreditReservation` table.
+  """
+  billingCycleStart_min: Timestamp @fdc_generated(from: "AICreditReservation.billingCycleStart", purpose: QUERY_MIN)
+  """
+  ✨ Minimum of the `createdAt` field in the `AICreditReservation` table.
+  """
+  createdAt_min: Timestamp @fdc_generated(from: "AICreditReservation.createdAt", purpose: QUERY_MIN)
+  """
+  ✨ Minimum of the `creditsReserved` field in the `AICreditReservation` table.
+  """
+  creditsReserved_min: Int @fdc_generated(from: "AICreditReservation.creditsReserved", purpose: QUERY_MIN)
+  """
+  ✨ Minimum of the `releasedAt` field in the `AICreditReservation` table.
+  """
+  releasedAt_min: Timestamp @fdc_generated(from: "AICreditReservation.releasedAt", purpose: QUERY_MIN)
+  """
+  ✨ Minimum of the `settledAt` field in the `AICreditReservation` table.
+  """
+  settledAt_min: Timestamp @fdc_generated(from: "AICreditReservation.settledAt", purpose: QUERY_MIN)
+  """
+  ✨ Minimum of the `updatedAt` field in the `AICreditReservation` table.
+  """
+  updatedAt_min: Timestamp @fdc_generated(from: "AICreditReservation.updatedAt", purpose: QUERY_MIN)
+  """
+  ✨ Maximum of the `billingCycleEnd` field in the `AICreditReservation` table.
+  """
+  billingCycleEnd_max: Timestamp @fdc_generated(from: "AICreditReservation.billingCycleEnd", purpose: QUERY_MAX)
+  """
+  ✨ Maximum of the `billingCycleStart` field in the `AICreditReservation` table.
+  """
+  billingCycleStart_max: Timestamp @fdc_generated(from: "AICreditReservation.billingCycleStart", purpose: QUERY_MAX)
+  """
+  ✨ Maximum of the `createdAt` field in the `AICreditReservation` table.
+  """
+  createdAt_max: Timestamp @fdc_generated(from: "AICreditReservation.createdAt", purpose: QUERY_MAX)
+  """
+  ✨ Maximum of the `creditsReserved` field in the `AICreditReservation` table.
+  """
+  creditsReserved_max: Int @fdc_generated(from: "AICreditReservation.creditsReserved", purpose: QUERY_MAX)
+  """
+  ✨ Maximum of the `releasedAt` field in the `AICreditReservation` table.
+  """
+  releasedAt_max: Timestamp @fdc_generated(from: "AICreditReservation.releasedAt", purpose: QUERY_MAX)
+  """
+  ✨ Maximum of the `settledAt` field in the `AICreditReservation` table.
+  """
+  settledAt_max: Timestamp @fdc_generated(from: "AICreditReservation.settledAt", purpose: QUERY_MAX)
+  """
+  ✨ Maximum of the `updatedAt` field in the `AICreditReservation` table.
+  """
+  updatedAt_max: Timestamp @fdc_generated(from: "AICreditReservation.updatedAt", purpose: QUERY_MAX)
+  """
+  A generated field that is used for caching results in SDKs.
+  """
+  _id: ID! @fdc_generated(from: "AICreditReservation.id", purpose: ENTITY_ID)
+}
+extend type AIModelRegistry {
+  """
+  Implicit metadata field that cannot be written. It provides extra information about query results.
+  """
+  _metadata: _Metadata @fdc_generated(from: "AIModelRegistry", purpose: METADATA_FIELD)
+  """
+  ✨ Count the number of rows in the `AIModelRegistry` table.
+  """
+  _count: Int! @fdc_generated(from: "AIModelRegistry.", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `AIModelRegistry` table where the `available` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  available_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "AIModelRegistry.available", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `AIModelRegistry` table where the `capability` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  capability_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "AIModelRegistry.capability", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `AIModelRegistry` table where the `createdAt` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  createdAt_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "AIModelRegistry.createdAt", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `AIModelRegistry` table where the `creditCost` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  creditCost_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "AIModelRegistry.creditCost", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `AIModelRegistry` table where the `description` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  description_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "AIModelRegistry.description", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `AIModelRegistry` table where the `displayName` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  displayName_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "AIModelRegistry.displayName", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `AIModelRegistry` table where the `id` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  id_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "AIModelRegistry.id", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `AIModelRegistry` table where the `provider` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  provider_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "AIModelRegistry.provider", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `AIModelRegistry` table where the `requiredTier` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  requiredTier_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "AIModelRegistry.requiredTier", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `AIModelRegistry` table where the `updatedAt` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  updatedAt_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "AIModelRegistry.updatedAt", purpose: QUERY_COUNT)
+  """
+  ✨ Sum the `creditCost` field in the `AIModelRegistry` table.
+  """
+  creditCost_sum(
+    """
+    Set to true to sum the distinct values.
+    """
+    distinct: Boolean = false
+  ): Int @fdc_generated(from: "AIModelRegistry.creditCost", purpose: QUERY_SUM)
+  """
+  ✨ Average the `creditCost` field in the `AIModelRegistry` table.
+  """
+  creditCost_avg(
+    """
+    Set to true to average the distinct values.
+    """
+    distinct: Boolean = false
+  ): Float @fdc_generated(from: "AIModelRegistry.creditCost", purpose: QUERY_AVG)
+  """
+  ✨ Minimum of the `createdAt` field in the `AIModelRegistry` table.
+  """
+  createdAt_min: Timestamp @fdc_generated(from: "AIModelRegistry.createdAt", purpose: QUERY_MIN)
+  """
+  ✨ Minimum of the `creditCost` field in the `AIModelRegistry` table.
+  """
+  creditCost_min: Int @fdc_generated(from: "AIModelRegistry.creditCost", purpose: QUERY_MIN)
+  """
+  ✨ Minimum of the `updatedAt` field in the `AIModelRegistry` table.
+  """
+  updatedAt_min: Timestamp @fdc_generated(from: "AIModelRegistry.updatedAt", purpose: QUERY_MIN)
+  """
+  ✨ Maximum of the `createdAt` field in the `AIModelRegistry` table.
+  """
+  createdAt_max: Timestamp @fdc_generated(from: "AIModelRegistry.createdAt", purpose: QUERY_MAX)
+  """
+  ✨ Maximum of the `creditCost` field in the `AIModelRegistry` table.
+  """
+  creditCost_max: Int @fdc_generated(from: "AIModelRegistry.creditCost", purpose: QUERY_MAX)
+  """
+  ✨ Maximum of the `updatedAt` field in the `AIModelRegistry` table.
+  """
+  updatedAt_max: Timestamp @fdc_generated(from: "AIModelRegistry.updatedAt", purpose: QUERY_MAX)
+  """
+  A generated field that is used for caching results in SDKs.
+  """
+  _id: ID! @fdc_generated(from: "AIModelRegistry.id", purpose: ENTITY_ID)
+}
+extend type AIUsageLog {
+  """
+  Implicit metadata field that cannot be written. It provides extra information about query results.
+  """
+  _metadata: _Metadata @fdc_generated(from: "AIUsageLog", purpose: METADATA_FIELD)
+  """
+  ✨ Count the number of rows in the `AIUsageLog` table.
+  """
+  _count: Int! @fdc_generated(from: "AIUsageLog.", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `AIUsageLog` table where the `createdAt` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  createdAt_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "AIUsageLog.createdAt", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `AIUsageLog` table where the `creditsUsed` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  creditsUsed_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "AIUsageLog.creditsUsed", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `AIUsageLog` table where the `errorMessage` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  errorMessage_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "AIUsageLog.errorMessage", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `AIUsageLog` table where the `feature` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  feature_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "AIUsageLog.feature", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `AIUsageLog` table where the `id` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  id_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "AIUsageLog.id", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `AIUsageLog` table where the `modelId` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  modelId_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "AIUsageLog.modelId", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `AIUsageLog` table where the `reservationId` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  reservationId_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "AIUsageLog.reservationId", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `AIUsageLog` table where the `status` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  status_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "AIUsageLog.status", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `AIUsageLog` table where the `userId` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  userId_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "AIUsageLog.userId", purpose: QUERY_COUNT)
+  """
+  ✨ Sum the `creditsUsed` field in the `AIUsageLog` table.
+  """
+  creditsUsed_sum(
+    """
+    Set to true to sum the distinct values.
+    """
+    distinct: Boolean = false
+  ): Int @fdc_generated(from: "AIUsageLog.creditsUsed", purpose: QUERY_SUM)
+  """
+  ✨ Average the `creditsUsed` field in the `AIUsageLog` table.
+  """
+  creditsUsed_avg(
+    """
+    Set to true to average the distinct values.
+    """
+    distinct: Boolean = false
+  ): Float @fdc_generated(from: "AIUsageLog.creditsUsed", purpose: QUERY_AVG)
+  """
+  ✨ Minimum of the `createdAt` field in the `AIUsageLog` table.
+  """
+  createdAt_min: Timestamp @fdc_generated(from: "AIUsageLog.createdAt", purpose: QUERY_MIN)
+  """
+  ✨ Minimum of the `creditsUsed` field in the `AIUsageLog` table.
+  """
+  creditsUsed_min: Int @fdc_generated(from: "AIUsageLog.creditsUsed", purpose: QUERY_MIN)
+  """
+  ✨ Maximum of the `createdAt` field in the `AIUsageLog` table.
+  """
+  createdAt_max: Timestamp @fdc_generated(from: "AIUsageLog.createdAt", purpose: QUERY_MAX)
+  """
+  ✨ Maximum of the `creditsUsed` field in the `AIUsageLog` table.
+  """
+  creditsUsed_max: Int @fdc_generated(from: "AIUsageLog.creditsUsed", purpose: QUERY_MAX)
+  """
+  A generated field that is used for caching results in SDKs.
+  """
+  _id: ID! @fdc_generated(from: "AIUsageLog.id", purpose: ENTITY_ID)
+}
+extend type Flashcard {
+  """
+  Implicit metadata field that cannot be written. It provides extra information about query results.
+  """
+  _metadata: _Metadata @fdc_generated(from: "Flashcard", purpose: METADATA_FIELD)
+  """
+  ✨ Count the number of rows in the `Flashcard` table.
+  """
+  _count: Int! @fdc_generated(from: "Flashcard.", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Flashcard` table where the `back` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  back_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Flashcard.back", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Flashcard` table where the `createdAt` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  createdAt_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Flashcard.createdAt", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Flashcard` table where the `deckId` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  deckId_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Flashcard.deckId", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Flashcard` table where the `front` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  front_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Flashcard.front", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Flashcard` table where the `id` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  id_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Flashcard.id", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Flashcard` table where the `lastReviewedAt` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  lastReviewedAt_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Flashcard.lastReviewedAt", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Flashcard` table where the `nextReviewAt` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  nextReviewAt_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Flashcard.nextReviewAt", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Flashcard` table where the `reviewStage` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  reviewStage_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Flashcard.reviewStage", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Flashcard` table where the `topicId` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  topicId_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Flashcard.topicId", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Flashcard` table where the `updatedAt` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  updatedAt_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Flashcard.updatedAt", purpose: QUERY_COUNT)
+  """
+  ✨ Sum the `reviewStage` field in the `Flashcard` table.
+  """
+  reviewStage_sum(
+    """
+    Set to true to sum the distinct values.
+    """
+    distinct: Boolean = false
+  ): Int @fdc_generated(from: "Flashcard.reviewStage", purpose: QUERY_SUM)
+  """
+  ✨ Average the `reviewStage` field in the `Flashcard` table.
+  """
+  reviewStage_avg(
+    """
+    Set to true to average the distinct values.
+    """
+    distinct: Boolean = false
+  ): Float @fdc_generated(from: "Flashcard.reviewStage", purpose: QUERY_AVG)
+  """
+  ✨ Minimum of the `createdAt` field in the `Flashcard` table.
+  """
+  createdAt_min: Timestamp @fdc_generated(from: "Flashcard.createdAt", purpose: QUERY_MIN)
+  """
+  ✨ Minimum of the `lastReviewedAt` field in the `Flashcard` table.
+  """
+  lastReviewedAt_min: Timestamp @fdc_generated(from: "Flashcard.lastReviewedAt", purpose: QUERY_MIN)
+  """
+  ✨ Minimum of the `nextReviewAt` field in the `Flashcard` table.
+  """
+  nextReviewAt_min: Timestamp @fdc_generated(from: "Flashcard.nextReviewAt", purpose: QUERY_MIN)
+  """
+  ✨ Minimum of the `reviewStage` field in the `Flashcard` table.
+  """
+  reviewStage_min: Int @fdc_generated(from: "Flashcard.reviewStage", purpose: QUERY_MIN)
+  """
+  ✨ Minimum of the `updatedAt` field in the `Flashcard` table.
+  """
+  updatedAt_min: Timestamp @fdc_generated(from: "Flashcard.updatedAt", purpose: QUERY_MIN)
+  """
+  ✨ Maximum of the `createdAt` field in the `Flashcard` table.
+  """
+  createdAt_max: Timestamp @fdc_generated(from: "Flashcard.createdAt", purpose: QUERY_MAX)
+  """
+  ✨ Maximum of the `lastReviewedAt` field in the `Flashcard` table.
+  """
+  lastReviewedAt_max: Timestamp @fdc_generated(from: "Flashcard.lastReviewedAt", purpose: QUERY_MAX)
+  """
+  ✨ Maximum of the `nextReviewAt` field in the `Flashcard` table.
+  """
+  nextReviewAt_max: Timestamp @fdc_generated(from: "Flashcard.nextReviewAt", purpose: QUERY_MAX)
+  """
+  ✨ Maximum of the `reviewStage` field in the `Flashcard` table.
+  """
+  reviewStage_max: Int @fdc_generated(from: "Flashcard.reviewStage", purpose: QUERY_MAX)
+  """
+  ✨ Maximum of the `updatedAt` field in the `Flashcard` table.
+  """
+  updatedAt_max: Timestamp @fdc_generated(from: "Flashcard.updatedAt", purpose: QUERY_MAX)
+  """
+  A generated field that is used for caching results in SDKs.
+  """
+  _id: ID! @fdc_generated(from: "Flashcard.id", purpose: ENTITY_ID)
+}
+extend type FlashcardDeck {
+  """
+  ✨ List `Flashcard` objects in a one-to-many relationship (where `Flashcard`.`deck` is this object).
+  """
+  flashcards_on_deck(
+    """
+    Filter condition to narrow down the query results.
+    """
+    where: Flashcard_Filter
+
+    """
+    Order the query results by specific fields.
+    """
+    orderBy: [Flashcard_Order!]
+
+    """
+    Number of rows to skip before starting to return the results.
+    """
+    offset: Int
+
+    """
+    Maximum number of rows to return (defaults to 100 rows).
+    """
+    limit: Int = 100
+
+    """
+    Set to true to return distinct results.
+    """
+    distinct: Boolean = false
+
+    """
+    Filter condition to apply to the groups of aggregate queries.
+    """
+    having: Flashcard_Having
+  ): [Flashcard!]! @fdc_generated(from: "Flashcard.deck", purpose: QUERY_MULTIPLE_ONE_TO_MANY)
+  """
+  Implicit metadata field that cannot be written. It provides extra information about query results.
+  """
+  _metadata: _Metadata @fdc_generated(from: "FlashcardDeck", purpose: METADATA_FIELD)
+  """
+  ✨ Count the number of rows in the `FlashcardDeck` table.
+  """
+  _count: Int! @fdc_generated(from: "FlashcardDeck.", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `FlashcardDeck` table where the `createdAt` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  createdAt_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "FlashcardDeck.createdAt", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `FlashcardDeck` table where the `id` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  id_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "FlashcardDeck.id", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `FlashcardDeck` table where the `subjectId` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  subjectId_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "FlashcardDeck.subjectId", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `FlashcardDeck` table where the `title` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  title_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "FlashcardDeck.title", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `FlashcardDeck` table where the `topicId` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  topicId_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "FlashcardDeck.topicId", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `FlashcardDeck` table where the `userId` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  userId_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "FlashcardDeck.userId", purpose: QUERY_COUNT)
+  """
+  ✨ Minimum of the `createdAt` field in the `FlashcardDeck` table.
+  """
+  createdAt_min: Timestamp @fdc_generated(from: "FlashcardDeck.createdAt", purpose: QUERY_MIN)
+  """
+  ✨ Maximum of the `createdAt` field in the `FlashcardDeck` table.
+  """
+  createdAt_max: Timestamp @fdc_generated(from: "FlashcardDeck.createdAt", purpose: QUERY_MAX)
+  """
+  A generated field that is used for caching results in SDKs.
+  """
+  _id: ID! @fdc_generated(from: "FlashcardDeck.id", purpose: ENTITY_ID)
+}
+extend type GamificationProfile {
+  """
+  Implicit metadata field that cannot be written. It provides extra information about query results.
+  """
+  _metadata: _Metadata @fdc_generated(from: "GamificationProfile", purpose: METADATA_FIELD)
+  """
+  ✨ Count the number of rows in the `GamificationProfile` table.
+  """
+  _count: Int! @fdc_generated(from: "GamificationProfile.", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `GamificationProfile` table where the `createdAt` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  createdAt_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "GamificationProfile.createdAt", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `GamificationProfile` table where the `id` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  id_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "GamificationProfile.id", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `GamificationProfile` table where the `lastStudyDate` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  lastStudyDate_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "GamificationProfile.lastStudyDate", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `GamificationProfile` table where the `level` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  level_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "GamificationProfile.level", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `GamificationProfile` table where the `streakDays` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  streakDays_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "GamificationProfile.streakDays", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `GamificationProfile` table where the `updatedAt` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  updatedAt_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "GamificationProfile.updatedAt", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `GamificationProfile` table where the `userId` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  userId_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "GamificationProfile.userId", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `GamificationProfile` table where the `xp` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  xp_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "GamificationProfile.xp", purpose: QUERY_COUNT)
+  """
+  ✨ Sum the `level` field in the `GamificationProfile` table.
+  """
+  level_sum(
+    """
+    Set to true to sum the distinct values.
+    """
+    distinct: Boolean = false
+  ): Int @fdc_generated(from: "GamificationProfile.level", purpose: QUERY_SUM)
+  """
+  ✨ Sum the `streakDays` field in the `GamificationProfile` table.
+  """
+  streakDays_sum(
+    """
+    Set to true to sum the distinct values.
+    """
+    distinct: Boolean = false
+  ): Int @fdc_generated(from: "GamificationProfile.streakDays", purpose: QUERY_SUM)
+  """
+  ✨ Sum the `xp` field in the `GamificationProfile` table.
+  """
+  xp_sum(
+    """
+    Set to true to sum the distinct values.
+    """
+    distinct: Boolean = false
+  ): Int @fdc_generated(from: "GamificationProfile.xp", purpose: QUERY_SUM)
+  """
+  ✨ Average the `level` field in the `GamificationProfile` table.
+  """
+  level_avg(
+    """
+    Set to true to average the distinct values.
+    """
+    distinct: Boolean = false
+  ): Float @fdc_generated(from: "GamificationProfile.level", purpose: QUERY_AVG)
+  """
+  ✨ Average the `streakDays` field in the `GamificationProfile` table.
+  """
+  streakDays_avg(
+    """
+    Set to true to average the distinct values.
+    """
+    distinct: Boolean = false
+  ): Float @fdc_generated(from: "GamificationProfile.streakDays", purpose: QUERY_AVG)
+  """
+  ✨ Average the `xp` field in the `GamificationProfile` table.
+  """
+  xp_avg(
+    """
+    Set to true to average the distinct values.
+    """
+    distinct: Boolean = false
+  ): Float @fdc_generated(from: "GamificationProfile.xp", purpose: QUERY_AVG)
+  """
+  ✨ Minimum of the `createdAt` field in the `GamificationProfile` table.
+  """
+  createdAt_min: Timestamp @fdc_generated(from: "GamificationProfile.createdAt", purpose: QUERY_MIN)
+  """
+  ✨ Minimum of the `lastStudyDate` field in the `GamificationProfile` table.
+  """
+  lastStudyDate_min: Timestamp @fdc_generated(from: "GamificationProfile.lastStudyDate", purpose: QUERY_MIN)
+  """
+  ✨ Minimum of the `level` field in the `GamificationProfile` table.
+  """
+  level_min: Int @fdc_generated(from: "GamificationProfile.level", purpose: QUERY_MIN)
+  """
+  ✨ Minimum of the `streakDays` field in the `GamificationProfile` table.
+  """
+  streakDays_min: Int @fdc_generated(from: "GamificationProfile.streakDays", purpose: QUERY_MIN)
+  """
+  ✨ Minimum of the `updatedAt` field in the `GamificationProfile` table.
+  """
+  updatedAt_min: Timestamp @fdc_generated(from: "GamificationProfile.updatedAt", purpose: QUERY_MIN)
+  """
+  ✨ Minimum of the `xp` field in the `GamificationProfile` table.
+  """
+  xp_min: Int @fdc_generated(from: "GamificationProfile.xp", purpose: QUERY_MIN)
+  """
+  ✨ Maximum of the `createdAt` field in the `GamificationProfile` table.
+  """
+  createdAt_max: Timestamp @fdc_generated(from: "GamificationProfile.createdAt", purpose: QUERY_MAX)
+  """
+  ✨ Maximum of the `lastStudyDate` field in the `GamificationProfile` table.
+  """
+  lastStudyDate_max: Timestamp @fdc_generated(from: "GamificationProfile.lastStudyDate", purpose: QUERY_MAX)
+  """
+  ✨ Maximum of the `level` field in the `GamificationProfile` table.
+  """
+  level_max: Int @fdc_generated(from: "GamificationProfile.level", purpose: QUERY_MAX)
+  """
+  ✨ Maximum of the `streakDays` field in the `GamificationProfile` table.
+  """
+  streakDays_max: Int @fdc_generated(from: "GamificationProfile.streakDays", purpose: QUERY_MAX)
+  """
+  ✨ Maximum of the `updatedAt` field in the `GamificationProfile` table.
+  """
+  updatedAt_max: Timestamp @fdc_generated(from: "GamificationProfile.updatedAt", purpose: QUERY_MAX)
+  """
+  ✨ Maximum of the `xp` field in the `GamificationProfile` table.
+  """
+  xp_max: Int @fdc_generated(from: "GamificationProfile.xp", purpose: QUERY_MAX)
+  """
+  A generated field that is used for caching results in SDKs.
+  """
+  _id: ID! @fdc_generated(from: "GamificationProfile.id", purpose: ENTITY_ID)
+}
+extend type Note {
+  """
+  Implicit metadata field that cannot be written. It provides extra information about query results.
+  """
+  _metadata: _Metadata @fdc_generated(from: "Note", purpose: METADATA_FIELD)
+  """
+  ✨ Count the number of rows in the `Note` table.
+  """
+  _count: Int! @fdc_generated(from: "Note.", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Note` table where the `content` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  content_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Note.content", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Note` table where the `createdAt` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  createdAt_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Note.createdAt", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Note` table where the `id` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  id_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Note.id", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Note` table where the `keyConcepts` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  keyConcepts_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Note.keyConcepts", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Note` table where the `subjectId` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  subjectId_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Note.subjectId", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Note` table where the `summary` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  summary_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Note.summary", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Note` table where the `title` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  title_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Note.title", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Note` table where the `topicId` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  topicId_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Note.topicId", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Note` table where the `updatedAt` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  updatedAt_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Note.updatedAt", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Note` table where the `userId` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  userId_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Note.userId", purpose: QUERY_COUNT)
+  """
+  ✨ Minimum of the `createdAt` field in the `Note` table.
+  """
+  createdAt_min: Timestamp @fdc_generated(from: "Note.createdAt", purpose: QUERY_MIN)
+  """
+  ✨ Minimum of the `updatedAt` field in the `Note` table.
+  """
+  updatedAt_min: Timestamp @fdc_generated(from: "Note.updatedAt", purpose: QUERY_MIN)
+  """
+  ✨ Maximum of the `createdAt` field in the `Note` table.
+  """
+  createdAt_max: Timestamp @fdc_generated(from: "Note.createdAt", purpose: QUERY_MAX)
+  """
+  ✨ Maximum of the `updatedAt` field in the `Note` table.
+  """
+  updatedAt_max: Timestamp @fdc_generated(from: "Note.updatedAt", purpose: QUERY_MAX)
+  """
+  A generated field that is used for caching results in SDKs.
+  """
+  _id: ID! @fdc_generated(from: "Note.id", purpose: ENTITY_ID)
+}
+extend type Payment {
+  """
+  Implicit metadata field that cannot be written. It provides extra information about query results.
+  """
+  _metadata: _Metadata @fdc_generated(from: "Payment", purpose: METADATA_FIELD)
+  """
+  ✨ Count the number of rows in the `Payment` table.
+  """
+  _count: Int! @fdc_generated(from: "Payment.", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Payment` table where the `amount` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  amount_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Payment.amount", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Payment` table where the `createdAt` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  createdAt_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Payment.createdAt", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Payment` table where the `creditsPurchased` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  creditsPurchased_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Payment.creditsPurchased", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Payment` table where the `currency` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  currency_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Payment.currency", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Payment` table where the `id` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  id_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Payment.id", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Payment` table where the `metadata` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  metadata_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Payment.metadata", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Payment` table where the `providerOrderId` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  providerOrderId_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Payment.providerOrderId", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Payment` table where the `providerPaymentId` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  providerPaymentId_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Payment.providerPaymentId", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Payment` table where the `provider` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  provider_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Payment.provider", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Payment` table where the `status` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  status_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Payment.status", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Payment` table where the `tier` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  tier_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Payment.tier", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Payment` table where the `type` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  type_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Payment.type", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Payment` table where the `updatedAt` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  updatedAt_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Payment.updatedAt", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Payment` table where the `userId` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  userId_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Payment.userId", purpose: QUERY_COUNT)
+  """
+  ✨ Sum the `amount` field in the `Payment` table.
+  """
+  amount_sum(
+    """
+    Set to true to sum the distinct values.
+    """
+    distinct: Boolean = false
+  ): Int @fdc_generated(from: "Payment.amount", purpose: QUERY_SUM)
+  """
+  ✨ Sum the `creditsPurchased` field in the `Payment` table.
+  """
+  creditsPurchased_sum(
+    """
+    Set to true to sum the distinct values.
+    """
+    distinct: Boolean = false
+  ): Int @fdc_generated(from: "Payment.creditsPurchased", purpose: QUERY_SUM)
+  """
+  ✨ Average the `amount` field in the `Payment` table.
+  """
+  amount_avg(
+    """
+    Set to true to average the distinct values.
+    """
+    distinct: Boolean = false
+  ): Float @fdc_generated(from: "Payment.amount", purpose: QUERY_AVG)
+  """
+  ✨ Average the `creditsPurchased` field in the `Payment` table.
+  """
+  creditsPurchased_avg(
+    """
+    Set to true to average the distinct values.
+    """
+    distinct: Boolean = false
+  ): Float @fdc_generated(from: "Payment.creditsPurchased", purpose: QUERY_AVG)
+  """
+  ✨ Minimum of the `amount` field in the `Payment` table.
+  """
+  amount_min: Int @fdc_generated(from: "Payment.amount", purpose: QUERY_MIN)
+  """
+  ✨ Minimum of the `createdAt` field in the `Payment` table.
+  """
+  createdAt_min: Timestamp @fdc_generated(from: "Payment.createdAt", purpose: QUERY_MIN)
+  """
+  ✨ Minimum of the `creditsPurchased` field in the `Payment` table.
+  """
+  creditsPurchased_min: Int @fdc_generated(from: "Payment.creditsPurchased", purpose: QUERY_MIN)
+  """
+  ✨ Minimum of the `updatedAt` field in the `Payment` table.
+  """
+  updatedAt_min: Timestamp @fdc_generated(from: "Payment.updatedAt", purpose: QUERY_MIN)
+  """
+  ✨ Maximum of the `amount` field in the `Payment` table.
+  """
+  amount_max: Int @fdc_generated(from: "Payment.amount", purpose: QUERY_MAX)
+  """
+  ✨ Maximum of the `createdAt` field in the `Payment` table.
+  """
+  createdAt_max: Timestamp @fdc_generated(from: "Payment.createdAt", purpose: QUERY_MAX)
+  """
+  ✨ Maximum of the `creditsPurchased` field in the `Payment` table.
+  """
+  creditsPurchased_max: Int @fdc_generated(from: "Payment.creditsPurchased", purpose: QUERY_MAX)
+  """
+  ✨ Maximum of the `updatedAt` field in the `Payment` table.
+  """
+  updatedAt_max: Timestamp @fdc_generated(from: "Payment.updatedAt", purpose: QUERY_MAX)
+  """
+  A generated field that is used for caching results in SDKs.
+  """
+  _id: ID! @fdc_generated(from: "Payment.id", purpose: ENTITY_ID)
+}
+extend type Profile {
+  """
+  Implicit metadata field that cannot be written. It provides extra information about query results.
+  """
+  _metadata: _Metadata @fdc_generated(from: "Profile", purpose: METADATA_FIELD)
+  """
+  ✨ Count the number of rows in the `Profile` table.
+  """
+  _count: Int! @fdc_generated(from: "Profile.", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Profile` table where the `createdAt` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  createdAt_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Profile.createdAt", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Profile` table where the `id` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  id_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Profile.id", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Profile` table where the `name` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  name_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Profile.name", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Profile` table where the `onboardingCompleted` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  onboardingCompleted_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Profile.onboardingCompleted", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Profile` table where the `university` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  university_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Profile.university", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Profile` table where the `updatedAt` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  updatedAt_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Profile.updatedAt", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Profile` table where the `userId` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  userId_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Profile.userId", purpose: QUERY_COUNT)
+  """
+  ✨ Minimum of the `createdAt` field in the `Profile` table.
+  """
+  createdAt_min: Timestamp @fdc_generated(from: "Profile.createdAt", purpose: QUERY_MIN)
+  """
+  ✨ Minimum of the `updatedAt` field in the `Profile` table.
+  """
+  updatedAt_min: Timestamp @fdc_generated(from: "Profile.updatedAt", purpose: QUERY_MIN)
+  """
+  ✨ Maximum of the `createdAt` field in the `Profile` table.
+  """
+  createdAt_max: Timestamp @fdc_generated(from: "Profile.createdAt", purpose: QUERY_MAX)
+  """
+  ✨ Maximum of the `updatedAt` field in the `Profile` table.
+  """
+  updatedAt_max: Timestamp @fdc_generated(from: "Profile.updatedAt", purpose: QUERY_MAX)
+  """
+  A generated field that is used for caching results in SDKs.
+  """
+  _id: ID! @fdc_generated(from: "Profile.id", purpose: ENTITY_ID)
+}
+extend type Quiz {
+  """
+  ✨ List `QuizAttempt` objects in a one-to-many relationship (where `QuizAttempt`.`quiz` is this object).
+  """
+  quizAttempts_on_quiz(
+    """
+    Filter condition to narrow down the query results.
+    """
+    where: QuizAttempt_Filter
+
+    """
+    Order the query results by specific fields.
+    """
+    orderBy: [QuizAttempt_Order!]
+
+    """
+    Number of rows to skip before starting to return the results.
+    """
+    offset: Int
+
+    """
+    Maximum number of rows to return (defaults to 100 rows).
+    """
+    limit: Int = 100
+
+    """
+    Set to true to return distinct results.
+    """
+    distinct: Boolean = false
+
+    """
+    Filter condition to apply to the groups of aggregate queries.
+    """
+    having: QuizAttempt_Having
+  ): [QuizAttempt!]! @fdc_generated(from: "QuizAttempt.quiz", purpose: QUERY_MULTIPLE_ONE_TO_MANY)
+  """
+  ✨ List `QuizQuestion` objects in a one-to-many relationship (where `QuizQuestion`.`quiz` is this object).
+  """
+  quizQuestions_on_quiz(
+    """
+    Filter condition to narrow down the query results.
+    """
+    where: QuizQuestion_Filter
+
+    """
+    Order the query results by specific fields.
+    """
+    orderBy: [QuizQuestion_Order!]
+
+    """
+    Number of rows to skip before starting to return the results.
+    """
+    offset: Int
+
+    """
+    Maximum number of rows to return (defaults to 100 rows).
+    """
+    limit: Int = 100
+
+    """
+    Set to true to return distinct results.
+    """
+    distinct: Boolean = false
+
+    """
+    Filter condition to apply to the groups of aggregate queries.
+    """
+    having: QuizQuestion_Having
+  ): [QuizQuestion!]! @fdc_generated(from: "QuizQuestion.quiz", purpose: QUERY_MULTIPLE_ONE_TO_MANY)
+  """
+  Implicit metadata field that cannot be written. It provides extra information about query results.
+  """
+  _metadata: _Metadata @fdc_generated(from: "Quiz", purpose: METADATA_FIELD)
+  """
+  ✨ Count the number of rows in the `Quiz` table.
+  """
+  _count: Int! @fdc_generated(from: "Quiz.", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Quiz` table where the `createdAt` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  createdAt_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Quiz.createdAt", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Quiz` table where the `difficulty` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  difficulty_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Quiz.difficulty", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Quiz` table where the `id` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  id_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Quiz.id", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Quiz` table where the `noteId` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  noteId_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Quiz.noteId", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Quiz` table where the `subjectId` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  subjectId_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Quiz.subjectId", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Quiz` table where the `title` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  title_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Quiz.title", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Quiz` table where the `topicId` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  topicId_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Quiz.topicId", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Quiz` table where the `userId` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  userId_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Quiz.userId", purpose: QUERY_COUNT)
+  """
+  ✨ Minimum of the `createdAt` field in the `Quiz` table.
+  """
+  createdAt_min: Timestamp @fdc_generated(from: "Quiz.createdAt", purpose: QUERY_MIN)
+  """
+  ✨ Maximum of the `createdAt` field in the `Quiz` table.
+  """
+  createdAt_max: Timestamp @fdc_generated(from: "Quiz.createdAt", purpose: QUERY_MAX)
+  """
+  A generated field that is used for caching results in SDKs.
+  """
+  _id: ID! @fdc_generated(from: "Quiz.id", purpose: ENTITY_ID)
+}
+extend type QuizAttempt {
+  """
+  Implicit metadata field that cannot be written. It provides extra information about query results.
+  """
+  _metadata: _Metadata @fdc_generated(from: "QuizAttempt", purpose: METADATA_FIELD)
+  """
+  ✨ Count the number of rows in the `QuizAttempt` table.
+  """
+  _count: Int! @fdc_generated(from: "QuizAttempt.", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `QuizAttempt` table where the `createdAt` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  createdAt_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "QuizAttempt.createdAt", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `QuizAttempt` table where the `id` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  id_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "QuizAttempt.id", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `QuizAttempt` table where the `quizId` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  quizId_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "QuizAttempt.quizId", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `QuizAttempt` table where the `score` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  score_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "QuizAttempt.score", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `QuizAttempt` table where the `totalQuestions` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  totalQuestions_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "QuizAttempt.totalQuestions", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `QuizAttempt` table where the `userId` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  userId_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "QuizAttempt.userId", purpose: QUERY_COUNT)
+  """
+  ✨ Sum the `score` field in the `QuizAttempt` table.
+  """
+  score_sum(
+    """
+    Set to true to sum the distinct values.
+    """
+    distinct: Boolean = false
+  ): Int @fdc_generated(from: "QuizAttempt.score", purpose: QUERY_SUM)
+  """
+  ✨ Sum the `totalQuestions` field in the `QuizAttempt` table.
+  """
+  totalQuestions_sum(
+    """
+    Set to true to sum the distinct values.
+    """
+    distinct: Boolean = false
+  ): Int @fdc_generated(from: "QuizAttempt.totalQuestions", purpose: QUERY_SUM)
+  """
+  ✨ Average the `score` field in the `QuizAttempt` table.
+  """
+  score_avg(
+    """
+    Set to true to average the distinct values.
+    """
+    distinct: Boolean = false
+  ): Float @fdc_generated(from: "QuizAttempt.score", purpose: QUERY_AVG)
+  """
+  ✨ Average the `totalQuestions` field in the `QuizAttempt` table.
+  """
+  totalQuestions_avg(
+    """
+    Set to true to average the distinct values.
+    """
+    distinct: Boolean = false
+  ): Float @fdc_generated(from: "QuizAttempt.totalQuestions", purpose: QUERY_AVG)
+  """
+  ✨ Minimum of the `createdAt` field in the `QuizAttempt` table.
+  """
+  createdAt_min: Timestamp @fdc_generated(from: "QuizAttempt.createdAt", purpose: QUERY_MIN)
+  """
+  ✨ Minimum of the `score` field in the `QuizAttempt` table.
+  """
+  score_min: Int @fdc_generated(from: "QuizAttempt.score", purpose: QUERY_MIN)
+  """
+  ✨ Minimum of the `totalQuestions` field in the `QuizAttempt` table.
+  """
+  totalQuestions_min: Int @fdc_generated(from: "QuizAttempt.totalQuestions", purpose: QUERY_MIN)
+  """
+  ✨ Maximum of the `createdAt` field in the `QuizAttempt` table.
+  """
+  createdAt_max: Timestamp @fdc_generated(from: "QuizAttempt.createdAt", purpose: QUERY_MAX)
+  """
+  ✨ Maximum of the `score` field in the `QuizAttempt` table.
+  """
+  score_max: Int @fdc_generated(from: "QuizAttempt.score", purpose: QUERY_MAX)
+  """
+  ✨ Maximum of the `totalQuestions` field in the `QuizAttempt` table.
+  """
+  totalQuestions_max: Int @fdc_generated(from: "QuizAttempt.totalQuestions", purpose: QUERY_MAX)
+  """
+  A generated field that is used for caching results in SDKs.
+  """
+  _id: ID! @fdc_generated(from: "QuizAttempt.id", purpose: ENTITY_ID)
+}
+extend type QuizQuestion {
+  """
+  Implicit metadata field that cannot be written. It provides extra information about query results.
+  """
+  _metadata: _Metadata @fdc_generated(from: "QuizQuestion", purpose: METADATA_FIELD)
+  """
+  ✨ Count the number of rows in the `QuizQuestion` table.
+  """
+  _count: Int! @fdc_generated(from: "QuizQuestion.", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `QuizQuestion` table where the `answer` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  answer_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "QuizQuestion.answer", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `QuizQuestion` table where the `explanation` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  explanation_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "QuizQuestion.explanation", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `QuizQuestion` table where the `id` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  id_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "QuizQuestion.id", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `QuizQuestion` table where the `options` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  options_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "QuizQuestion.options", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `QuizQuestion` table where the `question` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  question_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "QuizQuestion.question", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `QuizQuestion` table where the `quizId` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  quizId_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "QuizQuestion.quizId", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `QuizQuestion` table where the `type` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  type_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "QuizQuestion.type", purpose: QUERY_COUNT)
+  """
+  A generated field that is used for caching results in SDKs.
+  """
+  _id: ID! @fdc_generated(from: "QuizQuestion.id", purpose: ENTITY_ID)
+}
+extend type StudyPlan {
+  """
+  ✨ List `StudyTask` objects in a one-to-many relationship (where `StudyTask`.`plan` is this object).
+  """
+  studyTasks_on_plan(
+    """
+    Filter condition to narrow down the query results.
+    """
+    where: StudyTask_Filter
+
+    """
+    Order the query results by specific fields.
+    """
+    orderBy: [StudyTask_Order!]
+
+    """
+    Number of rows to skip before starting to return the results.
+    """
+    offset: Int
+
+    """
+    Maximum number of rows to return (defaults to 100 rows).
+    """
+    limit: Int = 100
+
+    """
+    Set to true to return distinct results.
+    """
+    distinct: Boolean = false
+
+    """
+    Filter condition to apply to the groups of aggregate queries.
+    """
+    having: StudyTask_Having
+  ): [StudyTask!]! @fdc_generated(from: "StudyTask.plan", purpose: QUERY_MULTIPLE_ONE_TO_MANY)
+  """
+  Implicit metadata field that cannot be written. It provides extra information about query results.
+  """
+  _metadata: _Metadata @fdc_generated(from: "StudyPlan", purpose: METADATA_FIELD)
+  """
+  ✨ Count the number of rows in the `StudyPlan` table.
+  """
+  _count: Int! @fdc_generated(from: "StudyPlan.", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `StudyPlan` table where the `createdAt` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  createdAt_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "StudyPlan.createdAt", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `StudyPlan` table where the `id` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  id_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "StudyPlan.id", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `StudyPlan` table where the `isActive` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  isActive_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "StudyPlan.isActive", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `StudyPlan` table where the `summary` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  summary_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "StudyPlan.summary", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `StudyPlan` table where the `updatedAt` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  updatedAt_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "StudyPlan.updatedAt", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `StudyPlan` table where the `userId` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  userId_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "StudyPlan.userId", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `StudyPlan` table where the `version` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  version_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "StudyPlan.version", purpose: QUERY_COUNT)
+  """
+  ✨ Sum the `version` field in the `StudyPlan` table.
+  """
+  version_sum(
+    """
+    Set to true to sum the distinct values.
+    """
+    distinct: Boolean = false
+  ): Int @fdc_generated(from: "StudyPlan.version", purpose: QUERY_SUM)
+  """
+  ✨ Average the `version` field in the `StudyPlan` table.
+  """
+  version_avg(
+    """
+    Set to true to average the distinct values.
+    """
+    distinct: Boolean = false
+  ): Float @fdc_generated(from: "StudyPlan.version", purpose: QUERY_AVG)
+  """
+  ✨ Minimum of the `createdAt` field in the `StudyPlan` table.
+  """
+  createdAt_min: Timestamp @fdc_generated(from: "StudyPlan.createdAt", purpose: QUERY_MIN)
+  """
+  ✨ Minimum of the `updatedAt` field in the `StudyPlan` table.
+  """
+  updatedAt_min: Timestamp @fdc_generated(from: "StudyPlan.updatedAt", purpose: QUERY_MIN)
+  """
+  ✨ Minimum of the `version` field in the `StudyPlan` table.
+  """
+  version_min: Int @fdc_generated(from: "StudyPlan.version", purpose: QUERY_MIN)
+  """
+  ✨ Maximum of the `createdAt` field in the `StudyPlan` table.
+  """
+  createdAt_max: Timestamp @fdc_generated(from: "StudyPlan.createdAt", purpose: QUERY_MAX)
+  """
+  ✨ Maximum of the `updatedAt` field in the `StudyPlan` table.
+  """
+  updatedAt_max: Timestamp @fdc_generated(from: "StudyPlan.updatedAt", purpose: QUERY_MAX)
+  """
+  ✨ Maximum of the `version` field in the `StudyPlan` table.
+  """
+  version_max: Int @fdc_generated(from: "StudyPlan.version", purpose: QUERY_MAX)
+  """
+  A generated field that is used for caching results in SDKs.
+  """
+  _id: ID! @fdc_generated(from: "StudyPlan.id", purpose: ENTITY_ID)
+}
+extend type StudyPreference {
+  """
+  Implicit metadata field that cannot be written. It provides extra information about query results.
+  """
+  _metadata: _Metadata @fdc_generated(from: "StudyPreference", purpose: METADATA_FIELD)
+  """
+  ✨ Count the number of rows in the `StudyPreference` table.
+  """
+  _count: Int! @fdc_generated(from: "StudyPreference.", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `StudyPreference` table where the `createdAt` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  createdAt_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "StudyPreference.createdAt", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `StudyPreference` table where the `id` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  id_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "StudyPreference.id", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `StudyPreference` table where the `preferredPeriod` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  preferredPeriod_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "StudyPreference.preferredPeriod", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `StudyPreference` table where the `updatedAt` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  updatedAt_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "StudyPreference.updatedAt", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `StudyPreference` table where the `userId` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  userId_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "StudyPreference.userId", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `StudyPreference` table where the `weekdayMinutes` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  weekdayMinutes_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "StudyPreference.weekdayMinutes", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `StudyPreference` table where the `weekendMinutes` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  weekendMinutes_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "StudyPreference.weekendMinutes", purpose: QUERY_COUNT)
+  """
+  ✨ Sum the `weekdayMinutes` field in the `StudyPreference` table.
+  """
+  weekdayMinutes_sum(
+    """
+    Set to true to sum the distinct values.
+    """
+    distinct: Boolean = false
+  ): Int @fdc_generated(from: "StudyPreference.weekdayMinutes", purpose: QUERY_SUM)
+  """
+  ✨ Sum the `weekendMinutes` field in the `StudyPreference` table.
+  """
+  weekendMinutes_sum(
+    """
+    Set to true to sum the distinct values.
+    """
+    distinct: Boolean = false
+  ): Int @fdc_generated(from: "StudyPreference.weekendMinutes", purpose: QUERY_SUM)
+  """
+  ✨ Average the `weekdayMinutes` field in the `StudyPreference` table.
+  """
+  weekdayMinutes_avg(
+    """
+    Set to true to average the distinct values.
+    """
+    distinct: Boolean = false
+  ): Float @fdc_generated(from: "StudyPreference.weekdayMinutes", purpose: QUERY_AVG)
+  """
+  ✨ Average the `weekendMinutes` field in the `StudyPreference` table.
+  """
+  weekendMinutes_avg(
+    """
+    Set to true to average the distinct values.
+    """
+    distinct: Boolean = false
+  ): Float @fdc_generated(from: "StudyPreference.weekendMinutes", purpose: QUERY_AVG)
+  """
+  ✨ Minimum of the `createdAt` field in the `StudyPreference` table.
+  """
+  createdAt_min: Timestamp @fdc_generated(from: "StudyPreference.createdAt", purpose: QUERY_MIN)
+  """
+  ✨ Minimum of the `updatedAt` field in the `StudyPreference` table.
+  """
+  updatedAt_min: Timestamp @fdc_generated(from: "StudyPreference.updatedAt", purpose: QUERY_MIN)
+  """
+  ✨ Minimum of the `weekdayMinutes` field in the `StudyPreference` table.
+  """
+  weekdayMinutes_min: Int @fdc_generated(from: "StudyPreference.weekdayMinutes", purpose: QUERY_MIN)
+  """
+  ✨ Minimum of the `weekendMinutes` field in the `StudyPreference` table.
+  """
+  weekendMinutes_min: Int @fdc_generated(from: "StudyPreference.weekendMinutes", purpose: QUERY_MIN)
+  """
+  ✨ Maximum of the `createdAt` field in the `StudyPreference` table.
+  """
+  createdAt_max: Timestamp @fdc_generated(from: "StudyPreference.createdAt", purpose: QUERY_MAX)
+  """
+  ✨ Maximum of the `updatedAt` field in the `StudyPreference` table.
+  """
+  updatedAt_max: Timestamp @fdc_generated(from: "StudyPreference.updatedAt", purpose: QUERY_MAX)
+  """
+  ✨ Maximum of the `weekdayMinutes` field in the `StudyPreference` table.
+  """
+  weekdayMinutes_max: Int @fdc_generated(from: "StudyPreference.weekdayMinutes", purpose: QUERY_MAX)
+  """
+  ✨ Maximum of the `weekendMinutes` field in the `StudyPreference` table.
+  """
+  weekendMinutes_max: Int @fdc_generated(from: "StudyPreference.weekendMinutes", purpose: QUERY_MAX)
+  """
+  A generated field that is used for caching results in SDKs.
+  """
+  _id: ID! @fdc_generated(from: "StudyPreference.id", purpose: ENTITY_ID)
+}
+extend type StudyTask {
+  """
+  Implicit metadata field that cannot be written. It provides extra information about query results.
+  """
+  _metadata: _Metadata @fdc_generated(from: "StudyTask", purpose: METADATA_FIELD)
+  """
+  ✨ Count the number of rows in the `StudyTask` table.
+  """
+  _count: Int! @fdc_generated(from: "StudyTask.", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `StudyTask` table where the `actualMinutes` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  actualMinutes_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "StudyTask.actualMinutes", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `StudyTask` table where the `completedAt` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  completedAt_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "StudyTask.completedAt", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `StudyTask` table where the `completed` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  completed_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "StudyTask.completed", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `StudyTask` table where the `createdAt` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  createdAt_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "StudyTask.createdAt", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `StudyTask` table where the `date` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  date_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "StudyTask.date", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `StudyTask` table where the `durationMinutes` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  durationMinutes_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "StudyTask.durationMinutes", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `StudyTask` table where the `id` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  id_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "StudyTask.id", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `StudyTask` table where the `planId` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  planId_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "StudyTask.planId", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `StudyTask` table where the `priority` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  priority_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "StudyTask.priority", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `StudyTask` table where the `reason` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  reason_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "StudyTask.reason", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `StudyTask` table where the `subjectId` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  subjectId_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "StudyTask.subjectId", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `StudyTask` table where the `subjectName` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  subjectName_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "StudyTask.subjectName", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `StudyTask` table where the `taskType` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  taskType_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "StudyTask.taskType", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `StudyTask` table where the `title` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  title_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "StudyTask.title", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `StudyTask` table where the `topicId` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  topicId_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "StudyTask.topicId", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `StudyTask` table where the `updatedAt` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  updatedAt_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "StudyTask.updatedAt", purpose: QUERY_COUNT)
+  """
+  ✨ Sum the `actualMinutes` field in the `StudyTask` table.
+  """
+  actualMinutes_sum(
+    """
+    Set to true to sum the distinct values.
+    """
+    distinct: Boolean = false
+  ): Int @fdc_generated(from: "StudyTask.actualMinutes", purpose: QUERY_SUM)
+  """
+  ✨ Sum the `durationMinutes` field in the `StudyTask` table.
+  """
+  durationMinutes_sum(
+    """
+    Set to true to sum the distinct values.
+    """
+    distinct: Boolean = false
+  ): Int @fdc_generated(from: "StudyTask.durationMinutes", purpose: QUERY_SUM)
+  """
+  ✨ Average the `actualMinutes` field in the `StudyTask` table.
+  """
+  actualMinutes_avg(
+    """
+    Set to true to average the distinct values.
+    """
+    distinct: Boolean = false
+  ): Float @fdc_generated(from: "StudyTask.actualMinutes", purpose: QUERY_AVG)
+  """
+  ✨ Average the `durationMinutes` field in the `StudyTask` table.
+  """
+  durationMinutes_avg(
+    """
+    Set to true to average the distinct values.
+    """
+    distinct: Boolean = false
+  ): Float @fdc_generated(from: "StudyTask.durationMinutes", purpose: QUERY_AVG)
+  """
+  ✨ Minimum of the `actualMinutes` field in the `StudyTask` table.
+  """
+  actualMinutes_min: Int @fdc_generated(from: "StudyTask.actualMinutes", purpose: QUERY_MIN)
+  """
+  ✨ Minimum of the `completedAt` field in the `StudyTask` table.
+  """
+  completedAt_min: Timestamp @fdc_generated(from: "StudyTask.completedAt", purpose: QUERY_MIN)
+  """
+  ✨ Minimum of the `createdAt` field in the `StudyTask` table.
+  """
+  createdAt_min: Timestamp @fdc_generated(from: "StudyTask.createdAt", purpose: QUERY_MIN)
+  """
+  ✨ Minimum of the `date` field in the `StudyTask` table.
+  """
+  date_min: Timestamp @fdc_generated(from: "StudyTask.date", purpose: QUERY_MIN)
+  """
+  ✨ Minimum of the `durationMinutes` field in the `StudyTask` table.
+  """
+  durationMinutes_min: Int @fdc_generated(from: "StudyTask.durationMinutes", purpose: QUERY_MIN)
+  """
+  ✨ Minimum of the `updatedAt` field in the `StudyTask` table.
+  """
+  updatedAt_min: Timestamp @fdc_generated(from: "StudyTask.updatedAt", purpose: QUERY_MIN)
+  """
+  ✨ Maximum of the `actualMinutes` field in the `StudyTask` table.
+  """
+  actualMinutes_max: Int @fdc_generated(from: "StudyTask.actualMinutes", purpose: QUERY_MAX)
+  """
+  ✨ Maximum of the `completedAt` field in the `StudyTask` table.
+  """
+  completedAt_max: Timestamp @fdc_generated(from: "StudyTask.completedAt", purpose: QUERY_MAX)
+  """
+  ✨ Maximum of the `createdAt` field in the `StudyTask` table.
+  """
+  createdAt_max: Timestamp @fdc_generated(from: "StudyTask.createdAt", purpose: QUERY_MAX)
+  """
+  ✨ Maximum of the `date` field in the `StudyTask` table.
+  """
+  date_max: Timestamp @fdc_generated(from: "StudyTask.date", purpose: QUERY_MAX)
+  """
+  ✨ Maximum of the `durationMinutes` field in the `StudyTask` table.
+  """
+  durationMinutes_max: Int @fdc_generated(from: "StudyTask.durationMinutes", purpose: QUERY_MAX)
+  """
+  ✨ Maximum of the `updatedAt` field in the `StudyTask` table.
+  """
+  updatedAt_max: Timestamp @fdc_generated(from: "StudyTask.updatedAt", purpose: QUERY_MAX)
+  """
+  A generated field that is used for caching results in SDKs.
+  """
+  _id: ID! @fdc_generated(from: "StudyTask.id", purpose: ENTITY_ID)
+}
+extend type Subject {
+  """
+  ✨ List `Topic` objects in a one-to-many relationship (where `Topic`.`subject` is this object).
+  """
+  topics_on_subject(
+    """
+    Filter condition to narrow down the query results.
+    """
+    where: Topic_Filter
+
+    """
+    Order the query results by specific fields.
+    """
+    orderBy: [Topic_Order!]
+
+    """
+    Number of rows to skip before starting to return the results.
+    """
+    offset: Int
+
+    """
+    Maximum number of rows to return (defaults to 100 rows).
+    """
+    limit: Int = 100
+
+    """
+    Set to true to return distinct results.
+    """
+    distinct: Boolean = false
+
+    """
+    Filter condition to apply to the groups of aggregate queries.
+    """
+    having: Topic_Having
+  ): [Topic!]! @fdc_generated(from: "Topic.subject", purpose: QUERY_MULTIPLE_ONE_TO_MANY)
+  """
+  Implicit metadata field that cannot be written. It provides extra information about query results.
+  """
+  _metadata: _Metadata @fdc_generated(from: "Subject", purpose: METADATA_FIELD)
+  """
+  ✨ Count the number of rows in the `Subject` table.
+  """
+  _count: Int! @fdc_generated(from: "Subject.", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Subject` table where the `createdAt` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  createdAt_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Subject.createdAt", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Subject` table where the `examDate` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  examDate_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Subject.examDate", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Subject` table where the `id` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  id_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Subject.id", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Subject` table where the `name` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  name_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Subject.name", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Subject` table where the `updatedAt` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  updatedAt_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Subject.updatedAt", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Subject` table where the `userId` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  userId_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Subject.userId", purpose: QUERY_COUNT)
+  """
+  ✨ Minimum of the `createdAt` field in the `Subject` table.
+  """
+  createdAt_min: Timestamp @fdc_generated(from: "Subject.createdAt", purpose: QUERY_MIN)
+  """
+  ✨ Minimum of the `examDate` field in the `Subject` table.
+  """
+  examDate_min: Timestamp @fdc_generated(from: "Subject.examDate", purpose: QUERY_MIN)
+  """
+  ✨ Minimum of the `updatedAt` field in the `Subject` table.
+  """
+  updatedAt_min: Timestamp @fdc_generated(from: "Subject.updatedAt", purpose: QUERY_MIN)
+  """
+  ✨ Maximum of the `createdAt` field in the `Subject` table.
+  """
+  createdAt_max: Timestamp @fdc_generated(from: "Subject.createdAt", purpose: QUERY_MAX)
+  """
+  ✨ Maximum of the `examDate` field in the `Subject` table.
+  """
+  examDate_max: Timestamp @fdc_generated(from: "Subject.examDate", purpose: QUERY_MAX)
+  """
+  ✨ Maximum of the `updatedAt` field in the `Subject` table.
+  """
+  updatedAt_max: Timestamp @fdc_generated(from: "Subject.updatedAt", purpose: QUERY_MAX)
+  """
+  A generated field that is used for caching results in SDKs.
+  """
+  _id: ID! @fdc_generated(from: "Subject.id", purpose: ENTITY_ID)
+}
+extend type Topic {
+  """
+  Implicit metadata field that cannot be written. It provides extra information about query results.
+  """
+  _metadata: _Metadata @fdc_generated(from: "Topic", purpose: METADATA_FIELD)
+  """
+  ✨ Count the number of rows in the `Topic` table.
+  """
+  _count: Int! @fdc_generated(from: "Topic.", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Topic` table where the `confidence` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  confidence_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Topic.confidence", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Topic` table where the `createdAt` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  createdAt_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Topic.createdAt", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Topic` table where the `id` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  id_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Topic.id", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Topic` table where the `lastReviewedAt` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  lastReviewedAt_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Topic.lastReviewedAt", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Topic` table where the `name` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  name_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Topic.name", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Topic` table where the `nextReviewAt` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  nextReviewAt_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Topic.nextReviewAt", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Topic` table where the `reviewStage` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  reviewStage_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Topic.reviewStage", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Topic` table where the `status` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  status_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Topic.status", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Topic` table where the `subjectId` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  subjectId_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Topic.subjectId", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `Topic` table where the `updatedAt` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  updatedAt_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "Topic.updatedAt", purpose: QUERY_COUNT)
+  """
+  ✨ Sum the `confidence` field in the `Topic` table.
+  """
+  confidence_sum(
+    """
+    Set to true to sum the distinct values.
+    """
+    distinct: Boolean = false
+  ): Int @fdc_generated(from: "Topic.confidence", purpose: QUERY_SUM)
+  """
+  ✨ Sum the `reviewStage` field in the `Topic` table.
+  """
+  reviewStage_sum(
+    """
+    Set to true to sum the distinct values.
+    """
+    distinct: Boolean = false
+  ): Int @fdc_generated(from: "Topic.reviewStage", purpose: QUERY_SUM)
+  """
+  ✨ Average the `confidence` field in the `Topic` table.
+  """
+  confidence_avg(
+    """
+    Set to true to average the distinct values.
+    """
+    distinct: Boolean = false
+  ): Float @fdc_generated(from: "Topic.confidence", purpose: QUERY_AVG)
+  """
+  ✨ Average the `reviewStage` field in the `Topic` table.
+  """
+  reviewStage_avg(
+    """
+    Set to true to average the distinct values.
+    """
+    distinct: Boolean = false
+  ): Float @fdc_generated(from: "Topic.reviewStage", purpose: QUERY_AVG)
+  """
+  ✨ Minimum of the `confidence` field in the `Topic` table.
+  """
+  confidence_min: Int @fdc_generated(from: "Topic.confidence", purpose: QUERY_MIN)
+  """
+  ✨ Minimum of the `createdAt` field in the `Topic` table.
+  """
+  createdAt_min: Timestamp @fdc_generated(from: "Topic.createdAt", purpose: QUERY_MIN)
+  """
+  ✨ Minimum of the `lastReviewedAt` field in the `Topic` table.
+  """
+  lastReviewedAt_min: Timestamp @fdc_generated(from: "Topic.lastReviewedAt", purpose: QUERY_MIN)
+  """
+  ✨ Minimum of the `nextReviewAt` field in the `Topic` table.
+  """
+  nextReviewAt_min: Timestamp @fdc_generated(from: "Topic.nextReviewAt", purpose: QUERY_MIN)
+  """
+  ✨ Minimum of the `reviewStage` field in the `Topic` table.
+  """
+  reviewStage_min: Int @fdc_generated(from: "Topic.reviewStage", purpose: QUERY_MIN)
+  """
+  ✨ Minimum of the `updatedAt` field in the `Topic` table.
+  """
+  updatedAt_min: Timestamp @fdc_generated(from: "Topic.updatedAt", purpose: QUERY_MIN)
+  """
+  ✨ Maximum of the `confidence` field in the `Topic` table.
+  """
+  confidence_max: Int @fdc_generated(from: "Topic.confidence", purpose: QUERY_MAX)
+  """
+  ✨ Maximum of the `createdAt` field in the `Topic` table.
+  """
+  createdAt_max: Timestamp @fdc_generated(from: "Topic.createdAt", purpose: QUERY_MAX)
+  """
+  ✨ Maximum of the `lastReviewedAt` field in the `Topic` table.
+  """
+  lastReviewedAt_max: Timestamp @fdc_generated(from: "Topic.lastReviewedAt", purpose: QUERY_MAX)
+  """
+  ✨ Maximum of the `nextReviewAt` field in the `Topic` table.
+  """
+  nextReviewAt_max: Timestamp @fdc_generated(from: "Topic.nextReviewAt", purpose: QUERY_MAX)
+  """
+  ✨ Maximum of the `reviewStage` field in the `Topic` table.
+  """
+  reviewStage_max: Int @fdc_generated(from: "Topic.reviewStage", purpose: QUERY_MAX)
+  """
+  ✨ Maximum of the `updatedAt` field in the `Topic` table.
+  """
+  updatedAt_max: Timestamp @fdc_generated(from: "Topic.updatedAt", purpose: QUERY_MAX)
+  """
+  A generated field that is used for caching results in SDKs.
+  """
+  _id: ID! @fdc_generated(from: "Topic.id", purpose: ENTITY_ID)
+}
+extend type UserAchievement {
+  """
+  Implicit metadata field that cannot be written. It provides extra information about query results.
+  """
+  _metadata: _Metadata @fdc_generated(from: "UserAchievement", purpose: METADATA_FIELD)
+  """
+  ✨ Count the number of rows in the `UserAchievement` table.
+  """
+  _count: Int! @fdc_generated(from: "UserAchievement.", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `UserAchievement` table where the `achievementKey` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  achievementKey_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "UserAchievement.achievementKey", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `UserAchievement` table where the `id` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  id_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "UserAchievement.id", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `UserAchievement` table where the `unlockedAt` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  unlockedAt_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "UserAchievement.unlockedAt", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `UserAchievement` table where the `userId` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  userId_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "UserAchievement.userId", purpose: QUERY_COUNT)
+  """
+  ✨ Minimum of the `unlockedAt` field in the `UserAchievement` table.
+  """
+  unlockedAt_min: Timestamp @fdc_generated(from: "UserAchievement.unlockedAt", purpose: QUERY_MIN)
+  """
+  ✨ Maximum of the `unlockedAt` field in the `UserAchievement` table.
+  """
+  unlockedAt_max: Timestamp @fdc_generated(from: "UserAchievement.unlockedAt", purpose: QUERY_MAX)
+  """
+  A generated field that is used for caching results in SDKs.
+  """
+  _id: ID! @fdc_generated(from: "UserAchievement.id", purpose: ENTITY_ID)
+}
+extend type UserSubscription {
+  """
+  Implicit metadata field that cannot be written. It provides extra information about query results.
+  """
+  _metadata: _Metadata @fdc_generated(from: "UserSubscription", purpose: METADATA_FIELD)
+  """
+  ✨ Count the number of rows in the `UserSubscription` table.
+  """
+  _count: Int! @fdc_generated(from: "UserSubscription.", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `UserSubscription` table where the `createdAt` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  createdAt_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "UserSubscription.createdAt", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `UserSubscription` table where the `extraCredits` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  extraCredits_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "UserSubscription.extraCredits", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `UserSubscription` table where the `id` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  id_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "UserSubscription.id", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `UserSubscription` table where the `monthlyCredits` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  monthlyCredits_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "UserSubscription.monthlyCredits", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `UserSubscription` table where the `pendingCredits` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  pendingCredits_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "UserSubscription.pendingCredits", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `UserSubscription` table where the `renewsAt` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  renewsAt_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "UserSubscription.renewsAt", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `UserSubscription` table where the `tier` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  tier_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "UserSubscription.tier", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `UserSubscription` table where the `updatedAt` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  updatedAt_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "UserSubscription.updatedAt", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `UserSubscription` table where the `userId` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  userId_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "UserSubscription.userId", purpose: QUERY_COUNT)
+  """
+  ✨ Count the number of rows in the `UserSubscription` table where the `version` field is non-null. Pass the `distinct` argument to instead count the number of distinct values.
+  """
+  version_count(
+    """
+    Set to true to count the number of distinct values.
+    """
+    distinct: Boolean = false
+  ): Int! @fdc_generated(from: "UserSubscription.version", purpose: QUERY_COUNT)
+  """
+  ✨ Sum the `extraCredits` field in the `UserSubscription` table.
+  """
+  extraCredits_sum(
+    """
+    Set to true to sum the distinct values.
+    """
+    distinct: Boolean = false
+  ): Int @fdc_generated(from: "UserSubscription.extraCredits", purpose: QUERY_SUM)
+  """
+  ✨ Sum the `monthlyCredits` field in the `UserSubscription` table.
+  """
+  monthlyCredits_sum(
+    """
+    Set to true to sum the distinct values.
+    """
+    distinct: Boolean = false
+  ): Int @fdc_generated(from: "UserSubscription.monthlyCredits", purpose: QUERY_SUM)
+  """
+  ✨ Sum the `pendingCredits` field in the `UserSubscription` table.
+  """
+  pendingCredits_sum(
+    """
+    Set to true to sum the distinct values.
+    """
+    distinct: Boolean = false
+  ): Int @fdc_generated(from: "UserSubscription.pendingCredits", purpose: QUERY_SUM)
+  """
+  ✨ Sum the `version` field in the `UserSubscription` table.
+  """
+  version_sum(
+    """
+    Set to true to sum the distinct values.
+    """
+    distinct: Boolean = false
+  ): Int @fdc_generated(from: "UserSubscription.version", purpose: QUERY_SUM)
+  """
+  ✨ Average the `extraCredits` field in the `UserSubscription` table.
+  """
+  extraCredits_avg(
+    """
+    Set to true to average the distinct values.
+    """
+    distinct: Boolean = false
+  ): Float @fdc_generated(from: "UserSubscription.extraCredits", purpose: QUERY_AVG)
+  """
+  ✨ Average the `monthlyCredits` field in the `UserSubscription` table.
+  """
+  monthlyCredits_avg(
+    """
+    Set to true to average the distinct values.
+    """
+    distinct: Boolean = false
+  ): Float @fdc_generated(from: "UserSubscription.monthlyCredits", purpose: QUERY_AVG)
+  """
+  ✨ Average the `pendingCredits` field in the `UserSubscription` table.
+  """
+  pendingCredits_avg(
+    """
+    Set to true to average the distinct values.
+    """
+    distinct: Boolean = false
+  ): Float @fdc_generated(from: "UserSubscription.pendingCredits", purpose: QUERY_AVG)
+  """
+  ✨ Average the `version` field in the `UserSubscription` table.
+  """
+  version_avg(
+    """
+    Set to true to average the distinct values.
+    """
+    distinct: Boolean = false
+  ): Float @fdc_generated(from: "UserSubscription.version", purpose: QUERY_AVG)
+  """
+  ✨ Minimum of the `createdAt` field in the `UserSubscription` table.
+  """
+  createdAt_min: Timestamp @fdc_generated(from: "UserSubscription.createdAt", purpose: QUERY_MIN)
+  """
+  ✨ Minimum of the `extraCredits` field in the `UserSubscription` table.
+  """
+  extraCredits_min: Int @fdc_generated(from: "UserSubscription.extraCredits", purpose: QUERY_MIN)
+  """
+  ✨ Minimum of the `monthlyCredits` field in the `UserSubscription` table.
+  """
+  monthlyCredits_min: Int @fdc_generated(from: "UserSubscription.monthlyCredits", purpose: QUERY_MIN)
+  """
+  ✨ Minimum of the `pendingCredits` field in the `UserSubscription` table.
+  """
+  pendingCredits_min: Int @fdc_generated(from: "UserSubscription.pendingCredits", purpose: QUERY_MIN)
+  """
+  ✨ Minimum of the `renewsAt` field in the `UserSubscription` table.
+  """
+  renewsAt_min: Timestamp @fdc_generated(from: "UserSubscription.renewsAt", purpose: QUERY_MIN)
+  """
+  ✨ Minimum of the `updatedAt` field in the `UserSubscription` table.
+  """
+  updatedAt_min: Timestamp @fdc_generated(from: "UserSubscription.updatedAt", purpose: QUERY_MIN)
+  """
+  ✨ Minimum of the `version` field in the `UserSubscription` table.
+  """
+  version_min: Int @fdc_generated(from: "UserSubscription.version", purpose: QUERY_MIN)
+  """
+  ✨ Maximum of the `createdAt` field in the `UserSubscription` table.
+  """
+  createdAt_max: Timestamp @fdc_generated(from: "UserSubscription.createdAt", purpose: QUERY_MAX)
+  """
+  ✨ Maximum of the `extraCredits` field in the `UserSubscription` table.
+  """
+  extraCredits_max: Int @fdc_generated(from: "UserSubscription.extraCredits", purpose: QUERY_MAX)
+  """
+  ✨ Maximum of the `monthlyCredits` field in the `UserSubscription` table.
+  """
+  monthlyCredits_max: Int @fdc_generated(from: "UserSubscription.monthlyCredits", purpose: QUERY_MAX)
+  """
+  ✨ Maximum of the `pendingCredits` field in the `UserSubscription` table.
+  """
+  pendingCredits_max: Int @fdc_generated(from: "UserSubscription.pendingCredits", purpose: QUERY_MAX)
+  """
+  ✨ Maximum of the `renewsAt` field in the `UserSubscription` table.
+  """
+  renewsAt_max: Timestamp @fdc_generated(from: "UserSubscription.renewsAt", purpose: QUERY_MAX)
+  """
+  ✨ Maximum of the `updatedAt` field in the `UserSubscription` table.
+  """
+  updatedAt_max: Timestamp @fdc_generated(from: "UserSubscription.updatedAt", purpose: QUERY_MAX)
+  """
+  ✨ Maximum of the `version` field in the `UserSubscription` table.
+  """
+  version_max: Int @fdc_generated(from: "UserSubscription.version", purpose: QUERY_MAX)
+  """
+  A generated field that is used for caching results in SDKs.
+  """
+  _id: ID! @fdc_generated(from: "UserSubscription.id", purpose: ENTITY_ID)
+}

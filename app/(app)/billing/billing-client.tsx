@@ -14,6 +14,13 @@ import type {
 import type { UserEntitlementStatus } from "@/components/providers/user-data-provider";
 
 import { openRazorpayCheckout } from "@/lib/billing/razorpay-checkout";
+import {
+  BillingClientError,
+  SAFE_CHECKOUT_ERROR,
+  sanitizeBillingClientMessage,
+} from "@/lib/billing/client-error";
+import { isPaymentsEnabled } from "@/lib/billing/payments-config";
+import { PaymentsUnavailableBanner } from "@/components/billing/payments-unavailable-banner";
 import { useUserData } from "@/components/providers/user-data-provider";
 
 interface BillingClientProps {
@@ -23,6 +30,7 @@ interface BillingClientProps {
   totalCreditsConsumed: number;
   entitlements: typeof SUBSCRIPTION_ENTITLEMENTS;
   creditPacks: CreditPack[];
+  paymentsEnabled?: boolean;
 }
 
 export function BillingClient({
@@ -32,7 +40,9 @@ export function BillingClient({
   totalCreditsConsumed,
   entitlements,
   creditPacks,
+  paymentsEnabled: paymentsEnabledProp,
 }: BillingClientProps) {
+  const paymentsEnabled = paymentsEnabledProp ?? isPaymentsEnabled();
   const router = useRouter();
   const { refreshSubscription, profile } = useUserData();
   const [sub, setSub] = useState<UserEntitlementStatus>(initialSubscription);
@@ -46,6 +56,7 @@ export function BillingClient({
     : 0;
 
   const handleQuickBuy = async (pack: CreditPack) => {
+    if (!paymentsEnabled) return;
     setProcessingPackId(pack.id);
     setMsg(null);
 
@@ -55,15 +66,20 @@ export function BillingClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ type: "CREDIT_PACK", creditPackId: pack.id }),
       });
-      const orderData = await orderRes.json();
-      if (!orderRes.ok) throw new Error(orderData.error || "Order creation failed.");
+      const orderData = await orderRes.json().catch(() => ({}));
+      if (!orderRes.ok) {
+        throw new BillingClientError(
+          sanitizeBillingClientMessage(orderData.error, orderRes.status),
+          orderRes.status
+        );
+      }
 
       const checkoutResult = await openRazorpayCheckout({
         orderId: orderData.orderId,
         amount: orderData.amount,
         currency: orderData.currency,
         keyId: orderData.keyId,
-        name: "SmartStudy AI",
+        name: "OUT-STAND",
         description: `${pack.credits} Extra AI Credits Pack`,
         userName: profile?.name || undefined,
       });
@@ -77,15 +93,26 @@ export function BillingClient({
           signature: checkoutResult.signature,
         }),
       });
-      const verifyData = await verifyRes.json();
-      if (!verifyRes.ok) throw new Error(verifyData.error || "Payment verification failed.");
+      const verifyData = await verifyRes.json().catch(() => ({}));
+      if (!verifyRes.ok) {
+        throw new BillingClientError(
+          sanitizeBillingClientMessage(verifyData.error, verifyRes.status),
+          verifyRes.status
+        );
+      }
 
       setSub(verifyData.subscription);
       await refreshSubscription();
       setMsg({ type: "success", text: `Added +${pack.credits} credits to your account!` });
       router.refresh();
     } catch (err: any) {
-      setMsg({ type: "error", text: err.message || "Failed to complete purchase." });
+      if (err?.message !== "Payment cancelled by user.") {
+        const status = err instanceof BillingClientError ? err.status : 500;
+        setMsg({
+          type: "error",
+          text: sanitizeBillingClientMessage(err?.message, status) || SAFE_CHECKOUT_ERROR,
+        });
+      }
     } finally {
       setProcessingPackId(null);
     }
@@ -97,13 +124,22 @@ export function BillingClient({
         title="Billing & Subscription"
         description="Monitor your active AI credits allowance, manage subscription plan, and view invoices."
       >
-        <Link href="/pricing">
-          <Button variant="primary" className="gap-2">
+        {paymentsEnabled ? (
+          <Link href="/pricing">
+            <Button variant="primary" className="gap-2">
+              <span className="material-symbols-outlined text-sm">upgrade</span>
+              Change Plan
+            </Button>
+          </Link>
+        ) : (
+          <Button variant="secondary" disabled className="gap-2">
             <span className="material-symbols-outlined text-sm">upgrade</span>
-            Change Plan
+            Temporarily Unavailable
           </Button>
-        </Link>
+        )}
       </PageHeader>
+
+      {!paymentsEnabled && <PaymentsUnavailableBanner />}
 
       {/* Alert Banner */}
       {msg && (
@@ -154,7 +190,7 @@ export function BillingClient({
               </div>
               <div className="flex justify-between">
                 <span>Renews On:</span>
-                <span className="text-foreground font-medium">
+                <span suppressHydrationWarning className="text-foreground font-medium">
                   {new Date(sub.renewsAt).toLocaleDateString("en-US", {
                     month: "short",
                     day: "numeric",
@@ -166,11 +202,17 @@ export function BillingClient({
           </div>
 
           <div className="pt-4 mt-4 border-t border-border">
-            <Link href="/pricing" className="w-full block">
-              <Button variant="secondary" size="sm" className="w-full">
-                {sub.tier === "FREE" ? "Upgrade to Pro" : "Change Subscription"}
+            {paymentsEnabled ? (
+              <Link href="/pricing" className="w-full block">
+                <Button variant="secondary" size="sm" className="w-full">
+                  {sub.tier === "FREE" ? "Upgrade to Pro" : "Change Subscription"}
+                </Button>
+              </Link>
+            ) : (
+              <Button variant="secondary" size="sm" disabled className="w-full">
+                Temporarily Unavailable
               </Button>
-            </Link>
+            )}
           </div>
         </Card>
 
@@ -229,12 +271,19 @@ export function BillingClient({
               <span>View detailed usage breakdown</span>
               <span className="material-symbols-outlined text-xs">arrow_forward</span>
             </Link>
-            <Link href="/pricing">
-              <Button size="sm" variant="secondary" className="gap-1.5 text-xs">
+            {paymentsEnabled ? (
+              <Link href="/pricing">
+                <Button size="sm" variant="secondary" className="gap-1.5 text-xs">
+                  <span className="material-symbols-outlined text-sm">bolt</span>
+                  Top Up Credits
+                </Button>
+              </Link>
+            ) : (
+              <Button size="sm" variant="secondary" disabled className="gap-1.5 text-xs">
                 <span className="material-symbols-outlined text-sm">bolt</span>
-                Top Up Credits
+                Temporarily Unavailable
               </Button>
-            </Link>
+            )}
           </div>
         </Card>
       </div>
@@ -254,7 +303,7 @@ export function BillingClient({
           {creditPacks.map((pack) => (
             <div
               key={pack.id}
-              className="p-3 bg-surface-1 border border-border rounded-xl flex items-center justify-between gap-3"
+              className="p-3 bg-surface-1 border border-border rounded-xl flex flex-col justify-between gap-3"
             >
               <div>
                 <div className="text-label-sm font-bold text-foreground">{pack.title}</div>
@@ -263,11 +312,15 @@ export function BillingClient({
               <Button
                 size="sm"
                 variant="secondary"
-                disabled={processingPackId === pack.id}
+                disabled={!paymentsEnabled || processingPackId === pack.id}
                 onClick={() => handleQuickBuy(pack)}
-                className="text-xs"
+                className="w-full text-xs font-semibold whitespace-nowrap"
               >
-                {processingPackId === pack.id ? "..." : "Buy"}
+                {!paymentsEnabled
+                  ? "Temporarily Unavailable"
+                  : processingPackId === pack.id
+                  ? "Processing..."
+                  : `+${pack.credits} AI Credits — ₹${pack.priceInr}`}
               </Button>
             </div>
           ))}
@@ -303,7 +356,7 @@ export function BillingClient({
               <tbody className="divide-y divide-border/40">
                 {paymentHistory.map((p) => (
                   <tr key={p.id} className="text-foreground">
-                    <td className="py-3 text-xs text-muted-foreground">
+                    <td suppressHydrationWarning className="py-3 text-xs text-muted-foreground">
                       {new Date(p.createdAt).toLocaleDateString()}
                     </td>
                     <td className="py-3 font-medium">

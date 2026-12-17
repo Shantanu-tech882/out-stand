@@ -4,14 +4,16 @@
  * Centralized, lightweight HTTP client for the SmartStudy Mobile App.
  *
  * Features:
- * - Automatically injects Supabase Bearer JWT via Authorization header
+ * - Automatically injects Firebase ID Token via Authorization Bearer header
  * - Configurable base URL via EXPO_PUBLIC_API_URL
  * - Handles JSON serialization/deserialization
  * - Maps HTTP status codes to typed errors (UnauthorizedError, etc.)
  * - Zero logging of sensitive authentication tokens
  */
 
-import { getAccessToken } from "../supabase/client";
+import Constants from "expo-constants";
+import { Platform } from "react-native";
+import { getFirebaseIdToken } from "../firebase/client";
 import {
   ApiError,
   UnauthorizedError,
@@ -25,20 +27,72 @@ export interface RequestOptions extends Omit<RequestInit, "body"> {
   body?: unknown;
   params?: Record<string, string | number | boolean | undefined>;
   requiresAuth?: boolean;
+  timeoutMs?: number;
+  _isRetry?: boolean;
 }
 
 /**
- * Resolves the backend API base URL from EXPO_PUBLIC_API_URL.
+ * Safely extracts the Metro server host IP from Expo Constants.
+ * In development, Constants.expoConfig?.hostUri is set to e.g. "192.168.x.x:8081".
+ */
+export function getMetroHost(): string | null {
+  try {
+    const hostUri =
+      Constants.expoConfig?.hostUri ||
+      (Constants as unknown as { manifest2?: { extra?: { expoGo?: { debuggerHost?: string } } } })
+        ?.manifest2?.extra?.expoGo?.debuggerHost ||
+      (Constants as unknown as { manifest?: { debuggerHost?: string } })?.manifest?.debuggerHost;
+
+    if (hostUri && typeof hostUri === "string") {
+      const host = hostUri.split(":")[0];
+      if (host && host !== "localhost" && host !== "127.0.0.1") {
+        return host;
+      }
+    }
+  } catch {
+    // Non-fatal fallback for non-Expo/test environments
+  }
+  return null;
+}
+
+/**
+ * Resolves the backend API base URL from EXPO_PUBLIC_API_URL or dynamic Metro host.
+ *
+ * Priority:
+ * 1. EXPO_PUBLIC_API_URL (if set and valid; on physical Android, 'localhost' is rewritten to Metro host)
+ * 2. Metro host IP on LAN (e.g. http://192.168.29.217:3000) for real Android devices
+ * 3. 10.0.2.2:3000 for Android emulator
+ * 4. http://localhost:3000 fallback for web/iOS simulator
  */
 export function getApiBaseUrl(): string {
   const envUrl = process.env.EXPO_PUBLIC_API_URL;
+  const metroHost = getMetroHost();
+
   if (envUrl) {
-    return envUrl.replace(/\/+$/, "");
+    const trimmed = envUrl.replace(/\/+$/, "");
+    // On physical Android devices, 'localhost' or '127.0.0.1' points to the phone itself.
+    // Automatically rewrite to the active Metro host IP if available.
+    if (Platform.OS === "android" && (trimmed.includes("localhost") || trimmed.includes("127.0.0.1"))) {
+      if (metroHost) {
+        return trimmed.replace(/localhost|127\.0\.0\.1/, metroHost);
+      }
+      return trimmed.replace(/localhost|127\.0\.0\.1/, "10.0.2.2");
+    }
+    return trimmed;
   }
 
-  // Fallback for development if not explicitly configured
-  // Note: On physical Android devices, "localhost" refers to the phone itself.
-  // Developers must configure EXPO_PUBLIC_API_URL to their host LAN IP (e.g. http://192.168.x.x:3000)
+  // Fallback for development if EXPO_PUBLIC_API_URL is omitted:
+  // 1. Dynamic Metro host IP
+  if (metroHost) {
+    return `http://${metroHost}:3000`;
+  }
+
+  // 2. Android emulator loopback alias
+  if (Platform.OS === "android") {
+    return "http://10.0.2.2:3000";
+  }
+
+  // 3. Web or iOS simulator
   return "http://localhost:3000";
 }
 
@@ -84,9 +138,9 @@ class ApiClient {
       headers["Content-Type"] = "application/json";
     }
 
-    // Attach Bearer JWT if required
+    // Attach Firebase ID Token Bearer header if required
     if (requiresAuth) {
-      const token = await getAccessToken();
+      const token = await getFirebaseIdToken();
       if (token) {
         headers["Authorization"] = `Bearer ${token}`;
       }
@@ -101,17 +155,30 @@ class ApiClient {
           : JSON.stringify(body);
     }
 
+    // Setup timeout controller (default 10s)
+    const timeoutMs = options.timeoutMs ?? 10000;
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+
     let response: Response;
     try {
       response = await fetch(url, {
         ...fetchOptions,
+        signal: controller.signal,
         headers,
         body: serializedBody,
       });
     } catch (err: unknown) {
+      if (controller.signal.aborted) {
+        throw new NetworkError(
+          `Request timed out after ${timeoutMs / 1000}s. Could not reach server at ${this.baseUrl}. Ensure Next.js is running ('npm run dev') on the same Wi-Fi network.`
+        );
+      }
       throw new NetworkError(
         err instanceof Error ? err.message : "Network request failed"
       );
+    } finally {
+      clearTimeout(timeoutId);
     }
 
     // Parse JSON or text
@@ -133,6 +200,17 @@ class ApiClient {
 
     // Handle HTTP status errors
     if (!response.ok) {
+      // If unauthorized and requiresAuth, attempt one token refresh and retry
+      if (response.status === 401 && requiresAuth && !options._isRetry) {
+        const refreshedToken = await getFirebaseIdToken(true);
+        if (refreshedToken) {
+          return this.request<T>(endpoint, {
+            ...options,
+            _isRetry: true,
+          });
+        }
+      }
+
       const errorMessage =
         responseData && typeof responseData === "object" && "error" in responseData
           ? String((responseData as { error: unknown }).error)

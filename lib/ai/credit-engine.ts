@@ -5,12 +5,45 @@ import {
   UserEntitlementStatus,
   SubscriptionDatabaseError,
   isUserAdmin,
+  GetUserSubscriptionOptions,
 } from "./subscription-engine";
 import {
   getModelDefinition,
   AIModelDefinition,
   isTierAuthorized,
+  calculateCreditCost,
+  computeTutorContextLength,
+  normalizeExplanationDepth,
+  resolveCanonicalModelId,
+  resolveCanonicalFeatureKey,
+  TUTOR_CREDIT_MATRIX,
+  FEATURE_GENERATION_CREDITS,
+  TUTOR_CONTEXT_SURCHARGE_THRESHOLDS,
+  type CanonicalAIModelId,
+  type ExplanationDepth,
+  type AIFeatureType,
+  type CreditCalculationInput,
+  type CreditCalculationResult,
 } from "./model-registry";
+
+export {
+  calculateCreditCost,
+  computeTutorContextLength,
+  normalizeExplanationDepth,
+  TUTOR_CREDIT_MATRIX,
+  FEATURE_GENERATION_CREDITS,
+  TUTOR_CONTEXT_SURCHARGE_THRESHOLDS,
+  type CanonicalAIModelId,
+  type ExplanationDepth,
+  type AIFeatureType,
+  type CreditCalculationInput,
+  type CreditCalculationResult,
+};
+
+export interface ReserveCreditOptions extends GetUserSubscriptionOptions {
+  explanationDepth?: ExplanationDepth | string;
+  contextLength?: number;
+}
 
 export interface CreditValidationResult {
   allowed: boolean;
@@ -22,12 +55,15 @@ export interface CreditValidationResult {
     | "DATABASE_UNAVAILABLE";
   errorMessage?: string;
   modelDef: AIModelDefinition;
+  creditsRequired: number;
+  creditCalculation: CreditCalculationResult;
   userSub: UserEntitlementStatus;
 }
 
 export interface SettleReservationParams {
   reservationId: string;
   creditsUsed?: number;
+  modelId?: string;
   errorMessage?: string;
   options?: {
     now?: Date;
@@ -145,17 +181,25 @@ export async function validateAndReserveCredit(
   modelId?: string,
   userEmail?: string | null,
   feature: string = "TUTOR",
-  options?: {
-    now?: Date;
-    tx?: Prisma.TransactionClient;
-  }
+  options?: ReserveCreditOptions
 ): Promise<CreditValidationResult> {
-  const modelDef = getModelDefinition(modelId);
+  const creditCalculation = calculateCreditCost({
+    modelId,
+    feature,
+    explanationDepth: options?.explanationDepth,
+    contextLength: options?.contextLength,
+  });
+  const modelDef = creditCalculation.modelDef;
+  const requiredCredits = creditCalculation.totalCredits;
   const now = options?.now ?? new Date();
 
   const executeReservation = async (tx: Prisma.TransactionClient): Promise<CreditValidationResult> => {
     // Authoritative balance & entitlement inside Serializable tx
-    const userSub = await getUserSubscription(userId, userEmail, { now, tx });
+    const userSub = await getUserSubscription(userId, userEmail, {
+      ...options,
+      now,
+      tx,
+    });
 
     // Admin bypass: Admins have unrestricted access
     if (userSub.isAdmin) {
@@ -175,6 +219,8 @@ export async function validateAndReserveCredit(
         allowed: true,
         reservationId: reservation.id,
         modelDef,
+        creditsRequired: 0,
+        creditCalculation,
         userSub,
       };
     }
@@ -187,17 +233,21 @@ export async function validateAndReserveCredit(
         errorCode: "UNAUTHORIZED_MODEL_TIER",
         errorMessage: `Model '${modelDef.displayName}' requires a ${modelDef.requiredTier} subscription plan. Upgrade to access.`,
         modelDef,
+        creditsRequired: requiredCredits,
+        creditCalculation,
         userSub,
       };
     }
 
     // Credit balance check against remaining credits (which accounts for committed + active pending)
-    if (userSub.creditsRemaining < modelDef.creditCost) {
+    if (userSub.creditsRemaining < requiredCredits) {
       return {
         allowed: false,
         errorCode: "INSUFFICIENT_CREDITS",
-        errorMessage: `Insufficient AI credits (${userSub.creditsRemaining} remaining, ${modelDef.creditCost} required). Upgrade to Pro for more credits.`,
+        errorMessage: `Insufficient AI credits (${userSub.creditsRemaining} remaining, ${requiredCredits} required). Upgrade to Pro for more credits.`,
         modelDef,
+        creditsRequired: requiredCredits,
+        creditCalculation,
         userSub,
       };
     }
@@ -208,7 +258,7 @@ export async function validateAndReserveCredit(
         userId,
         modelId: modelDef.id,
         feature,
-        creditsReserved: modelDef.creditCost,
+        creditsReserved: requiredCredits,
         status: "PENDING",
         billingCycleStart: userSub.billingCycleStart,
         billingCycleEnd: userSub.billingCycleEnd,
@@ -216,11 +266,11 @@ export async function validateAndReserveCredit(
     });
 
     // Update denormalized pendingCredits counter
-    if (modelDef.creditCost > 0) {
+    if (requiredCredits > 0) {
       await tx.userSubscription.update({
         where: { userId },
         data: {
-          pendingCredits: { increment: modelDef.creditCost },
+          pendingCredits: { increment: requiredCredits },
           version: { increment: 1 },
         },
       });
@@ -230,10 +280,12 @@ export async function validateAndReserveCredit(
       allowed: true,
       reservationId: reservation.id,
       modelDef,
+      creditsRequired: requiredCredits,
+      creditCalculation,
       userSub: {
         ...userSub,
-        pendingCredits: userSub.pendingCredits + modelDef.creditCost,
-        creditsRemaining: Math.max(0, userSub.creditsRemaining - modelDef.creditCost),
+        pendingCredits: userSub.pendingCredits + requiredCredits,
+        creditsRemaining: Math.max(0, userSub.creditsRemaining - requiredCredits),
       },
     };
   };
@@ -246,7 +298,32 @@ export async function validateAndReserveCredit(
 }
 
 /**
- * Idempotently settles a credit reservation, decrementing pendingCredits and creating a linked AIUsageLog.
+ * Safely decrements UserSubscription.pendingCredits inside a transaction,
+ * clamping at 0 to prevent negative drift after concurrent reconciliation.
+ */
+async function decrementPendingCreditsInTx(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  amount: number
+): Promise<void> {
+  if (amount <= 0) return;
+  const sub = await tx.userSubscription.findUnique({
+    where: { userId },
+    select: { pendingCredits: true },
+  });
+  if (!sub) return;
+  const nextPendingCredits = Math.max(0, (sub.pendingCredits || 0) - amount);
+  await tx.userSubscription.update({
+    where: { userId },
+    data: {
+      pendingCredits: nextPendingCredits,
+      version: { increment: 1 },
+    },
+  });
+}
+
+/**
+ * Idempotently settles a credit reservation, decrementing pendingCredits and recording summary usage.
  */
 export async function settleCreditReservation(
   params: SettleReservationParams
@@ -283,42 +360,52 @@ export async function settleCreditReservation(
       };
     }
 
+    const canonicalModelId = resolveCanonicalModelId(params.modelId || reservation.modelId);
+    const canonicalFeature = resolveCanonicalFeatureKey(reservation.feature);
+    const actualCreditsUsed =
+      params.creditsUsed !== undefined
+        ? Math.max(0, params.creditsUsed)
+        : reservation.creditsReserved;
+
     // State transition: PENDING or STALE_UNKNOWN -> SETTLED
     const updatedReservation = await tx.aICreditReservation.update({
       where: { id: params.reservationId },
       data: {
         status: "SETTLED",
         settledAt: now,
+        modelId: canonicalModelId,
+        creditsReserved: actualCreditsUsed,
       },
     });
 
-    // Decrement pendingCredits
+    // Clamp pendingCredits decrement at 0 to prevent negative drift
     if (reservation.creditsReserved > 0) {
-      await tx.userSubscription.update({
-        where: { userId: reservation.userId },
-        data: {
-          pendingCredits: { decrement: reservation.creditsReserved },
-          version: { increment: 1 },
-        },
-      });
+      await decrementPendingCreditsInTx(
+        tx,
+        reservation.userId,
+        reservation.creditsReserved
+      );
     }
 
-    // Determine actual credits used
-    const actualCreditsUsed =
-      params.creditsUsed !== undefined
-        ? Math.max(0, params.creditsUsed)
-        : reservation.creditsReserved;
-
-    // Create linked AIUsageLog with unique reservationId
-    await tx.aIUsageLog.create({
-      data: {
+    // Atomically increment compact AIUsageSummary counters (no per-event log row)
+    await tx.aIUsageSummary.upsert({
+      where: {
+        userId_feature_modelId: {
+          userId: reservation.userId,
+          feature: canonicalFeature,
+          modelId: canonicalModelId,
+        },
+      },
+      create: {
         userId: reservation.userId,
-        modelId: reservation.modelId,
-        feature: reservation.feature,
+        feature: canonicalFeature,
+        modelId: canonicalModelId,
         creditsUsed: actualCreditsUsed,
-        status: "SUCCESS",
-        errorMessage: params.errorMessage || null,
-        reservationId: reservation.id,
+        requestCount: 1,
+      },
+      update: {
+        creditsUsed: { increment: actualCreditsUsed },
+        requestCount: { increment: 1 },
       },
     });
 
@@ -392,29 +479,14 @@ export async function releaseCreditReservation(
       },
     });
 
-    // Decrement pendingCredits
+    // Clamp pendingCredits decrement at 0 to prevent negative drift
     if (reservation.creditsReserved > 0) {
-      await tx.userSubscription.update({
-        where: { userId: reservation.userId },
-        data: {
-          pendingCredits: { decrement: reservation.creditsReserved },
-          version: { increment: 1 },
-        },
-      });
+      await decrementPendingCreditsInTx(
+        tx,
+        reservation.userId,
+        reservation.creditsReserved
+      );
     }
-
-    // Record FAILED usage log with 0 credits
-    await tx.aIUsageLog.create({
-      data: {
-        userId: reservation.userId,
-        modelId: reservation.modelId,
-        feature: reservation.feature,
-        creditsUsed: 0,
-        status: "FAILED",
-        errorMessage: params.failureReason || "Reservation released",
-        reservationId: reservation.id,
-      },
-    });
 
     return {
       success: true,
@@ -533,29 +605,14 @@ export async function reconcileStaleReservations(options?: {
 
       expiredCount++;
 
-      // Release pending credits counter
+      // Clamp pendingCredits counter decrement at 0 to prevent negative drift
       if (res.creditsReserved > 0) {
-        await tx.userSubscription.update({
-          where: { userId: res.userId },
-          data: {
-            pendingCredits: { decrement: res.creditsReserved },
-            version: { increment: 1 },
-          },
-        });
+        await decrementPendingCreditsInTx(
+          tx,
+          res.userId,
+          res.creditsReserved
+        );
       }
-
-      // Record FAILED usage log
-      await tx.aIUsageLog.create({
-        data: {
-          userId: res.userId,
-          modelId: res.modelId,
-          feature: res.feature,
-          creditsUsed: 0,
-          status: "FAILED",
-          errorMessage: "Reservation expired after 24h timeout",
-          reservationId: res.id,
-        },
-      });
     }
 
     return {
@@ -572,7 +629,7 @@ export async function reconcileStaleReservations(options?: {
 }
 
 /**
- * Legacy non-reserved usage logger (used for unauthorized or direct error logging).
+ * Direct aggregated usage recorder (records successful calls into AIUsageSummary without per-event logs).
  */
 export async function recordUsage(params: {
   userId: string;
@@ -583,19 +640,36 @@ export async function recordUsage(params: {
   errorMessage?: string;
   reservationId?: string | null;
 }) {
+  if (params.status !== "SUCCESS") {
+    return;
+  }
+
   try {
-    await prisma.aIUsageLog.create({
-      data: {
+    const canonicalModelId = resolveCanonicalModelId(params.modelId);
+    const canonicalFeature = resolveCanonicalFeatureKey(params.feature);
+    const credits = Math.max(0, params.creditsUsed);
+
+    await prisma.aIUsageSummary.upsert({
+      where: {
+        userId_feature_modelId: {
+          userId: params.userId,
+          feature: canonicalFeature,
+          modelId: canonicalModelId,
+        },
+      },
+      create: {
         userId: params.userId,
-        modelId: params.modelId,
-        feature: params.feature,
-        creditsUsed: params.status === "SUCCESS" ? Math.max(0, params.creditsUsed) : 0,
-        status: params.status,
-        errorMessage: params.errorMessage || null,
-        reservationId: params.reservationId || null,
+        feature: canonicalFeature,
+        modelId: canonicalModelId,
+        creditsUsed: credits,
+        requestCount: 1,
+      },
+      update: {
+        creditsUsed: { increment: credits },
+        requestCount: { increment: 1 },
       },
     });
   } catch (err) {
-    console.warn("Could not record AI usage log to DB:", err);
+    console.warn("Could not record AI usage summary to DB:", err);
   }
 }

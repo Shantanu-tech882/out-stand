@@ -113,6 +113,8 @@ model StudyTask {
 
   @@index([planId])
   @@index([planId, date])
+  @@index([subjectId])
+  @@index([topicId])
 }
 
 model Note {
@@ -129,6 +131,7 @@ model Note {
 
   @@index([userId])
   @@index([subjectId])
+  @@index([topicId])
 }
 
 model Quiz {
@@ -144,6 +147,8 @@ model Quiz {
   createdAt   DateTime       @default(now())
 
   @@index([userId])
+  @@index([subjectId])
+  @@index([topicId])
 }
 
 model QuizQuestion {
@@ -182,6 +187,8 @@ model FlashcardDeck {
   createdAt DateTime    @default(now())
 
   @@index([userId])
+  @@index([subjectId])
+  @@index([topicId])
 }
 
 model Flashcard {
@@ -198,6 +205,7 @@ model Flashcard {
   updatedAt      DateTime      @updatedAt
 
   @@index([deckId])
+  @@index([topicId])
   @@index([nextReviewAt])
 }
 
@@ -264,11 +272,12 @@ model UserSubscription {
   id             String           @id @default(uuid())
   userId         String           @unique
   tier           SubscriptionTier @default(FREE)
-  monthlyCredits Int              @default(100)
+  monthlyCredits Int              @default(10)
   extraCredits   Int              @default(0)
   renewsAt       DateTime
   version        Int              @default(1)
   pendingCredits Int              @default(0)
+  activePaymentId String?
   createdAt      DateTime         @default(now())
   updatedAt      DateTime         @updatedAt
 }
@@ -284,6 +293,19 @@ model AIModelRegistry {
   requiredTier SubscriptionTier @default(FREE)
   createdAt    DateTime         @default(now())
   updatedAt    DateTime         @updatedAt
+}
+
+model AIUsageSummary {
+  id           String   @id @default(uuid())
+  userId       String
+  feature      String
+  modelId      String
+  creditsUsed  Int      @default(0)
+  requestCount Int      @default(0)
+  updatedAt    DateTime @updatedAt
+
+  @@unique([userId, feature, modelId])
+  @@index([userId])
 }
 
 model AIUsageLog {
@@ -335,4 +357,32 @@ model Payment {
   @@index([userId])
   @@index([createdAt])
   @@index([status])
+}
+
+model TutorSession {
+  id        String         @id @default(uuid())
+  userId    String
+  title     String
+  subjectId String?
+  topicId   String?
+  modelId   String         @default("fast")
+  depth     String         @default("intermediate")
+  messages  TutorMessage[]
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+
+  @@index([userId, updatedAt])
+  @@index([subjectId])
+  @@index([topicId])
+}
+
+model TutorMessage {
+  id        String       @id @default(uuid())
+  sessionId String
+  session   TutorSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  role      String
+  content   String       @db.Text
+  createdAt DateTime     @default(now())
+
+  @@index([sessionId, createdAt])
 }

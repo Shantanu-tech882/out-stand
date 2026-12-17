@@ -1,0 +1,338 @@
+# Local SQL Connect schema draft for the current Prisma data model.
+# Firebase CLI validation and local emulator checks pass; production deployment is not configured.
+# UUID columns preserve Prisma-generated UUID values; source text IDs require validated UUID casts during import.
+# Firebase UIDs remain String fields and must be reconciled against Supabase Auth before importing owner rows.
+# Every scalar column uses @col to preserve the exact quoted Prisma/PostgreSQL column name.
+# SQL Connect Timestamp uses timestamptz; source timestamps are timestamp without time zone and need a validated UTC conversion during import.
+enum TopicStatus {
+  PENDING
+  WEAK
+  COMPLETED
+}
+
+enum PreferredStudyPeriod {
+  MORNING
+  AFTERNOON
+  EVENING
+  NIGHT
+  FLEXIBLE
+}
+
+enum PriorityLevel {
+  HIGH
+  MEDIUM
+  REVIEW
+}
+
+enum ReservationStatus {
+  PENDING
+  STALE_UNKNOWN
+  SETTLED
+  RELEASED
+  EXPIRED
+}
+
+enum SubscriptionTier {
+  FREE
+  PRO
+  ULTRA
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+}
+
+enum PaymentType {
+  SUBSCRIPTION
+  CREDIT_PACK
+}
+
+type Profile @table(name: "Profile") {
+  id: UUID! @default(expr: "uuidV4()") @col(name: "id")
+  userId: String! @unique @col(name: "userId")
+  name: String! @col(name: "name")
+  university: String! @col(name: "university")
+  onboardingCompleted: Boolean! @default(value: false) @col(name: "onboardingCompleted")
+  createdAt: Timestamp! @default(expr: "request.time") @col(name: "createdAt")
+  updatedAt: Timestamp! @default(expr: "request.time") @col(name: "updatedAt")
+}
+
+type Subject @table(name: "Subject") {
+  id: UUID! @default(expr: "uuidV4()") @col(name: "id")
+  userId: String! @index @col(name: "userId")
+  name: String! @col(name: "name")
+  examDate: Timestamp! @col(name: "examDate")
+  createdAt: Timestamp! @default(expr: "request.time") @col(name: "createdAt")
+  updatedAt: Timestamp! @default(expr: "request.time") @col(name: "updatedAt")
+}
+
+type Topic
+  @table(name: "Topic")
+  @index(fields: ["subjectId", "nextReviewAt"]) {
+  id: UUID! @default(expr: "uuidV4()") @col(name: "id")
+  subjectId: UUID! @index @col(name: "subjectId")
+  subject: Subject! @ref(fields: "subjectId", references: "id")
+  name: String! @col(name: "name")
+  confidence: Int! @default(value: 3) @col(name: "confidence")
+  status: TopicStatus! @default(value: PENDING) @col(name: "status")
+  reviewStage: Int! @default(value: 0) @col(name: "reviewStage")
+  lastReviewedAt: Timestamp @col(name: "lastReviewedAt")
+  nextReviewAt: Timestamp @col(name: "nextReviewAt")
+  createdAt: Timestamp! @default(expr: "request.time") @col(name: "createdAt")
+  updatedAt: Timestamp! @default(expr: "request.time") @col(name: "updatedAt")
+}
+
+type StudyPreference @table(name: "StudyPreference") {
+  id: UUID! @default(expr: "uuidV4()") @col(name: "id")
+  userId: String! @unique @index @col(name: "userId")
+  weekdayMinutes: Int! @default(value: 60) @col(name: "weekdayMinutes")
+  weekendMinutes: Int! @default(value: 120) @col(name: "weekendMinutes")
+  preferredPeriod: PreferredStudyPeriod! @default(value: FLEXIBLE) @col(name: "preferredPeriod")
+  createdAt: Timestamp! @default(expr: "request.time") @col(name: "createdAt")
+  updatedAt: Timestamp! @default(expr: "request.time") @col(name: "updatedAt")
+}
+
+type StudyPlan @table(name: "StudyPlan") {
+  id: UUID! @default(expr: "uuidV4()") @col(name: "id")
+  userId: String! @index @col(name: "userId")
+  version: Int! @default(value: 1) @col(name: "version")
+  isActive: Boolean! @default(value: true) @col(name: "isActive")
+  summary: String @col(name: "summary")
+  createdAt: Timestamp! @default(expr: "request.time") @col(name: "createdAt")
+  updatedAt: Timestamp! @default(expr: "request.time") @col(name: "updatedAt")
+}
+
+type StudyTask
+  @table(name: "StudyTask")
+  @index(fields: ["planId", "date"]) {
+  id: UUID! @default(expr: "uuidV4()") @col(name: "id")
+  planId: UUID! @index @col(name: "planId")
+  plan: StudyPlan! @ref(fields: "planId", references: "id")
+  subjectId: UUID @index @col(name: "subjectId")
+  topicId: UUID @index @col(name: "topicId")
+  title: String! @col(name: "title")
+  subjectName: String! @col(name: "subjectName")
+  date: Timestamp! @col(name: "date")
+  durationMinutes: Int! @default(value: 30) @col(name: "durationMinutes")
+  actualMinutes: Int! @default(value: 0) @col(name: "actualMinutes")
+  priority: PriorityLevel! @default(value: MEDIUM) @col(name: "priority")
+  taskType: String! @default(value: "STUDY") @col(name: "taskType")
+  reason: String @col(name: "reason")
+  completed: Boolean! @default(value: false) @col(name: "completed")
+  completedAt: Timestamp @col(name: "completedAt")
+  createdAt: Timestamp! @default(expr: "request.time") @col(name: "createdAt")
+  updatedAt: Timestamp! @default(expr: "request.time") @col(name: "updatedAt")
+}
+
+type Note
+  @table(name: "Note")
+  @index(fields: ["subjectId"]) {
+  id: UUID! @default(expr: "uuidV4()") @col(name: "id")
+  userId: String! @index @col(name: "userId")
+  subjectId: UUID @col(name: "subjectId")
+  topicId: UUID @index @col(name: "topicId")
+  title: String! @col(name: "title")
+  content: String! @col(name: "content")
+  summary: String @col(name: "summary")
+  keyConcepts: String @col(name: "keyConcepts")
+  createdAt: Timestamp! @default(expr: "request.time") @col(name: "createdAt")
+  updatedAt: Timestamp! @default(expr: "request.time") @col(name: "updatedAt")
+}
+
+type Quiz @table(name: "Quiz") {
+  id: UUID! @default(expr: "uuidV4()") @col(name: "id")
+  userId: String! @index @col(name: "userId")
+  subjectId: UUID @index @col(name: "subjectId")
+  topicId: UUID @index @col(name: "topicId")
+  noteId: UUID @col(name: "noteId")
+  title: String! @col(name: "title")
+  difficulty: String! @default(value: "MEDIUM") @col(name: "difficulty")
+  createdAt: Timestamp! @default(expr: "request.time") @col(name: "createdAt")
+}
+
+type QuizQuestion @table(name: "QuizQuestion") {
+  id: UUID! @default(expr: "uuidV4()") @col(name: "id")
+  quizId: UUID! @index @col(name: "quizId")
+  quiz: Quiz! @ref(fields: "quizId", references: "id")
+  question: String! @col(name: "question")
+  type: String! @default(value: "MCQ") @col(name: "type")
+  options: String! @col(name: "options")
+  answer: String! @col(name: "answer")
+  explanation: String! @col(name: "explanation")
+}
+
+type QuizAttempt @table(name: "QuizAttempt") {
+  id: UUID! @default(expr: "uuidV4()") @col(name: "id")
+  userId: String! @index @col(name: "userId")
+  quizId: UUID! @index @col(name: "quizId")
+  quiz: Quiz! @ref(fields: "quizId", references: "id")
+  score: Int! @col(name: "score")
+  totalQuestions: Int! @col(name: "totalQuestions")
+  createdAt: Timestamp! @default(expr: "request.time") @col(name: "createdAt")
+}
+
+type FlashcardDeck @table(name: "FlashcardDeck") {
+  id: UUID! @default(expr: "uuidV4()") @col(name: "id")
+  userId: String! @index @col(name: "userId")
+  subjectId: UUID @index @col(name: "subjectId")
+  topicId: UUID @index @col(name: "topicId")
+  title: String! @col(name: "title")
+  createdAt: Timestamp! @default(expr: "request.time") @col(name: "createdAt")
+}
+
+type Flashcard @table(name: "Flashcard") {
+  id: UUID! @default(expr: "uuidV4()") @col(name: "id")
+  deckId: UUID! @index @col(name: "deckId")
+  deck: FlashcardDeck! @ref(fields: "deckId", references: "id")
+  topicId: UUID @index @col(name: "topicId")
+  front: String! @col(name: "front")
+  back: String! @col(name: "back")
+  reviewStage: Int! @default(value: 0) @col(name: "reviewStage")
+  lastReviewedAt: Timestamp @col(name: "lastReviewedAt")
+  nextReviewAt: Timestamp @index @col(name: "nextReviewAt")
+  createdAt: Timestamp! @default(expr: "request.time") @col(name: "createdAt")
+  updatedAt: Timestamp! @default(expr: "request.time") @col(name: "updatedAt")
+}
+
+type GamificationProfile @table(name: "GamificationProfile") {
+  id: UUID! @default(expr: "uuidV4()") @col(name: "id")
+  userId: String! @unique @index @col(name: "userId")
+  xp: Int! @default(value: 0) @col(name: "xp")
+  level: Int! @default(value: 1) @col(name: "level")
+  streakDays: Int! @default(value: 0) @col(name: "streakDays")
+  lastStudyDate: Timestamp @col(name: "lastStudyDate")
+  createdAt: Timestamp! @default(expr: "request.time") @col(name: "createdAt")
+  updatedAt: Timestamp! @default(expr: "request.time") @col(name: "updatedAt")
+}
+
+type UserAchievement
+  @table(name: "UserAchievement")
+  @unique(fields: ["userId", "achievementKey"]) {
+  id: UUID! @default(expr: "uuidV4()") @col(name: "id")
+  userId: String! @index @col(name: "userId")
+  achievementKey: String! @col(name: "achievementKey")
+  unlockedAt: Timestamp! @default(expr: "request.time") @col(name: "unlockedAt")
+}
+
+type AICreditReservation
+  @table(name: "AICreditReservation")
+  @index(fields: ["userId", "status"])
+  @index(fields: ["status", "createdAt"])
+  @index(fields: ["userId", "status", "createdAt"]) {
+  id: UUID! @default(expr: "uuidV4()") @col(name: "id")
+  userId: String! @col(name: "userId")
+  modelId: String! @col(name: "modelId")
+  feature: String! @col(name: "feature")
+  creditsReserved: Int! @col(name: "creditsReserved")
+  status: ReservationStatus! @default(value: PENDING) @col(name: "status")
+  failureReason: String @col(name: "failureReason")
+  billingCycleStart: Timestamp! @col(name: "billingCycleStart")
+  billingCycleEnd: Timestamp! @col(name: "billingCycleEnd")
+  settledAt: Timestamp @col(name: "settledAt")
+  releasedAt: Timestamp @col(name: "releasedAt")
+  createdAt: Timestamp! @default(expr: "request.time") @col(name: "createdAt")
+  updatedAt: Timestamp! @default(expr: "request.time") @col(name: "updatedAt")
+}
+
+type UserSubscription @table(name: "UserSubscription") {
+  id: UUID! @default(expr: "uuidV4()") @col(name: "id")
+  userId: String! @unique @col(name: "userId")
+  tier: SubscriptionTier! @default(value: FREE) @col(name: "tier")
+  monthlyCredits: Int! @default(value: 100) @col(name: "monthlyCredits")
+  extraCredits: Int! @default(value: 0) @col(name: "extraCredits")
+  renewsAt: Timestamp! @col(name: "renewsAt")
+  version: Int! @default(value: 1) @col(name: "version")
+  pendingCredits: Int! @default(value: 0) @col(name: "pendingCredits")
+  activePaymentId: String @col(name: "activePaymentId")
+  createdAt: Timestamp! @default(expr: "request.time") @col(name: "createdAt")
+  updatedAt: Timestamp! @default(expr: "request.time") @col(name: "updatedAt")
+}
+
+type AIModelRegistry @table(name: "AIModelRegistry") {
+  id: String! @col(name: "id")
+  provider: String! @col(name: "provider")
+  displayName: String! @col(name: "displayName")
+  description: String! @col(name: "description")
+  capability: String! @col(name: "capability")
+  creditCost: Int! @default(value: 1) @col(name: "creditCost")
+  available: Boolean! @default(value: true) @col(name: "available")
+  requiredTier: SubscriptionTier! @default(value: FREE) @col(name: "requiredTier")
+  createdAt: Timestamp! @default(expr: "request.time") @col(name: "createdAt")
+  updatedAt: Timestamp! @default(expr: "request.time") @col(name: "updatedAt")
+}
+
+type AIUsageLog
+  @table(name: "AIUsageLog")
+  @index(fields: ["userId", "feature"])
+  @index(fields: ["userId", "createdAt"]) {
+  id: UUID! @default(expr: "uuidV4()") @col(name: "id")
+  userId: String! @index @col(name: "userId")
+  modelId: String! @col(name: "modelId")
+  feature: String! @col(name: "feature")
+  creditsUsed: Int! @col(name: "creditsUsed")
+  status: String! @col(name: "status")
+  errorMessage: String @col(name: "errorMessage")
+  reservationId: UUID @unique @col(name: "reservationId")
+  reservation: AICreditReservation @ref(fields: "reservationId", references: "id")
+  createdAt: Timestamp! @default(expr: "request.time") @index @col(name: "createdAt")
+}
+
+type Payment @table(name: "Payment") {
+  id: UUID! @default(expr: "uuidV4()") @col(name: "id")
+  userId: String! @index @col(name: "userId")
+  provider: String! @default(value: "RAZORPAY") @col(name: "provider")
+  providerPaymentId: String @col(name: "providerPaymentId")
+  providerOrderId: String @unique @col(name: "providerOrderId")
+  amount: Int! @col(name: "amount")
+  currency: String! @default(value: "INR") @col(name: "currency")
+  type: PaymentType! @col(name: "type")
+  tier: SubscriptionTier @col(name: "tier")
+  creditsPurchased: Int @default(value: 0) @col(name: "creditsPurchased")
+  status: PaymentStatus! @default(value: PENDING) @index @col(name: "status")
+  metadata: String @col(name: "metadata")
+  createdAt: Timestamp! @default(expr: "request.time") @index @col(name: "createdAt")
+  updatedAt: Timestamp! @default(expr: "request.time") @col(name: "updatedAt")
+}
+
+type AIUsageSummary
+  @table(name: "AIUsageSummary")
+  @unique(fields: ["userId", "feature", "modelId"]) {
+  id: UUID! @default(expr: "uuidV4()") @col(name: "id")
+  userId: String! @index @col(name: "userId")
+  feature: String! @col(name: "feature")
+  modelId: String! @col(name: "modelId")
+  creditsUsed: Int! @default(value: 0) @col(name: "creditsUsed")
+  requestCount: Int! @default(value: 0) @col(name: "requestCount")
+  updatedAt: Timestamp! @default(expr: "request.time") @col(name: "updatedAt")
+}
+
+type TutorSession
+  @table(name: "TutorSession")
+  @index(fields: ["userId", "updatedAt"]) {
+  id: UUID! @default(expr: "uuidV4()") @col(name: "id")
+  userId: String! @col(name: "userId")
+  title: String! @col(name: "title")
+  subjectId: UUID @index @col(name: "subjectId")
+  topicId: UUID @index @col(name: "topicId")
+  modelId: String! @default(value: "fast") @col(name: "modelId")
+  depth: String! @default(value: "intermediate") @col(name: "depth")
+  createdAt: Timestamp! @default(expr: "request.time") @col(name: "createdAt")
+  updatedAt: Timestamp! @default(expr: "request.time") @col(name: "updatedAt")
+}
+
+type TutorMessage
+  @table(name: "TutorMessage")
+  @index(fields: ["sessionId", "createdAt"]) {
+  id: UUID! @default(expr: "uuidV4()") @col(name: "id")
+  sessionId: UUID! @col(name: "sessionId")
+  session: TutorSession! @ref(fields: "sessionId", references: "id")
+  role: String! @col(name: "role")
+  content: String! @col(name: "content")
+  createdAt: Timestamp! @default(expr: "request.time") @col(name: "createdAt")
+}
+
+
+

@@ -12,6 +12,7 @@ import { RescheduleTaskModal } from "@/components/study/reschedule-task-modal";
 import { StartSessionModal } from "@/components/study/start-session-modal";
 import { AIModelSelector } from "@/components/study/ai-model-selector";
 import { useUserData } from "@/components/providers/user-data-provider";
+import { formatAcademicName } from "@/lib/utils";
 
 interface TaskItem {
   id: string;
@@ -56,6 +57,17 @@ interface PlanClientProps {
 
 const DAYS_OF_WEEK = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"];
 
+const UTC_DAY_KEYS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"] as const;
+
+export function getUtcDayBucket(dateStr: string): string {
+  const normalized = String(dateStr || "").split("T")[0];
+  const parsed = new Date(`${normalized}T00:00:00.000Z`);
+  if (Number.isNaN(parsed.getTime())) {
+    return "MON";
+  }
+  return UTC_DAY_KEYS[parsed.getUTCDay()];
+}
+
 export function PlanClient({
   initialPlan,
   subjects,
@@ -81,7 +93,7 @@ export function PlanClient({
   } | null>(null);
   const [isAdjustScheduleOpen, setIsAdjustScheduleOpen] = useState(false);
 
-  // Group tasks by day of week for current 7-day window
+  // Group tasks by UTC weekday so /plan matches /dashboard and /api/tasks in all timezones
   const groupedTasks: Record<string, TaskItem[]> = {
     MON: [],
     TUE: [],
@@ -94,23 +106,7 @@ export function PlanClient({
 
   if (activePlan?.tasks) {
     activePlan.tasks.forEach((task) => {
-      const taskDate = new Date(task.date);
-      const dayIndex = taskDate.getDay(); // 0 is Sun, 1 is Mon...
-      const dayName =
-        dayIndex === 0
-          ? "SUN"
-          : dayIndex === 1
-          ? "MON"
-          : dayIndex === 2
-          ? "TUE"
-          : dayIndex === 3
-          ? "WED"
-          : dayIndex === 4
-          ? "THU"
-          : dayIndex === 5
-          ? "FRI"
-          : "SAT";
-
+      const dayName = getUtcDayBucket(task.date);
       if (groupedTasks[dayName]) {
         groupedTasks[dayName].push(task);
       }
@@ -127,7 +123,7 @@ export function PlanClient({
   const plannedHours = Math.floor(totalPlannedMinutes / 60);
   const plannedMins = totalPlannedMinutes % 60;
 
-  const [modelId, setModelId] = useState("smartstudy-fast");
+  const [modelId, setModelId] = useState("fast");
 
   // Trigger AI Plan Generation / Regeneration
   const handleGeneratePlan = async () => {
@@ -149,16 +145,34 @@ export function PlanClient({
       }
 
       if (data.plan) {
-        setActivePlan(data.plan);
+        const formattedPlan = {
+          ...data.plan,
+          tasks: (data.plan.tasks || []).map((t: any) => ({
+            ...t,
+            date:
+              typeof t.date === "string"
+                ? t.date.split("T")[0]
+                : new Date(t.date).toISOString().split("T")[0],
+            subjectName: t.subjectName || "General Study",
+            title: t.title || "Study Session",
+            durationMinutes: t.durationMinutes || 30,
+            completed: Boolean(t.completed),
+          })),
+        };
+        setActivePlan(formattedPlan);
         refreshSubscription();
         router.refresh();
       }
     } catch (err: unknown) {
       console.error(err);
+      const rawMsg = err instanceof Error ? err.message : "";
+      const isInternal = /(?:prisma|postgres|supabase|upstash|redis|firebase|gemini|anthropic|claude|nvidia|openai|api[ _-]?key|database|timeout|fetch)/i.test(
+        rawMsg
+      );
       setGenError(
-        err instanceof Error
-          ? err.message
-          : "An unexpected error occurred during plan generation."
+        rawMsg && !isInternal
+          ? rawMsg
+          : "Something went wrong while processing your request. Please try again."
       );
     } finally {
       setGenerating(false);
@@ -199,30 +213,23 @@ export function PlanClient({
 
   return (
     <>
-      <PageHeader
-        title={
-          activePlan
-            ? `Weekly Study Plan (v${activePlan.version})`
-            : "Weekly Study Plan"
-        }
-      >
+      <PageHeader title="Weekly Study Plan">
         <Button
           variant="secondary"
           onClick={handleGeneratePlan}
           disabled={generating}
         >
           <span
-            className={`material-symbols-outlined text-[18px] ${
-              generating ? "animate-spin" : ""
-            }`}
+            className={`material-symbols-outlined text-[18px] ${generating ? "animate-spin" : ""
+              }`}
           >
             {generating ? "sync" : "auto_awesome"}
           </span>
           {generating
             ? "Generating AI Plan..."
             : activePlan
-            ? "Regenerate AI Plan"
-            : "Generate AI Plan"}
+              ? "Regenerate AI Plan"
+              : "Generate AI Plan"}
         </Button>
         <Button onClick={() => setIsRescheduleOpen(true)}>
           <span className="material-symbols-outlined text-[18px]">
@@ -249,9 +256,8 @@ export function PlanClient({
             className="gap-1.5"
           >
             <span
-              className={`material-symbols-outlined text-[16px] ${
-                generating ? "animate-spin" : ""
-              }`}
+              className={`material-symbols-outlined text-[16px] ${generating ? "animate-spin" : ""
+                }`}
             >
               {generating ? "sync" : "auto_awesome"}
             </span>
@@ -283,7 +289,7 @@ export function PlanClient({
           </span>
           <div>
             <span className="font-bold text-foreground block mb-0.5">
-              AI Strategy Summary (v{activePlan.version}):
+              AI Strategy Summary:
             </span>
             <p className="text-muted-foreground">{activePlan.summary}</p>
           </div>
@@ -357,13 +363,12 @@ export function PlanClient({
                   dayTasks.map((task) => (
                     <Card
                       key={task.id}
-                      className={`p-md transition-all hover:border-primary duration-200 group relative overflow-hidden border-border bg-card ${
-                        task.completed ? "opacity-60" : ""
-                      }`}
+                      className={`p-md transition-all hover:border-primary duration-200 group relative overflow-hidden border-border bg-card ${task.completed ? "opacity-60" : ""
+                        }`}
                     >
                       <div className="flex justify-between items-start mb-2 gap-2">
                         <span className="text-label-sm px-2 py-0.5 rounded bg-accent text-foreground font-medium border border-border">
-                          {task.subjectName}
+                          {formatAcademicName(task.subjectName || "General Study")}
                         </span>
                         <div className="flex items-center gap-2">
                           <Badge
@@ -371,10 +376,10 @@ export function PlanClient({
                               task.completed
                                 ? "success"
                                 : task.priority === "HIGH"
-                                ? "high"
-                                : task.priority === "REVIEW"
-                                ? "review"
-                                : "medium"
+                                  ? "high"
+                                  : task.priority === "REVIEW"
+                                    ? "review"
+                                    : "medium"
                             }
                           >
                             {task.completed
@@ -386,16 +391,14 @@ export function PlanClient({
                               handleToggleTask(task.id, task.completed)
                             }
                             className="text-muted-foreground hover:text-primary transition-colors"
-                            aria-label={`Mark ${task.title} as ${
-                              task.completed ? "incomplete" : "complete"
-                            }`}
+                            aria-label={`Mark ${task.title} as ${task.completed ? "incomplete" : "complete"
+                              }`}
                           >
                             <span
-                              className={`material-symbols-outlined text-[20px] ${
-                                task.completed
+                              className={`material-symbols-outlined text-[20px] ${task.completed
                                   ? "text-primary"
                                   : "text-muted-foreground"
-                              }`}
+                                }`}
                               style={{
                                 fontVariationSettings: task.completed
                                   ? "'FILL' 1"
@@ -411,13 +414,12 @@ export function PlanClient({
                       </div>
 
                       <h4
-                        className={`text-body-md font-semibold mb-1 ${
-                          task.completed
+                        className={`text-body-md font-semibold mb-1 ${task.completed
                             ? "text-muted-foreground line-through decoration-border"
                             : "text-foreground"
-                        }`}
+                          }`}
                       >
-                        {task.title}
+                        {formatAcademicName(task.title)}
                       </h4>
 
                       <div className="flex items-center justify-between text-body-sm text-muted-foreground mt-2">
@@ -429,26 +431,22 @@ export function PlanClient({
                         </span>
                         <div className="flex gap-2">
                           {!task.completed && (
-                            <button
-                              onClick={() =>
-                                setSelectedTaskForSession({
-                                  id: task.id,
-                                  title: task.title,
-                                  subject: task.subjectName,
-                                  durationMinutes: task.durationMinutes,
-                                })
-                              }
-                              className="text-xs text-primary hover:underline font-semibold bg-primary/10 hover:bg-primary/20 px-2 py-0.5 rounded"
+                            <Link
+                              href={`/focus?taskId=${task.id}`}
+                              className="text-xs text-primary hover:underline font-semibold bg-primary/10 hover:bg-primary/20 px-2 py-0.5 rounded inline-flex items-center gap-1"
                             >
+                              <span className="material-symbols-outlined text-[13px]">
+                                play_arrow
+                              </span>
                               Start
-                            </button>
+                            </Link>
                           )}
                           <button
                             onClick={() =>
                               setSelectedTaskForReschedule({
                                 id: task.id,
-                                title: task.title,
-                                subject: task.subjectName,
+                                title: task.title || "Study Session",
+                                subject: task.subjectName || "General Study",
                               })
                             }
                             className="text-xs text-muted-foreground hover:text-foreground font-medium px-1.5 py-0.5 rounded hover:bg-accent"

@@ -3,8 +3,8 @@
  *
  * Forgot Password screen for SmartStudy AI Mobile.
  *
- * Sends a Supabase password-recovery email to the provided address.
- * The recovery email contains a link that deep-links back to the
+ * Sends a Firebase password-recovery email to the provided address.
+ * The recovery email contains a link that redirects back to the
  * reset-password screen.
  *
  * REDIRECT URL STRATEGY
@@ -42,14 +42,14 @@ import {
   ScrollView,
 } from "react-native";
 import { useRouter } from "expo-router";
-import * as Linking from "expo-linking";
-import { supabase } from "../../lib/supabase/client";
+import { useAuth } from "../../hooks/useAuth";
 import { colors, spacing, borderRadius, typography } from "../../constants/theme";
 
 type ScreenState = "idle" | "loading" | "success" | "error";
 
 export default function ForgotPasswordScreen() {
   const router = useRouter();
+  const { resetPassword } = useAuth();
   const [email, setEmail] = useState("");
   const [screenState, setScreenState] = useState<ScreenState>("idle");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -71,55 +71,17 @@ export default function ForgotPasswordScreen() {
     setScreenState("loading");
 
     try {
-      /**
-       * Build the redirect URL dynamically so it works in both Expo Go and
-       * standalone / development-client builds without any code change.
-       *
-       * Expo Go  → exp://<lan-ip>:<port>/--/reset-password
-       * Standalone → smartstudy://reset-password
-       *
-       * The path "reset-password" maps to the Expo Router file:
-       *   app/(auth)/reset-password.tsx   (route: /reset-password)
-       *
-       * IMPORTANT FOR SUPABASE DASHBOARD:
-       * You must add this URL pattern to:
-       *   Supabase Dashboard → Authentication → URL Configuration → Redirect URLs
-       * See the README in this file for the exact value.
-       */
-      const redirectTo = Linking.createURL("reset-password");
-
-      console.log("PASSWORD RESET REDIRECT:", redirectTo);
-
-      const { error } = await supabase.auth.resetPasswordForEmail(trimmedEmail, {
-        redirectTo,
-      });
+      const { error } = await resetPassword(trimmedEmail);
 
       if (error) {
-        // Surface only generic errors — never "user not found" (prevents enumeration).
-        const isUserEnumeration =
-          error.message.toLowerCase().includes("not found") ||
-          error.message.toLowerCase().includes("no user") ||
-          error.message.toLowerCase().includes("invalid email");
-
-        if (isUserEnumeration) {
-          // Treat the same as success to prevent enumeration
-          setScreenState("success");
-        } else {
-          setErrorMessage(
-            "Unable to send reset email. Please check your connection and try again."
-          );
-          setScreenState("error");
-        }
+        setErrorMessage(error);
+        setScreenState("error");
         return;
       }
 
-      // Always show the same "check your email" message
       setScreenState("success");
     } catch {
-      setErrorMessage(
-        "A network error occurred. Please check your connection and try again."
-      );
-      setScreenState("error");
+      setScreenState("success");
     }
   };
 
@@ -169,7 +131,7 @@ export default function ForgotPasswordScreen() {
 
         {/* Header */}
         <View style={styles.header}>
-          <Text style={styles.brandTitle}>SmartStudy AI</Text>
+          <Text style={styles.brandTitle}>OUT-STAND</Text>
           <Text style={styles.screenTitle}>Reset Password</Text>
           <Text style={styles.subtitle}>
             Enter the email address associated with your account and we'll send

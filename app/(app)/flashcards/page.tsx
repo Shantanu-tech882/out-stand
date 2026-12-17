@@ -1,45 +1,76 @@
+import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { createClient } from "@/lib/supabase/server";
+import {
+  getFirebaseFlashcardDecksForApi,
+  resolveFlashcardApiBackend,
+} from "@/lib/firebase/flashcard-data";
+import {
+  getFirebaseSubjectsForApi,
+  resolveSubjectApiBackend,
+} from "@/lib/firebase/subject-data";
+import {
+  getFirebaseNotesForApi,
+  resolveNotesApiBackend,
+} from "@/lib/firebase/note-data";
 import { FlashcardsClient } from "./flashcards-client";
 
 export default async function FlashcardsPage() {
-  const supabase = createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const [flashcardsBackend, subjectsBackend, notesBackend] = await Promise.all([
+    resolveFlashcardApiBackend(),
+    resolveSubjectApiBackend(),
+    resolveNotesApiBackend(),
+  ]);
+
+  if (flashcardsBackend.kind === "unauthorized") {
+    redirect("/login");
+  }
 
   let decks: any[] = [];
   let subjects: any[] = [];
   let notes: any[] = [];
 
-  if (user) {
-    try {
-      const [dbDecks, dbSubjects, dbNotes] = await Promise.all([
-        prisma.flashcardDeck.findMany({
-          where: { userId: user.id },
+  try {
+    const decksRequest = flashcardsBackend.kind === "firebase"
+      ? getFirebaseFlashcardDecksForApi(flashcardsBackend.context)
+      : prisma.flashcardDeck.findMany({
+          where: { userId: flashcardsBackend.userId },
           include: {
             cards: {
               orderBy: { createdAt: "asc" },
             },
           },
           orderBy: { createdAt: "desc" },
-        }),
-        prisma.subject.findMany({
-          where: { userId: user.id },
-          include: { topics: true },
-          orderBy: { name: "asc" },
-        }),
-        prisma.note.findMany({
-          where: { userId: user.id },
-          orderBy: { title: "asc" },
-        }),
-      ]);
-      decks = dbDecks;
-      subjects = dbSubjects;
-      notes = dbNotes;
-    } catch (err) {
-      console.warn("FlashcardsPage: Parallel query failed:", err);
-    }
+          take: 50,
+        });
+
+    const subjectsRequest = subjectsBackend.kind === "firebase"
+      ? getFirebaseSubjectsForApi(subjectsBackend.context)
+      : subjectsBackend.kind === "prisma"
+        ? prisma.subject.findMany({
+            where: { userId: subjectsBackend.userId },
+            include: { topics: true },
+            orderBy: { name: "asc" },
+          })
+        : Promise.resolve([]);
+
+    const notesRequest = notesBackend.kind === "firebase"
+      ? getFirebaseNotesForApi(notesBackend.context)
+      : notesBackend.kind === "prisma"
+        ? prisma.note.findMany({
+            where: { userId: notesBackend.userId },
+            select: { id: true, title: true },
+            orderBy: { title: "asc" },
+            take: 100,
+          })
+        : Promise.resolve([]);
+
+    [decks, subjects, notes] = await Promise.all([
+      decksRequest,
+      subjectsRequest,
+      notesRequest,
+    ]);
+  } catch (err) {
+    console.warn("FlashcardsPage: Parallel query failed:", err);
   }
 
   return <FlashcardsClient initialDecks={decks} subjects={subjects} notes={notes} />;

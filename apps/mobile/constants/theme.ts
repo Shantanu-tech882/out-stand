@@ -1,6 +1,6 @@
 /**
  * Obsidian Deep Theme Tokens for SmartStudy Mobile
- * Harmonized with the web design system.
+ * Harmonized with the web design system while optimized for mobile-first viewports.
  */
 
 export const colors = {
@@ -43,53 +43,66 @@ export const spacing = {
   xs: 4,
   sm: 8,
   md: 16,
-  lg: 24,
-  xl: 32,
-  xxl: 48,
+  lg: 20,
+  xl: 24,
+  xxl: 36,
 };
 
 export const borderRadius = {
   sm: 6,
   md: 10,
-  lg: 16,
+  lg: 14,
   full: 9999,
 };
 
 export const typography = {
   heading1: {
-    fontSize: 28,
+    fontSize: 24,
     fontWeight: "700" as const,
-    lineHeight: 34,
+    lineHeight: 30,
     color: colors.textPrimary,
   },
   heading2: {
-    fontSize: 22,
+    fontSize: 19,
     fontWeight: "600" as const,
-    lineHeight: 28,
+    lineHeight: 25,
     color: colors.textPrimary,
   },
   heading3: {
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: "600" as const,
-    lineHeight: 24,
+    lineHeight: 22,
     color: colors.textPrimary,
   },
   body: {
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: "400" as const,
-    lineHeight: 22,
+    lineHeight: 20,
     color: colors.textSecondary,
   },
   bodySmall: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: "400" as const,
-    lineHeight: 18,
+    lineHeight: 16,
+    color: colors.textMuted,
+  },
+  caption: {
+    fontSize: 11,
+    fontWeight: "500" as const,
+    lineHeight: 14,
     color: colors.textMuted,
   },
   button: {
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: "600" as const,
-    lineHeight: 20,
+    lineHeight: 18,
     color: colors.textPrimary,
   },
+};
+
+export const layout = {
+  screenPadding: spacing.md,
+  cardPadding: spacing.md,
+  cardMarginBottom: spacing.md,
+  minTouchTarget: 44,
 };

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getAuthenticatedUser } from "@/lib/supabase/auth-helper";
+import { getAuthenticatedUser } from "@/lib/firebase/auth-helper";
 import { prisma } from "@/lib/prisma";
 import {
   profileStepSchema,
@@ -7,6 +7,19 @@ import {
   confidenceStepSchema,
   scheduleStepSchema,
 } from "@smartstudy/shared";
+import {
+  getFirebaseStudyPreferenceForApi,
+  isFirebaseSqlConnectScheduleEnabled,
+  updateFirebaseStudyPreferenceForApi,
+  PreferredStudyPeriod,
+} from "@/lib/firebase/schedule-data";
+import { getFirebaseDataConnectContext } from "@/lib/firebase/data-connect";
+import { cleanupReplacedSubjectsDependentsInTx } from "@/lib/study/study-task-cleanup";
+import {
+  checkRateLimit,
+  createRateLimitResponse,
+  RATE_LIMIT_POLICIES,
+} from "@/lib/rate-limiter";
 
 export async function GET(request: Request) {
   try {
@@ -16,19 +29,47 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const profile = await prisma.profile.findUnique({
-      where: { userId: user.id },
-    });
+    const rateLimit = await checkRateLimit(
+      `user:${user.id}:read:onboarding`,
+      RATE_LIMIT_POLICIES.API_READ
+    );
+    if (!rateLimit.allowed) {
+      return createRateLimitResponse(rateLimit);
+    }
 
-    const subjects = await prisma.subject.findMany({
-      where: { userId: user.id },
-      include: { topics: true },
-      orderBy: { createdAt: "asc" },
-    });
+    const [profile, subjects, initialSchedule] = await Promise.all([
+      prisma.profile.findUnique({
+        where: { userId: user.id },
+      }),
+      prisma.subject.findMany({
+        where: { userId: user.id },
+        include: { topics: true },
+        orderBy: { createdAt: "asc" },
+      }),
+      prisma.studyPreference.findUnique({
+        where: { userId: user.id },
+      }),
+    ]);
 
-    const schedule = await prisma.studyPreference.findUnique({
-      where: { userId: user.id },
-    });
+    let schedule = initialSchedule;
+
+    if (isFirebaseSqlConnectScheduleEnabled()) {
+      const scheduleContext = await getFirebaseDataConnectContext(request);
+      if (scheduleContext) {
+        const fbPref = await getFirebaseStudyPreferenceForApi(scheduleContext);
+        if (fbPref) {
+          schedule = {
+            id: fbPref.id ?? "",
+            userId: user.id,
+            weekdayMinutes: fbPref.weekdayMinutes,
+            weekendMinutes: fbPref.weekendMinutes,
+            preferredPeriod: fbPref.preferredPeriod,
+            createdAt: fbPref.createdAt ? new Date(fbPref.createdAt) : new Date(),
+            updatedAt: fbPref.updatedAt ? new Date(fbPref.updatedAt) : new Date(),
+          };
+        }
+      }
+    }
 
     const formattedSubjects = subjects.map((s) => ({
       name: s.name,
@@ -46,8 +87,13 @@ export async function GET(request: Request) {
     }, {});
 
     return NextResponse.json({
+      onboardingCompleted: profile?.onboardingCompleted ?? false,
       profile: profile
-        ? { name: profile.name, university: profile.university }
+        ? {
+            name: profile.name,
+            university: profile.university,
+            onboardingCompleted: profile.onboardingCompleted,
+          }
         : null,
       subjects: formattedSubjects,
       topics: formattedTopics,
@@ -76,8 +122,21 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const body = await request.json();
-    const { profile, subjects, topics, schedule } = body;
+    const rateLimit = await checkRateLimit(
+      `user:${user.id}:study_write`,
+      RATE_LIMIT_POLICIES.STUDY_WRITE
+    );
+    if (!rateLimit.allowed) {
+      return createRateLimitResponse(rateLimit);
+    }
+
+    let body: any;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ error: "Invalid JSON payload." }, { status: 400 });
+    }
+    const { profile, subjects, topics, schedule } = body || {};
 
     // Validate payloads against the shared onboarding schemas
     const profileResult = profileStepSchema.safeParse(profile);
@@ -147,12 +206,28 @@ export async function POST(request: Request) {
         },
       });
 
-      // 2. Replace Subjects and Topics (delete old ones first to prevent duplicates)
+      // 2. Replace Subjects and Topics (cascade-clean tasks & unlink dependent records first)
       if (Array.isArray(subjects) && subjects.length > 0) {
-        // Remove existing subjects (cascades to topics via schema onDelete: Cascade)
-        await tx.subject.deleteMany({
+        const existingSubjects = await tx.subject.findMany({
           where: { userId: user.id },
+          select: {
+            id: true,
+            name: true,
+            topics: { select: { id: true } },
+          },
         });
+
+        if (existingSubjects.length > 0) {
+          await cleanupReplacedSubjectsDependentsInTx(tx, {
+            userId: user.id,
+            subjects: existingSubjects,
+          });
+
+          // Remove existing subjects (cascades to topics via schema onDelete: Cascade)
+          await tx.subject.deleteMany({
+            where: { userId: user.id },
+          });
+        }
 
         for (const subj of subjects) {
           const createdSubject = await tx.subject.create({
@@ -196,6 +271,22 @@ export async function POST(request: Request) {
         });
       }
     });
+
+    if (isFirebaseSqlConnectScheduleEnabled() && schedule) {
+      const scheduleContext = await getFirebaseDataConnectContext(request);
+      if (scheduleContext) {
+        const validPeriods = ["MORNING", "AFTERNOON", "EVENING", "NIGHT", "FLEXIBLE"];
+        const period = validPeriods.includes(schedule.preferredPeriod)
+          ? (schedule.preferredPeriod as PreferredStudyPeriod)
+          : PreferredStudyPeriod.FLEXIBLE;
+
+        await updateFirebaseStudyPreferenceForApi(scheduleContext, {
+          weekdayMinutes: Number(schedule.weekdayMinutes) || 60,
+          weekendMinutes: Number(schedule.weekendMinutes) || 120,
+          preferredPeriod: period,
+        });
+      }
+    }
 
     return NextResponse.json({ success: true });
   } catch (error) {

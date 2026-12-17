@@ -10,7 +10,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const cronSecret = process.env.CRON_SECRET;
+    const cronSecret = process.env.CRON_SECRET?.trim();
 
     // Fail closed: the secret must exist
     if (!cronSecret) {
@@ -25,9 +25,9 @@ export async function POST(request: Request) {
     const authHeader = request.headers.get("authorization");
     let token = "";
     if (authHeader && authHeader.startsWith("Bearer ")) {
-      token = authHeader.substring(7);
+      token = authHeader.substring(7).trim();
     } else {
-      token = request.headers.get("x-cron-secret") || "";
+      token = (request.headers.get("x-cron-secret") || "").trim();
     }
 
     if (!token) {

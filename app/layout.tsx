@@ -1,14 +1,16 @@
 import type { Metadata, Viewport } from "next";
-import { Hanken_Grotesk } from "next/font/google";
+import localFont from "next/font/local";
 import { ThemeProvider } from "@/components/providers/theme-provider";
 import { PwaProvider } from "@/components/providers/pwa-provider";
 import "./globals.css";
+import "material-symbols/outlined.css";
+import "katex/dist/katex.min.css";
 
-const hankenGrotesk = Hanken_Grotesk({
-  subsets: ["latin"],
+const hankenGrotesk = localFont({
+  src: "./fonts/HankenGrotesk-Variable.woff2",
   variable: "--font-hanken-grotesk",
   display: "swap",
-  weight: ["400", "500", "600", "700"],
+  weight: "400 700",
 });
 
 export const viewport: Viewport = {
@@ -19,13 +21,37 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: "SmartStudy AI — Personalized Study Planner",
+  title: {
+    default: "OUT-STAND — Personalized Study Planner",
+    template: "%s | OUT-STAND",
+  },
+  applicationName: "OUT-STAND",
   description:
     "AI-powered personalized study planner for college and university students. Organize subjects, track progress, and optimize your study schedule.",
+  openGraph: {
+    title: "OUT-STAND — Personalized Study Planner",
+    description:
+      "AI-powered personalized study planner for college and university students. Organize subjects, track progress, and optimize your study schedule.",
+    siteName: "OUT-STAND",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "OUT-STAND — Personalized Study Planner",
+    description:
+      "AI-powered personalized study planner for college and university students.",
+  },
+  icons: {
+    icon: [
+      { url: "/icon.svg?v=3", type: "image/svg+xml" },
+      { url: "/icon-192.png?v=3", sizes: "192x192", type: "image/png" },
+    ],
+    apple: [{ url: "/apple-touch-icon.png?v=3", sizes: "180x180", type: "image/png" }],
+  },
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
-    title: "SmartStudy AI",
+    title: "OUT-STAND",
   },
 };
 

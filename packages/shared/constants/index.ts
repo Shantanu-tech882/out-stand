@@ -1,4 +1,4 @@
-export const APP_NAME = "SmartStudy AI";
+export const APP_NAME = "OUT-STAND";
 export const APP_TAGLINE = "Personalized Learning";
 
 export interface NavItem {
@@ -73,3 +73,10 @@ export const NAV_ITEMS: NavItem[] = [
     icon: "settings",
   },
 ];
+
+/**
+ * Review idempotency window in milliseconds (60 seconds) to prevent duplicate
+ * XP awards on rapid retries, double-taps, or concurrent requests.
+ */
+export const REVIEW_IDEMPOTENCY_WINDOW_MS = 60 * 1000;
+

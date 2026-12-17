@@ -5,7 +5,16 @@ import { PageHeader } from "@/components/layout/page-header";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { AIModelSelector } from "@/components/study/ai-model-selector";
+import { ConfirmDeleteModal } from "@/components/study/confirm-delete-modal";
 import { useUserData } from "@/components/providers/user-data-provider";
+
+const TECHNICAL_ERROR_PATTERN =
+  /(?:prisma|postgres|supabase|upstash|redis|firebase|gemini|anthropic|claude|nvidia|openai|database|sql|stack|http\s*5\d\d)/i;
+
+function sanitizeNoteClientError(raw: unknown, fallback: string): string {
+  if (typeof raw !== "string" || !raw.trim()) return fallback;
+  return TECHNICAL_ERROR_PATTERN.test(raw) ? fallback : raw.trim();
+}
 
 interface Note {
   id: string;
@@ -44,6 +53,10 @@ export function NotesClient({
   const [subjectId, setSubjectId] = useState("");
   const [topicId, setTopicId] = useState("");
   const [loading, setLoading] = useState(false);
+  const [noteError, setNoteError] = useState<string | null>(null);
+  const [modalError, setModalError] = useState<string | null>(null);
+  const [noteToDelete, setNoteToDelete] = useState<Note | null>(null);
+  const [deletingNote, setDeletingNote] = useState(false);
 
   // AI Summary State
   const [summaryNote, setSummaryNote] = useState<Note | null>(null);
@@ -68,6 +81,7 @@ export function NotesClient({
     setContent("");
     setSubjectId("");
     setTopicId("");
+    setModalError(null);
     setIsModalOpen(true);
   };
 
@@ -77,6 +91,7 @@ export function NotesClient({
     setContent(note.content);
     setSubjectId(note.subjectId || "");
     setTopicId(note.topicId || "");
+    setModalError(null);
     setIsModalOpen(true);
   };
 
@@ -85,6 +100,8 @@ export function NotesClient({
     if (!title.trim() || loading) return;
 
     setLoading(true);
+    setModalError(null);
+    setNoteError(null);
     try {
       if (editingNote) {
         const res = await fetch(`/api/notes/${editingNote.id}`, {
@@ -92,10 +109,17 @@ export function NotesClient({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ title, content, subjectId, topicId }),
         });
-        if (res.ok) {
-          const updated = await res.json();
-          setNotes((prev) => prev.map((n) => (n.id === updated.id ? updated : n)));
+        const data = await res.json().catch(() => null);
+        if (res.ok && data) {
+          setNotes((prev) => prev.map((n) => (n.id === data.id ? data : n)));
           setIsModalOpen(false);
+        } else {
+          setModalError(
+            sanitizeNoteClientError(
+              data?.error,
+              "Unable to update note right now. Please try again."
+            )
+          );
         }
       } else {
         const res = await fetch("/api/notes", {
@@ -103,26 +127,56 @@ export function NotesClient({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ title, content, subjectId, topicId }),
         });
-        if (res.ok) {
-          const created = await res.json();
-          setNotes((prev) => [created, ...prev]);
+        const data = await res.json().catch(() => null);
+        if (res.ok && data) {
+          setNotes((prev) => [data, ...prev]);
           setIsModalOpen(false);
+        } else {
+          setModalError(
+            sanitizeNoteClientError(
+              data?.error,
+              "Unable to create note right now. Please try again."
+            )
+          );
         }
       }
+    } catch {
+      setModalError("Network error while saving note. Please try again.");
     } finally {
       setLoading(false);
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm("Are you sure you want to delete this study note?")) return;
-    const res = await fetch(`/api/notes/${id}`, { method: "DELETE" });
-    if (res.ok) {
-      setNotes((prev) => prev.filter((n) => n.id !== id));
+  const confirmDeleteNote = async () => {
+    if (!noteToDelete || deletingNote) return;
+
+    const target = noteToDelete;
+    setDeletingNote(true);
+    setNoteError(null);
+    try {
+      const res = await fetch(`/api/notes/${encodeURIComponent(target.id)}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) {
+        setNoteError("Unable to delete note right now. Please try again.");
+        setNoteToDelete(null);
+        return;
+      }
+
+      setNotes((prev) => prev.filter((n) => n.id !== target.id));
+      if (summaryNote?.id === target.id) {
+        setSummaryNote(null);
+      }
+      setNoteToDelete(null);
+    } catch {
+      setNoteError("Unable to delete note right now. Please try again.");
+      setNoteToDelete(null);
+    } finally {
+      setDeletingNote(false);
     }
   };
 
-  const [modelId, setModelId] = useState("smartstudy-fast");
+  const [modelId, setModelId] = useState("fast");
 
   const handleSummarize = async (note: Note, customModelId?: string) => {
     const activeModelId = customModelId || modelId;
@@ -142,13 +196,35 @@ export function NotesClient({
         }),
       });
 
-      const data = await res.json();
-      if (!res.ok) {
-        setAiError(data.error || "Failed to generate AI note summary.");
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data) {
+        setAiError(
+          res.status === 403 && data?.error
+            ? sanitizeNoteClientError(
+                data.error,
+                "Unable to summarize note right now. Please try again."
+              )
+            : "Unable to summarize note right now. Please try again."
+        );
         return;
       }
 
       setSummaryResult(data);
+      // Synchronize updated summary and keyConcepts into local notes list state
+      setNotes((prev) =>
+        prev.map((n) =>
+          n.id === note.id
+            ? {
+                ...n,
+                summary: data.summary || n.summary,
+                keyConcepts: Array.isArray(data.keyConcepts)
+                  ? JSON.stringify(data.keyConcepts)
+                  : n.keyConcepts,
+              }
+            : n
+        )
+      );
+      refreshSubscription?.();
     } catch {
       setAiError("Network error generating note summary.");
     } finally {
@@ -172,6 +248,22 @@ export function NotesClient({
       </PageHeader>
 
       {/* Filter & Search Bar */}
+      {noteError && (
+        <Card className="p-3 mb-4 border-destructive/30 bg-destructive/10 text-destructive text-body-sm flex justify-between items-center gap-3">
+          <div className="flex items-center gap-2">
+            <span className="material-symbols-outlined text-base">warning</span>
+            <span>{noteError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setNoteError(null)}
+            className="text-xs underline hover:no-underline"
+          >
+            Dismiss
+          </button>
+        </Card>
+      )}
+
       <div className="flex flex-wrap gap-4 mb-6 items-center justify-between">
         <div className="flex flex-wrap gap-3 items-center flex-1">
           <input
@@ -253,7 +345,12 @@ export function NotesClient({
                       <span className="material-symbols-outlined text-sm">edit</span>
                     </button>
                     <button
-                      onClick={() => handleDelete(note.id)}
+                      type="button"
+                      aria-label="Delete note"
+                      onClick={() => {
+                        setNoteError(null);
+                        setNoteToDelete(note);
+                      }}
                       className="text-muted-foreground hover:text-destructive p-1"
                     >
                       <span className="material-symbols-outlined text-sm">delete</span>
@@ -273,6 +370,13 @@ export function NotesClient({
             <h2 className="text-label-lg font-bold mb-4">
               {editingNote ? "Edit Note" : "Create New Note"}
             </h2>
+
+            {modalError && (
+              <div className="mb-4 p-3 rounded-lg border border-destructive/30 bg-destructive/10 text-destructive text-body-sm flex items-center gap-2">
+                <span className="material-symbols-outlined text-base">warning</span>
+                <span>{modalError}</span>
+              </div>
+            )}
 
             <form onSubmit={handleSave} className="space-y-4">
               <div>
@@ -401,7 +505,7 @@ export function NotesClient({
                   <p className="text-muted-foreground leading-relaxed">{summaryResult.summary}</p>
                 </div>
 
-                {summaryResult.keyConcepts.length > 0 && (
+                {Array.isArray(summaryResult.keyConcepts) && summaryResult.keyConcepts.length > 0 && (
                   <div>
                     <h4 className="font-bold text-foreground mb-1 text-label-sm">Key Concepts</h4>
                     <ul className="list-disc list-inside space-y-1 text-muted-foreground">
@@ -432,6 +536,17 @@ export function NotesClient({
           </Card>
         </div>
       )}
+
+      <ConfirmDeleteModal
+        isOpen={Boolean(noteToDelete)}
+        title={noteToDelete ? `Delete note '${noteToDelete.title}'?` : "Delete note?"}
+        description="This will permanently delete this study note and its AI summary."
+        loading={deletingNote}
+        onClose={() => {
+          if (!deletingNote) setNoteToDelete(null);
+        }}
+        onConfirm={confirmDeleteNote}
+      />
     </div>
   );
 }

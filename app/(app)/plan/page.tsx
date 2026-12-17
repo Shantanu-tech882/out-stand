@@ -1,116 +1,132 @@
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
 import { prisma } from "@/lib/prisma";
+import {
+  getFirebasePlanPageData,
+  resolvePlanPageBackend,
+  type PlanPageActivePlan,
+  type PlanPageSubjectItem,
+} from "@/lib/firebase/plan-data";
 import { PlanClient } from "./plan-client";
+import {
+  getFirebaseStudyPreferenceForApi,
+  isFirebaseSqlConnectScheduleEnabled,
+} from "@/lib/firebase/schedule-data";
+import { getFirebaseDataConnectContext } from "@/lib/firebase/data-connect";
+import {
+  buildActiveSubjectTaskIndex,
+  isStudyTaskLinkedToActiveSubject,
+} from "@/lib/study/study-task-cleanup";
 
 export default async function PlanPage() {
-  const supabase = createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const backend = await resolvePlanPageBackend();
 
-  if (!user) {
+  if (backend.kind === "unauthorized") {
     redirect("/login");
   }
 
-  let activePlan: {
-    id: string;
-    version: number;
-    summary: string | null;
-    createdAt: string;
-    tasks: Array<{
-      id: string;
-      topicId: string | null;
-      subjectId: string | null;
-      title: string;
-      subjectName: string;
-      date: string;
-      durationMinutes: number;
-      priority: "HIGH" | "MEDIUM" | "REVIEW";
-      taskType: string;
-      reason: string | null;
-      completed: boolean;
-    }>;
-  } | null = null;
-
-  let subjects: Array<{
-    id: string;
-    name: string;
-    examDate: string;
-    topics: Array<{
-      id: string;
-      name: string;
-      confidence: number;
-      status: string;
-    }>;
-  }> = [];
-
+  let activePlan: PlanPageActivePlan | null = null;
+  let subjects: PlanPageSubjectItem[] = [];
   let weekdayMinutes = 60;
   let weekendMinutes = 120;
 
   try {
-    const [dbPlan, dbSubjects, pref] = await Promise.all([
-      prisma.studyPlan.findFirst({
-        where: { userId: user.id, isActive: true },
-        include: {
-          tasks: {
-            orderBy: { date: "asc" },
+    if (backend.kind === "firebase") {
+      const data = await getFirebasePlanPageData(backend.context);
+      subjects = data.subjects;
+      const activeSubjectIndex = buildActiveSubjectTaskIndex(data.subjects);
+      if (data.activePlan) {
+        const filteredTasks = data.activePlan.tasks.filter((t) =>
+          isStudyTaskLinkedToActiveSubject(t, activeSubjectIndex)
+        );
+        activePlan =
+          filteredTasks.length > 0
+            ? { ...data.activePlan, tasks: filteredTasks }
+            : null;
+      }
+      weekdayMinutes = data.weekdayMinutes;
+      weekendMinutes = data.weekendMinutes;
+    } else {
+      const [dbPlan, dbSubjects, pref] = await Promise.all([
+        prisma.studyPlan.findFirst({
+          where: { userId: backend.userId, isActive: true },
+          include: {
+            tasks: {
+              orderBy: { date: "asc" },
+            },
           },
-        },
-      }),
-      prisma.subject.findMany({
-        where: { userId: user.id },
-        include: {
-          topics: {
-            orderBy: { createdAt: "asc" },
+        }),
+        prisma.subject.findMany({
+          where: { userId: backend.userId },
+          include: {
+            topics: {
+              orderBy: { createdAt: "asc" },
+            },
           },
-        },
-        orderBy: { examDate: "asc" },
-      }),
-      prisma.studyPreference.findUnique({
-        where: { userId: user.id },
-      }),
-    ]);
+          orderBy: { examDate: "asc" },
+        }),
+        prisma.studyPreference.findUnique({
+          where: { userId: backend.userId },
+        }),
+      ]);
 
-    if (dbPlan) {
-      activePlan = {
-        id: dbPlan.id,
-        version: dbPlan.version,
-        summary: dbPlan.summary,
-        createdAt: dbPlan.createdAt.toISOString(),
-        tasks: dbPlan.tasks.map((t) => ({
-          id: t.id,
-          topicId: t.topicId,
-          subjectId: t.subjectId,
-          title: t.title,
-          subjectName: t.subjectName,
-          date: t.date.toISOString().split("T")[0],
-          durationMinutes: t.durationMinutes,
-          priority: t.priority as "HIGH" | "MEDIUM" | "REVIEW",
-          taskType: t.taskType,
-          reason: t.reason,
-          completed: t.completed,
-        })),
-      };
-    }
+      if (dbSubjects) {
+        subjects = dbSubjects.map((s) => ({
+          id: s.id,
+          name: s.name,
+          examDate: s.examDate.toISOString(),
+          topics: s.topics.map((t) => ({
+            id: t.id,
+            name: t.name,
+            confidence: t.confidence,
+            status: t.status,
+          })),
+        }));
+      }
 
-    if (dbSubjects) {
-      subjects = dbSubjects.map((s) => ({
-        id: s.id,
-        name: s.name,
-        examDate: s.examDate.toISOString(),
-        topics: s.topics.map((t) => ({
-          id: t.id,
-          name: t.name,
-          confidence: t.confidence,
-          status: t.status,
-        })),
-      }));
-    }
+      if (dbPlan) {
+        const activeSubjectIndex = buildActiveSubjectTaskIndex(subjects);
+        const filteredTasks = dbPlan.tasks.filter((t) =>
+          isStudyTaskLinkedToActiveSubject(t, activeSubjectIndex)
+        );
 
-    if (pref) {
-      weekdayMinutes = pref.weekdayMinutes;
-      weekendMinutes = pref.weekendMinutes;
+        if (filteredTasks.length > 0) {
+          activePlan = {
+            id: dbPlan.id,
+            version: dbPlan.version,
+            summary: dbPlan.summary,
+            createdAt: dbPlan.createdAt.toISOString(),
+            tasks: filteredTasks.map((t) => ({
+              id: t.id,
+              topicId: t.topicId,
+              subjectId: t.subjectId,
+              title: t.title,
+              subjectName: t.subjectName,
+              date: t.date.toISOString().split("T")[0],
+              durationMinutes: t.durationMinutes,
+              priority: t.priority as "HIGH" | "MEDIUM" | "REVIEW",
+              taskType: t.taskType,
+              reason: t.reason,
+              completed: t.completed,
+            })),
+          };
+        }
+      }
+
+      if (pref) {
+        weekdayMinutes = pref.weekdayMinutes;
+        weekendMinutes = pref.weekendMinutes;
+      }
+
+      if (isFirebaseSqlConnectScheduleEnabled()) {
+        const scheduleContext = await getFirebaseDataConnectContext();
+        if (scheduleContext) {
+          const fbPref = await getFirebaseStudyPreferenceForApi(scheduleContext);
+          if (fbPref) {
+            weekdayMinutes = fbPref.weekdayMinutes;
+            weekendMinutes = fbPref.weekendMinutes;
+          }
+        }
+      }
     }
   } catch (error) {
     console.error("Error loading plan page data:", error);

@@ -1,14 +1,20 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import Link from "next/link";
+import { History, Plus, Trash2, X, MessageSquare, Pencil, Check } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { TutorMarkdown } from "@/components/study/tutor-markdown";
 import { useUserData } from "@/components/providers/user-data-provider";
+import type { TutorSessionSummaryDTO } from "@/lib/ai/tutor-sessions";
 import {
   DEFAULT_AI_MODELS,
   isTierAuthorized,
+  resolveCanonicalModelId,
+  calculateCreditCost,
+  computeTutorContextLength,
   type AIModelDefinition,
   type SubscriptionTier,
 } from "@smartstudy/shared";
@@ -28,6 +34,8 @@ interface Message {
   sender: "user" | "tutor";
   text: string;
   time: string;
+  isGreeting?: boolean;
+  excludeFromContext?: boolean;
 }
 
 interface UserSubscription {
@@ -40,57 +48,291 @@ interface UserSubscription {
   isAdmin?: boolean;
 }
 
+const TIER_LABELS: Record<SubscriptionTier, string> = {
+  FREE: "Free",
+  PRO: "Pro",
+  ULTRA: "Ultra",
+};
+
+const GREETING_TEXT =
+  "Hello! I'm your OUT-STAND AI Tutor. Select an AI model, subject, and topic, choose your preferred explanation depth, and ask me anything about your coursework!";
+
+// Tracks active session per user strictly in live SPA memory so tab switches preserve context,
+// while reloads or closing/reopening the app always open a fresh New Chat.
+const activeSessionByUser = new Map<string, string>();
+
+const TECHNICAL_ERROR_PATTERN =
+  /(?:nvidia|gemini|anthropic|claude|openai|prisma|postgres|supabase|upstash|redis|firebase|api[ _-]?status|api[ _-]?key|failed|heavy usage|http|error)/i;
+
+function formatTimeLabel(dateInput?: string | Date): string {
+  const date = dateInput ? new Date(dateInput) : new Date();
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function formatRelativeTime(isoDate: string): string {
+  const date = new Date(isoDate);
+  if (Number.isNaN(date.getTime())) return "";
+  const diffMs = Math.max(0, Date.now() - date.getTime());
+  const mins = Math.floor(diffMs / 60000);
+  if (mins < 1) return "Just now";
+  if (mins < 60) return `${mins}m ago`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  if (days === 1) return "Yesterday";
+  if (days < 7) return `${days}d ago`;
+  return date.toLocaleDateString([], { month: "short", day: "numeric" });
+}
+
+function createGreetingMessage(withTime: boolean): Message {
+  return {
+    sender: "tutor",
+    text: GREETING_TEXT,
+    time: withTime ? formatTimeLabel() : "",
+    isGreeting: true,
+  };
+}
+
 export function TutorClient({
+  userId,
   initialSubjects,
   initialSubscription,
+  initialSessions = [],
 }: {
+  userId?: string;
   initialSubjects: Subject[];
   initialSubscription: UserSubscription | null;
+  initialSessions?: TutorSessionSummaryDTO[];
 }) {
   const { subscription: sharedSub, models: sharedModels, refreshSubscription } = useUserData();
   const [selectedSubjectId, setSelectedSubjectId] = useState<string>("");
   const [selectedTopicId, setSelectedTopicId] = useState<string>("");
   const [mode, setMode] = useState<"beginner" | "intermediate" | "advanced">("intermediate");
-  const [selectedModelId, setSelectedModelId] = useState<string>("smartstudy-fast");
+  const [selectedModelId, setSelectedModelId] = useState<string>("fast");
+  const [isModelMenuOpen, setIsModelMenuOpen] = useState(false);
+  const [lockedModelPrompt, setLockedModelPrompt] = useState<AIModelDefinition | null>(null);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const [sessions, setSessions] = useState<TutorSessionSummaryDTO[]>(initialSessions);
+  const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
+  const [activeSessionTitle, setActiveSessionTitle] = useState<string | null>(null);
+  const [isHistoryOpen, setIsHistoryOpen] = useState(false);
+  const [loadingSessionId, setLoadingSessionId] = useState<string | null>(null);
+  const [deletingSessionId, setDeletingSessionId] = useState<string | null>(null);
+  const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
+  const [editingTitle, setEditingTitle] = useState<string>("");
+  const [renamingSessionId, setRenamingSessionId] = useState<string | null>(null);
+  const [renameError, setRenameError] = useState<string | null>(null);
+
+  const modelDropdownRef = useRef<HTMLDivElement>(null);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const autoRestoredRef = useRef(false);
+  const editingSessionIdRef = useRef<string | null>(null);
+  const renameInputRef = useRef<HTMLInputElement>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const sendSeqRef = useRef(0);
+
+  const cancelInFlightRequest = useCallback(() => {
+    sendSeqRef.current += 1;
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
+    }
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      cancelInFlightRequest();
+    };
+  }, [cancelInFlightRequest]);
 
   const subscription = (sharedSub as unknown as UserSubscription) || initialSubscription;
   const availableModels: AIModelDefinition[] =
     sharedModels.length > 0 ? sharedModels : DEFAULT_AI_MODELS;
 
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      sender: "tutor",
-      text: "Hello! I'm your AI Study Tutor. Select an AI model, subject, and topic, choose your preferred explanation depth, and ask me anything about your coursework!",
-      time: "",
+  const [messages, setMessages] = useState<Message[]>([createGreetingMessage(false)]);
+
+  const persistActiveSessionId = useCallback(
+    (nextSessionId: string | null) => {
+      setActiveSessionId(nextSessionId);
+      if (!userId) return;
+      if (nextSessionId) {
+        activeSessionByUser.set(userId, nextSessionId);
+      } else {
+        activeSessionByUser.delete(userId);
+      }
     },
-  ]);
+    [userId]
+  );
+
+  const resetRenameState = useCallback(() => {
+    setEditingSessionId(null);
+    setEditingTitle("");
+    setRenameError(null);
+  }, []);
 
   useEffect(() => {
-    // Set initial greeting timestamp client-side to prevent SSR timezone/locale hydration mismatches
+    editingSessionIdRef.current = editingSessionId;
+    if (editingSessionId) {
+      requestAnimationFrame(() => {
+        renameInputRef.current?.focus();
+        renameInputRef.current?.select();
+      });
+    }
+  }, [editingSessionId]);
+
+  const loadSessionById = useCallback(
+    async (sessionId: string, closeDrawer = false) => {
+      cancelInFlightRequest();
+      resetRenameState();
+      setLoadingSessionId(sessionId);
+      setErrorMsg(null);
+      try {
+        const res = await fetch(`/api/ai/tutor/sessions/${encodeURIComponent(sessionId)}`);
+        if (!res.ok) {
+          if (res.status === 404 && userId && activeSessionByUser.get(userId) === sessionId) {
+            activeSessionByUser.delete(userId);
+          }
+          return false;
+        }
+        const data = await res.json();
+        const session = data?.session;
+        if (!session) return false;
+
+        const restoredMessages: Message[] = Array.isArray(session.messages) && session.messages.length > 0
+          ? session.messages.map((m: { role: string; content: string; createdAt?: string }) => ({
+              sender: m.role === "user" ? ("user" as const) : ("tutor" as const),
+              text: m.content,
+              time: formatTimeLabel(m.createdAt),
+            }))
+          : [createGreetingMessage(true)];
+
+        setMessages(restoredMessages);
+        persistActiveSessionId(session.id);
+        setActiveSessionTitle(session.title ?? null);
+
+        if (
+          session.depth === "beginner" ||
+          session.depth === "intermediate" ||
+          session.depth === "advanced"
+        ) {
+          setMode(session.depth);
+        }
+
+        const matchedSubject = session.subjectId
+          ? initialSubjects.find((s) => s.id === session.subjectId)
+          : undefined;
+        if (matchedSubject) {
+          setSelectedSubjectId(matchedSubject.id);
+          const matchedTopic = session.topicId
+            ? matchedSubject.topics.find((t) => t.id === session.topicId)
+            : undefined;
+          setSelectedTopicId(matchedTopic ? matchedTopic.id : "");
+        } else {
+          setSelectedSubjectId("");
+          setSelectedTopicId("");
+        }
+
+        if (session.modelId) {
+          const canonical = resolveCanonicalModelId(session.modelId);
+          const modelDef = availableModels.find((m) => m.id === canonical);
+          const authorized = modelDef
+            ? typeof modelDef.isAuthorized === "boolean"
+              ? modelDef.isAuthorized
+              : isTierAuthorized(
+                  (subscription?.tier || "FREE") as SubscriptionTier,
+                  modelDef.requiredTier,
+                  subscription?.isAdmin
+                )
+            : false;
+          setSelectedModelId(authorized ? canonical : "fast");
+        }
+
+        if (closeDrawer) {
+          setIsHistoryOpen(false);
+        }
+        return true;
+      } catch {
+        setErrorMsg("Failed to load saved study chat.");
+        return false;
+      } finally {
+        setLoadingSessionId(null);
+      }
+    },
+    [
+      availableModels,
+      cancelInFlightRequest,
+      initialSubjects,
+      persistActiveSessionId,
+      resetRenameState,
+      subscription?.isAdmin,
+      subscription?.tier,
+      userId,
+    ]
+  );
+
+  // Set client-side greeting time and restore only an in-memory SPA session for the active user
+  useEffect(() => {
     setMessages((prev) =>
       prev.map((msg, idx) =>
-        idx === 0 && !msg.time
-          ? {
-              ...msg,
-              time: new Date().toLocaleTimeString([], {
-                hour: "2-digit",
-                minute: "2-digit",
-              }),
-            }
-          : msg
+        idx === 0 && !msg.time ? { ...msg, time: formatTimeLabel() } : msg
       )
     );
-  }, []);
+
+    if (autoRestoredRef.current) return;
+    autoRestoredRef.current = true;
+
+    const inMemorySessionId = userId ? activeSessionByUser.get(userId) : undefined;
+    if (inMemorySessionId && initialSessions.some((s) => s.id === inMemorySessionId)) {
+      void loadSessionById(inMemorySessionId, false);
+    }
+  }, [initialSessions, loadSessionById, userId]);
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages.length, loading]);
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        modelDropdownRef.current &&
+        !modelDropdownRef.current.contains(event.target as Node)
+      ) {
+        setIsModelMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setIsModelMenuOpen(false);
+        if (editingSessionIdRef.current) {
+          resetRenameState();
+          return;
+        }
+        setIsHistoryOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [resetRenameState]);
 
   const activeSubject = initialSubjects.find((s) => s.id === selectedSubjectId);
   const activeTopics = activeSubject?.topics || [];
   const activeTopic = activeTopics.find((t) => t.id === selectedTopicId);
 
+  const canonicalSelectedId = resolveCanonicalModelId(selectedModelId);
   const currentModel =
-    availableModels.find((m) => m.id === selectedModelId) ||
+    availableModels.find((m) => m.id === canonicalSelectedId) ||
     availableModels[0] ||
     DEFAULT_AI_MODELS[0];
 
@@ -102,9 +344,140 @@ export function TutorClient({
           currentModel.requiredTier,
           subscription?.isAdmin
         );
-  const totalAllowedCredits = (subscription?.monthlyCredits || 100) + (subscription?.extraCredits || 0);
-  const remainingCredits = subscription ? subscription.creditsRemaining : 100;
-  const isCreditExhausted = remainingCredits < currentModel.creditCost;
+
+  const nonGreetingMessages = messages.filter(
+    (m) => !m.isGreeting && !m.excludeFromContext
+  );
+
+  const estimatedContextLength = computeTutorContextLength({
+    messages: [
+      ...nonGreetingMessages.map((m) => ({
+        role: m.sender === "user" ? "user" : "assistant",
+        content: m.text,
+      })),
+      ...(input.trim() ? [{ role: "user", content: input.trim() }] : []),
+    ],
+    subjectName: activeSubject?.name,
+    topicName: activeTopic?.name,
+  });
+
+  const requiredCredits = calculateCreditCost({
+    modelId: currentModel.id,
+    feature: "TUTOR",
+    explanationDepth: mode,
+    contextLength: estimatedContextLength,
+  }).totalCredits;
+
+  const totalAllowedCredits =
+    (subscription?.monthlyCredits || 10) + (subscription?.extraCredits || 0);
+  const remainingCredits = subscription ? subscription.creditsRemaining : 10;
+  const isCreditExhausted =
+    !subscription?.isAdmin && remainingCredits < requiredCredits;
+
+  const handleSelectModel = (model: AIModelDefinition, isAuth: boolean) => {
+    setIsModelMenuOpen(false);
+    if (!isAuth) {
+      setLockedModelPrompt(model);
+      return;
+    }
+    setLockedModelPrompt(null);
+    setSelectedModelId(model.id);
+    setErrorMsg(null);
+  };
+
+  const handleNewChat = () => {
+    cancelInFlightRequest();
+    resetRenameState();
+    persistActiveSessionId(null);
+    setActiveSessionTitle(null);
+    setMessages([createGreetingMessage(true)]);
+    setErrorMsg(null);
+    setLockedModelPrompt(null);
+    setIsHistoryOpen(false);
+  };
+
+  const handleStartRename = (session: TutorSessionSummaryDTO) => {
+    if (renamingSessionId) return;
+    setEditingSessionId(session.id);
+    setEditingTitle(session.title);
+    setRenameError(null);
+  };
+
+  const handleSaveRename = async (session: TutorSessionSummaryDTO) => {
+    if (renamingSessionId === session.id) return;
+
+    const normalized = editingTitle.replace(/\s+/g, " ").trim();
+    if (normalized.length === 0) {
+      setRenameError("Chat title cannot be empty.");
+      return;
+    }
+    if (normalized.length > 80) {
+      setRenameError("Chat title cannot exceed 80 characters.");
+      return;
+    }
+    if (normalized === session.title) {
+      resetRenameState();
+      return;
+    }
+
+    setRenamingSessionId(session.id);
+    setRenameError(null);
+    try {
+      const res = await fetch(`/api/ai/tutor/sessions/${encodeURIComponent(session.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title: normalized }),
+      });
+
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.session) {
+        const message =
+          res.status === 400 && typeof data?.error === "string"
+            ? data.error
+            : "Unable to rename chat right now. Please try again.";
+        setRenameError(message);
+        return;
+      }
+
+      const nextTitle = data.session.title || normalized;
+      const nextUpdatedAt = data.session.updatedAt || session.updatedAt;
+      setSessions((prev) =>
+        prev.map((item) =>
+          item.id === session.id
+            ? { ...item, title: nextTitle, updatedAt: nextUpdatedAt }
+            : item
+        )
+      );
+      if (activeSessionId === session.id) {
+        setActiveSessionTitle(nextTitle);
+      }
+      resetRenameState();
+    } catch {
+      setRenameError("Unable to rename chat right now. Please try again.");
+    } finally {
+      setRenamingSessionId(null);
+    }
+  };
+
+  const handleDeleteSession = async (sessionId: string) => {
+    resetRenameState();
+    setDeletingSessionId(sessionId);
+    try {
+      const res = await fetch(`/api/ai/tutor/sessions/${encodeURIComponent(sessionId)}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) return;
+
+      setSessions((prev) => prev.filter((s) => s.id !== sessionId));
+      if (activeSessionId === sessionId) {
+        persistActiveSessionId(null);
+        setActiveSessionTitle(null);
+        setMessages([createGreetingMessage(true)]);
+      }
+    } finally {
+      setDeletingSessionId(null);
+    }
+  };
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -112,118 +485,273 @@ export function TutorClient({
 
     // Client-side entitlement check before request
     if (!isModelAuthorized) {
-      setErrorMsg(`Model '${currentModel.displayName}' requires a ${currentModel.requiredTier} plan. Upgrade to Pro/Ultra to access.`);
+      setErrorMsg(
+        `Model '${currentModel.displayName}' requires a ${currentModel.requiredTier} plan. Upgrade to unlock.`
+      );
       return;
     }
 
     if (isCreditExhausted) {
-      setErrorMsg(`You've reached your ${subscription?.tier || "Free"} AI limit (${remainingCredits} credits remaining, ${currentModel.creditCost} required). Upgrade to Pro for more credits.`);
+      setErrorMsg(
+        `You don't have enough AI credits (${remainingCredits} remaining, ${requiredCredits} required). Upgrade for more credits.`
+      );
       return;
     }
 
     const userText = input.trim();
     setInput("");
     setErrorMsg(null);
+    setLockedModelPrompt(null);
 
     const newMsg: Message = {
       sender: "user",
       text: userText,
-      time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      time: formatTimeLabel(),
     };
 
     setMessages((prev) => [...prev, newMsg]);
     setLoading(true);
 
-    const apiMessages = messages
+    const requestSeq = ++sendSeqRef.current;
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
+    // Normalize non-greeting messages so consecutive turns merge cleanly
+    const rawApiMessages = nonGreetingMessages
       .concat(newMsg)
-      .map((m) => ({ role: m.sender === "user" ? ("user" as const) : ("assistant" as const), content: m.text }));
+      .map((m) => ({
+        role: m.sender === "user" ? ("user" as const) : ("assistant" as const),
+        content: m.text,
+      }));
+
+    const apiMessages: Array<{ role: "user" | "assistant"; content: string }> = [];
+    for (const msg of rawApiMessages) {
+      if (!msg.content || !msg.content.trim()) continue;
+      const prev = apiMessages[apiMessages.length - 1];
+      if (prev && prev.role === msg.role) {
+        prev.content = `${prev.content}\n\n${msg.content}`;
+      } else {
+        apiMessages.push({ ...msg });
+      }
+    }
 
     try {
       const res = await fetch("/api/ai/tutor", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({
+          sessionId: activeSessionId || undefined,
           messages: apiMessages,
+          subjectId: selectedSubjectId || undefined,
+          topicId: selectedTopicId || undefined,
           subjectName: activeSubject?.name,
           topicName: activeTopic?.name,
           mode,
-          modelId: selectedModelId,
+          modelId: currentModel.id,
         }),
       });
 
+      if (requestSeq !== sendSeqRef.current || controller.signal.aborted) {
+        return;
+      }
+
       const data = await res.json();
+      if (requestSeq !== sendSeqRef.current || controller.signal.aborted) {
+        return;
+      }
+
       if (!res.ok) {
-        if (res.status === 403) {
-          setErrorMsg(data.error || "You've reached your AI limit or selected an unauthorized model. Upgrade to Pro for full access.");
-        } else if (res.status === 503) {
-          setErrorMsg(data.error || "AI provider temporarily unavailable. Please check API key setup.");
+        // Roll back the optimistic message so history stays clean
+        setMessages((prev) => prev.slice(0, -1));
+        setInput(userText);
+
+        if (
+          res.status === 403 &&
+          data.error &&
+          !TECHNICAL_ERROR_PATTERN.test(data.error)
+        ) {
+          setErrorMsg(data.error);
         } else {
-          setErrorMsg(data.error || "Failed to communicate with AI Tutor.");
+          setErrorMsg(
+            "We are under heavy usage. Please try again shortly or upgrade for priority access."
+          );
         }
         return;
       }
 
-      setMessages((prev) => [
-        ...prev,
-        {
-          sender: "tutor",
-          text: data.reply,
-          time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-        },
-      ]);
+      const isBlockedBlankChat = Boolean(data.guardrailTriggered) && !data.sessionId;
+      setMessages((prev) => {
+        const updatedPrev = isBlockedBlankChat
+          ? prev.map((msg, idx) =>
+              idx === prev.length - 1 ? { ...msg, excludeFromContext: true } : msg
+            )
+          : prev;
+        return [
+          ...updatedPrev,
+          {
+            sender: "tutor",
+            text: data.reply,
+            time: formatTimeLabel(),
+            ...(isBlockedBlankChat ? { excludeFromContext: true } : {}),
+          },
+        ];
+      });
 
-      // Refresh credit count after success
-      refreshSubscription();
-    } catch {
-      setErrorMsg("An unexpected network error occurred while reaching the AI Tutor.");
+      if (data.sessionId) {
+        persistActiveSessionId(data.sessionId);
+        const nextTitle =
+          data.sessionTitle || activeSessionTitle || userText.slice(0, 60);
+        setActiveSessionTitle(nextTitle);
+        const nowIso = new Date().toISOString();
+        setSessions((prev) => {
+          const existing = prev.find((s) => s.id === data.sessionId);
+          const updatedEntry: TutorSessionSummaryDTO = {
+            id: data.sessionId,
+            title: data.sessionTitle || existing?.title || userText.slice(0, 60),
+            subjectId: selectedSubjectId || null,
+            topicId: selectedTopicId || null,
+            modelId: resolveCanonicalModelId(currentModel.id),
+            depth: mode,
+            updatedAt: nowIso,
+            messageCount: (existing?.messageCount ?? 0) + 2,
+          };
+          return [updatedEntry, ...prev.filter((s) => s.id !== data.sessionId)];
+        });
+      }
+
+      if (data.creditsCharged !== 0) {
+        refreshSubscription();
+      }
+    } catch (err: unknown) {
+      if (
+        controller.signal.aborted ||
+        requestSeq !== sendSeqRef.current ||
+        (err instanceof DOMException && err.name === "AbortError")
+      ) {
+        return;
+      }
+      setMessages((prev) => prev.slice(0, -1));
+      setInput(userText);
+      setErrorMsg(
+        "We are under heavy usage. Please try again shortly or upgrade for priority access."
+      );
     } finally {
-      setLoading(false);
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null;
+      }
+      if (requestSeq === sendSeqRef.current) {
+        setLoading(false);
+      }
     }
   };
 
   return (
-    <div className="flex flex-col h-[calc(100vh-6rem)]">
+    <div className="flex flex-col min-h-[calc(100dvh-6rem)] lg:h-[calc(100vh-6rem)]">
       <PageHeader
         title="AI Study Tutor"
-        description="Interactive context-aware academic assistant powered by multi-provider SaaS AI models."
-      />
+        description="Interactive context-aware academic assistant tailored to your explanation depth."
+        className="mb-4"
+      >
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          onClick={() => setIsHistoryOpen(true)}
+          className="gap-1.5"
+        >
+          <History className="w-4 h-4" />
+          <span>History</span>
+          {sessions.length > 0 && (
+            <span className="ml-0.5 rounded-full bg-primary/15 px-1.5 py-0.5 text-[10px] font-bold text-primary">
+              {sessions.length}
+            </span>
+          )}
+        </Button>
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          onClick={handleNewChat}
+          className="gap-1.5"
+        >
+          <Plus className="w-4 h-4" />
+          <span>New Chat</span>
+        </Button>
+      </PageHeader>
 
       {/* Controls & Credit Bar */}
       <Card className="p-4 mb-4 flex flex-wrap gap-4 items-center justify-between bg-card border-border">
         <div className="flex flex-wrap gap-4 items-center flex-1">
           {/* AI Model Selector */}
-          <div className="min-w-[220px]">
-            <label className="text-label-sm text-muted-foreground block mb-1 font-semibold flex justify-between items-center">
-              <span>AI MODEL</span>
-              <span className="text-[10px] text-primary font-bold uppercase">
-                {currentModel.creditCost} {currentModel.creditCost === 1 ? "CREDIT" : "CREDITS"}
-              </span>
+          <div ref={modelDropdownRef} className="min-w-[180px] relative">
+            <label className="text-label-sm text-muted-foreground block mb-1 font-semibold">
+              AI MODEL
             </label>
-            <select
-              value={selectedModelId}
-              onChange={(e) => {
-                setSelectedModelId(e.target.value);
-                setErrorMsg(null);
-              }}
-              className="w-full bg-background border border-border rounded-lg px-3 py-1.5 text-label-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary font-semibold"
+            <button
+              type="button"
+              aria-haspopup="listbox"
+              aria-expanded={isModelMenuOpen}
+              onClick={() => setIsModelMenuOpen((prev) => !prev)}
+              className="w-full bg-background border border-border rounded-lg px-3 py-1.5 text-label-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary font-semibold flex items-center justify-between gap-2 hover:border-primary/50 transition-colors"
             >
-              {availableModels.map((m) => {
-                const isAuth =
-                  typeof m.isAuthorized === "boolean"
-                    ? m.isAuthorized
-                    : isTierAuthorized(
-                        (subscription?.tier || "FREE") as SubscriptionTier,
-                        m.requiredTier,
-                        subscription?.isAdmin
-                      );
-                return (
-                  <option key={m.id} value={m.id} disabled={!m.available || !isAuth}>
-                    {!isAuth ? "🔒 " : "• "}
-                    {m.displayName} ({m.creditCost} {m.creditCost === 1 ? "credit" : "credits"}) — {m.requiredTier}
-                  </option>
-                );
-              })}
-            </select>
+              <span className="truncate">{currentModel.displayName}</span>
+              <span className="material-symbols-outlined text-base text-muted-foreground shrink-0">
+                {isModelMenuOpen ? "expand_less" : "expand_more"}
+              </span>
+            </button>
+
+            {isModelMenuOpen && (
+              <div
+                role="listbox"
+                aria-label="AI Model"
+                className="absolute left-0 right-0 z-50 mt-1 bg-card border border-border rounded-lg shadow-xl py-1 overflow-hidden min-w-[200px]"
+              >
+                {availableModels.map((m) => {
+                  const isAuth =
+                    typeof m.isAuthorized === "boolean"
+                      ? m.isAuthorized
+                      : isTierAuthorized(
+                          (subscription?.tier || "FREE") as SubscriptionTier,
+                          m.requiredTier,
+                          subscription?.isAdmin
+                        );
+                  const isSelected = m.id === currentModel.id;
+
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      role="option"
+                      aria-selected={isSelected}
+                      onClick={() => handleSelectModel(m, isAuth)}
+                      className={`w-full text-left px-3 py-2 text-body-sm flex items-center justify-between gap-2 transition-colors ${
+                        isSelected
+                          ? "bg-primary/10 text-primary font-semibold"
+                          : isAuth
+                          ? "text-foreground hover:bg-surface-1"
+                          : "text-muted-foreground hover:bg-surface-1/70"
+                      }`}
+                    >
+                      <span className="truncate">{m.displayName}</span>
+                      {!isAuth ? (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-surface-2 border border-border text-muted-foreground shrink-0">
+                          <span className="material-symbols-outlined text-[12px]">lock</span>
+                          <span>{TIER_LABELS[m.requiredTier]}</span>
+                        </span>
+                      ) : isSelected ? (
+                        <span className="material-symbols-outlined text-sm text-primary shrink-0">
+                          check
+                        </span>
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           {/* Subject Selector */}
@@ -269,11 +797,13 @@ export function TutorClient({
         <div className="flex flex-wrap gap-4 items-center">
           {/* Credit Indicator Pill */}
           <div className="flex flex-col items-end">
-            <span className="text-label-sm text-muted-foreground block mb-1 font-semibold">AI CREDITS</span>
+            <span className="text-label-sm text-muted-foreground block mb-1 font-semibold">
+              AI CREDITS
+            </span>
             <div className="flex items-center gap-2 bg-surface-1 border border-border px-3 py-1 rounded-lg">
               <span className="material-symbols-outlined text-primary text-base">bolt</span>
               <span className="text-xs font-bold text-foreground">
-                {remainingCredits} / {totalAllowedCredits}
+                {subscription?.isAdmin ? "Unlimited" : `${remainingCredits} / ${totalAllowedCredits}`}
               </span>
               <span className="text-[10px] bg-primary/10 text-primary font-bold px-1.5 py-0.5 rounded uppercase">
                 {subscription?.tier || "FREE"}
@@ -283,7 +813,9 @@ export function TutorClient({
 
           {/* Explanation Mode Selector */}
           <div>
-            <label className="text-label-sm text-muted-foreground block mb-1 font-semibold">EXPLANATION DEPTH</label>
+            <label className="text-label-sm text-muted-foreground block mb-1 font-semibold">
+              EXPLANATION DEPTH
+            </label>
             <div className="flex bg-surface-1 p-1 rounded-lg border border-border">
               {(["beginner", "intermediate", "advanced"] as const).map((m) => (
                 <button
@@ -304,6 +836,34 @@ export function TutorClient({
         </div>
       </Card>
 
+      {/* Locked Model Upgrade Prompt Banner */}
+      {lockedModelPrompt && (
+        <Card className="p-3 mb-4 border-amber-500/30 bg-amber-500/10 text-foreground text-body-sm flex flex-wrap justify-between items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2">
+            <span className="material-symbols-outlined text-lg text-amber-500">lock</span>
+            <span>
+              <strong>{lockedModelPrompt.displayName}</strong> requires the{" "}
+              <strong>{TIER_LABELS[lockedModelPrompt.requiredTier]}</strong> plan. Upgrade to unlock it.
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <Link
+              href="/pricing"
+              className="px-3 py-1 bg-primary text-primary-foreground text-xs font-bold rounded-lg hover:opacity-90 transition-opacity"
+            >
+              Upgrade to {TIER_LABELS[lockedModelPrompt.requiredTier]}
+            </Link>
+            <button
+              type="button"
+              onClick={() => setLockedModelPrompt(null)}
+              className="text-xs underline hover:no-underline text-muted-foreground ml-2"
+            >
+              Dismiss
+            </button>
+          </div>
+        </Card>
+      )}
+
       {/* Model Authorization / Limit / Error Banner */}
       {(!isModelAuthorized || isCreditExhausted || errorMsg) && (
         <Card className="p-3 mb-4 border-destructive/30 bg-destructive/10 text-destructive text-body-sm flex flex-wrap justify-between items-center gap-3 shrink-0">
@@ -313,18 +873,23 @@ export function TutorClient({
               {!isModelAuthorized
                 ? `Model '${currentModel.displayName}' requires a ${currentModel.requiredTier} subscription plan.`
                 : isCreditExhausted
-                ? "You've used all your Free AI credits."
-                : errorMsg}
+                ? remainingCredits <= 0
+                  ? `You've used all your ${subscription?.tier || "Free"} AI credits.`
+                  : `You need ${requiredCredits} credits for this request (${remainingCredits} remaining).`
+                : errorMsg && TECHNICAL_ERROR_PATTERN.test(errorMsg)
+                ? "We are under heavy usage. Please try again shortly or upgrade for priority access."
+                : errorMsg ||
+                  "We are under heavy usage. Please try again shortly or upgrade for priority access."}
             </span>
           </div>
           <div className="flex items-center gap-2">
-            {(!isModelAuthorized || isCreditExhausted) && (
+            {!isModelAuthorized || isCreditExhausted ? (
               <>
                 <Link
                   href="/pricing"
                   className="px-3 py-1 bg-primary text-primary-foreground text-xs font-bold rounded-lg hover:opacity-90 transition-opacity"
                 >
-                  Upgrade to Pro
+                  Upgrade Plan
                 </Link>
                 <Link
                   href="/pricing"
@@ -333,9 +898,31 @@ export function TutorClient({
                   Buy Credits
                 </Link>
               </>
+            ) : (
+              <>
+                <Link
+                  href="/pricing"
+                  className="px-3 py-1 bg-primary text-primary-foreground text-xs font-bold rounded-lg hover:opacity-90 transition-opacity"
+                >
+                  Upgrade
+                </Link>
+                {errorMsg && (
+                  <button
+                    type="button"
+                    onClick={() => setErrorMsg(null)}
+                    className="text-xs underline hover:no-underline text-muted-foreground ml-2"
+                  >
+                    Dismiss
+                  </button>
+                )}
+              </>
             )}
-            {errorMsg && (
-              <button onClick={() => setErrorMsg(null)} className="text-xs underline hover:no-underline text-muted-foreground">
+            {(!isModelAuthorized || isCreditExhausted) && errorMsg && (
+              <button
+                type="button"
+                onClick={() => setErrorMsg(null)}
+                className="text-xs underline hover:no-underline text-muted-foreground ml-2"
+              >
                 Dismiss
               </button>
             )}
@@ -344,11 +931,11 @@ export function TutorClient({
       )}
 
       {/* Chat Messages Stream */}
-      <Card className="flex-1 p-4 mb-4 overflow-y-auto flex flex-col gap-4 bg-background border-border">
+      <Card className="flex-1 min-h-[320px] p-4 mb-4 overflow-y-auto flex flex-col gap-4 bg-background border-border">
         {messages.map((m, idx) => (
           <div
             key={idx}
-            className={`flex gap-3 max-w-[80%] ${
+            className={`flex gap-3 max-w-[85%] sm:max-w-[80%] ${
               m.sender === "user" ? "ml-auto flex-row-reverse" : "mr-auto"
             }`}
           >
@@ -364,15 +951,19 @@ export function TutorClient({
               </span>
             </div>
 
-            <div>
+            <div className="min-w-0">
               <div
-                className={`p-3.5 rounded-2xl text-body-sm leading-relaxed whitespace-pre-wrap ${
+                className={`p-3.5 rounded-2xl text-body-sm leading-relaxed ${
                   m.sender === "user"
-                    ? "bg-primary text-primary-foreground rounded-tr-none"
+                    ? "bg-primary text-primary-foreground rounded-tr-none whitespace-pre-wrap"
                     : "bg-card border border-border text-foreground rounded-tl-none"
                 }`}
               >
-                {m.text}
+                {m.sender === "tutor" ? (
+                  <TutorMarkdown content={m.text} />
+                ) : (
+                  m.text
+                )}
               </div>
               {m.time ? (
                 <span className="text-[10px] text-muted-foreground mt-1 block px-1">
@@ -394,6 +985,7 @@ export function TutorClient({
             </div>
           </div>
         )}
+        <div ref={messagesEndRef} />
       </Card>
 
       {/* Input Form */}
@@ -406,7 +998,7 @@ export function TutorClient({
             !isModelAuthorized
               ? `Select an authorized model or upgrade to ${currentModel.requiredTier}...`
               : isCreditExhausted
-              ? "Free AI limit reached. Upgrade to Pro to ask more questions..."
+              ? "Insufficient credits for this depth/model. Adjust settings or upgrade..."
               : "Ask your study question or request an explanation..."
           }
           disabled={!isModelAuthorized || isCreditExhausted}
@@ -421,6 +1013,203 @@ export function TutorClient({
           <span className="material-symbols-outlined text-sm">send</span>
         </Button>
       </form>
+
+      {/* Slide-Over Chat History Drawer */}
+      {isHistoryOpen && (
+        <div className="fixed inset-0 z-50 flex justify-end">
+          <div
+            className="fixed inset-0 bg-black/60 backdrop-blur-[1px]"
+            onClick={() => {
+              resetRenameState();
+              setIsHistoryOpen(false);
+            }}
+          />
+          <aside
+            role="dialog"
+            aria-label="Tutor Chat History"
+            className="relative z-10 w-full max-w-sm h-full bg-[#0d1117] border-l border-border shadow-2xl flex flex-col"
+          >
+            <div className="p-4 border-b border-border flex items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-2">
+                <History className="w-4 h-4 text-primary" />
+                <h3 className="text-label-md font-bold text-foreground">Chat History</h3>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  onClick={handleNewChat}
+                  className="h-8 px-2.5 text-xs gap-1"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>New Chat</span>
+                </Button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    resetRenameState();
+                    setIsHistoryOpen(false);
+                  }}
+                  aria-label="Close history drawer"
+                  className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-surface-1 transition-colors"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-3 space-y-2">
+              {sessions.length === 0 ? (
+                <div className="py-12 px-4 text-center space-y-2">
+                  <MessageSquare className="w-8 h-8 text-muted-foreground mx-auto opacity-60" />
+                  <p className="text-body-sm font-semibold text-foreground">
+                    No saved study chats yet
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Your coursework discussions will be saved automatically so you can resume anytime.
+                  </p>
+                </div>
+              ) : (
+                sessions.map((session) => {
+                  const isActive = session.id === activeSessionId;
+                  const isEditing = editingSessionId === session.id;
+                  const isSaving = renamingSessionId === session.id;
+                  const isBusy =
+                    loadingSessionId === session.id ||
+                    deletingSessionId === session.id ||
+                    isSaving;
+                  return (
+                    <div
+                      key={session.id}
+                      onClick={() => {
+                        if (!isBusy && !isEditing) {
+                          void loadSessionById(session.id, true);
+                        }
+                      }}
+                      className={`group rounded-xl border p-3 transition-colors ${
+                        isEditing ? "cursor-default" : "cursor-pointer"
+                      } ${
+                        isActive
+                          ? "bg-primary/10 border-primary/50"
+                          : "bg-card/40 border-border hover:bg-surface-1/70"
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          {isEditing ? (
+                            <div
+                              onClick={(e) => e.stopPropagation()}
+                              className="flex items-center gap-1"
+                            >
+                              <input
+                                ref={renameInputRef}
+                                type="text"
+                                value={editingTitle}
+                                maxLength={80}
+                                disabled={isSaving}
+                                aria-label="Edit chat title"
+                                onChange={(e) => {
+                                  setEditingTitle(e.target.value);
+                                  if (renameError) setRenameError(null);
+                                }}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    void handleSaveRename(session);
+                                  } else if (e.key === "Escape") {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    resetRenameState();
+                                  }
+                                }}
+                                className="w-full min-w-0 bg-background border border-primary/60 rounded-md px-2 py-1 text-body-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-50"
+                              />
+                              <button
+                                type="button"
+                                disabled={isSaving}
+                                aria-label="Save chat name"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  void handleSaveRename(session);
+                                }}
+                                className="p-1.5 rounded-lg text-primary hover:bg-primary/15 transition-colors shrink-0 disabled:opacity-40"
+                              >
+                                <Check className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isSaving}
+                                aria-label="Cancel rename"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  resetRenameState();
+                                }}
+                                className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-surface-1 transition-colors shrink-0 disabled:opacity-40"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          ) : (
+                            <p className="text-body-sm font-semibold text-foreground truncate">
+                              {session.title}
+                            </p>
+                          )}
+
+                          <div className="flex items-center gap-2 mt-1 text-[11px] text-muted-foreground">
+                            <span>{formatRelativeTime(session.updatedAt)}</span>
+                            <span>·</span>
+                            <span>
+                              {session.messageCount}{" "}
+                              {session.messageCount === 1 ? "message" : "messages"}
+                            </span>
+                          </div>
+
+                          {isEditing && renameError && (
+                            <p className="mt-1.5 text-[11px] text-destructive">
+                              {renameError}
+                            </p>
+                          )}
+                        </div>
+
+                        {!isEditing && (
+                          <div className="flex items-center gap-0.5 shrink-0">
+                            <button
+                              type="button"
+                              disabled={Boolean(renamingSessionId) || deletingSessionId === session.id}
+                              aria-label="Rename chat"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleStartRename(session);
+                              }}
+                              className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-surface-1 transition-colors disabled:opacity-40"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={deletingSessionId === session.id || Boolean(renamingSessionId)}
+                              aria-label={`Delete chat ${session.title}`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void handleDeleteSession(session.id);
+                              }}
+                              className="p-1.5 rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors disabled:opacity-40"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </aside>
+        </div>
+      )}
     </div>
   );
 }

@@ -16,6 +16,7 @@
  */
 
 import crypto from "crypto";
+import { enforceSafeTestDatabase } from "../helpers/test-db-guard";
 import { prisma } from "../../lib/prisma";
 import { verifyAndProcessPayment } from "../../lib/billing/payment-service";
 import {
@@ -131,6 +132,7 @@ async function main() {
   console.log(
     "=== H-01 SECURITY TEST: Razorpay Payment Verification Hardening ===\n"
   );
+  enforceSafeTestDatabase("h01-razorpay-verification");
 
   const secret = "test_razorpay_secret_key_h01";
   const keyId = "rzp_test_h01_key";

@@ -1,0 +1,9 @@
+connectorId: default
+generate:
+  javascriptSdk:
+    outputDir: ../../dataconnect-generated/client
+    package: "@smartstudy/dataconnect-client-generated"
+    react: true
+  adminNodeSdk:
+    outputDir: ../../dataconnect-generated/admin
+    package: "@smartstudy/dataconnect-admin-generated"

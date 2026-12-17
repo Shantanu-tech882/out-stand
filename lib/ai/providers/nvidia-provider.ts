@@ -7,12 +7,27 @@ import {
   GeneratedFlashcard,
 } from "./types";
 import type { PlanningContextInput } from "../prompts";
+import {
+  buildFlashcardsSystemPrompt,
+  buildNoteSummarySystemPrompt,
+  buildQuizSystemPrompt,
+  buildTutorSystemPrompt,
+} from "../prompt-config";
+import {
+  buildDelimitedFeatureContext,
+  validateFlashcardsOutput,
+  validateNoteSummaryOutput,
+  validateQuizQuestionsOutput,
+  wrapUntrustedInput,
+} from "../output-validation";
+import { extractJsonText } from "./gemini-provider";
 import type { AIPlanResponse } from "../../validations/ai-plan";
+import { getModelDefinition, type AIModelDefinition } from "@smartstudy/shared";
 
 export class NvidiaNimProvider implements AIProvider {
   private modelName: string;
 
-  constructor(modelName = "meta/llama-3.1-70b-instruct") {
+  constructor(modelName = "nvidia/llama-3.1-nemotron-70b-instruct") {
     this.modelName = modelName;
   }
 
@@ -29,9 +44,17 @@ export class NvidiaNimProvider implements AIProvider {
 
   private async callChatCompletions(
     systemPrompt: string,
-    messages: Array<{ role: "user" | "assistant" | "system"; content: string }>
+    messages: Array<{ role: "user" | "assistant" | "system"; content: string }>,
+    timeoutMs = 30_000
   ): Promise<string> {
     const apiKey = this.getApiKey();
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => {
+      controller.abort(
+        new Error(`NVIDIA NIM API request timed out after ${timeoutMs}ms`)
+      );
+    }, timeoutMs);
+
     try {
       const formattedMessages = [
         { role: "system", content: systemPrompt },
@@ -50,11 +73,17 @@ export class NvidiaNimProvider implements AIProvider {
           temperature: 0.3,
           max_tokens: 3000,
         }),
+        signal: controller.signal,
       });
 
       if (!res.ok) {
         const errText = await res.text();
-        throw new Error(`NVIDIA NIM API status ${res.status}: ${errText}`);
+        console.error(`[NVIDIA NIM Error] HTTP ${res.status}: ${errText}`);
+        throw new AIProviderError(
+          `[NVIDIA NIM Error] HTTP ${res.status}: ${errText}`,
+          "API_REQUEST_FAILED",
+          res.status
+        );
       }
 
       const data = await res.json();
@@ -65,10 +94,13 @@ export class NvidiaNimProvider implements AIProvider {
       return text.trim();
     } catch (err: unknown) {
       if (err instanceof AIProviderError) throw err;
+      console.error("[NVIDIA NIM Exception]", err);
       throw new AIProviderError(
-        `NVIDIA NIM Request Failed: ${err instanceof Error ? err.message : "Network failure"}`,
+        "We are under heavy usage. Please try again shortly or upgrade for priority access.",
         "API_REQUEST_FAILED"
       );
+    } finally {
+      clearTimeout(timeoutId);
     }
   }
 
@@ -79,45 +111,48 @@ export class NvidiaNimProvider implements AIProvider {
     mode?: "beginner" | "intermediate" | "advanced";
   }): Promise<string> {
     const mode = params.mode || "intermediate";
-    const subjectContext = params.subjectName ? ` Subject: ${params.subjectName}.` : "";
-    const topicContext = params.topicName ? ` Topic: ${params.topicName}.` : "";
+    const systemPrompt = buildTutorSystemPrompt({
+      modelId: "fast",
+      mode,
+      subjectName: params.subjectName,
+      topicName: params.topicName,
+    });
 
-    const systemPrompt = `You are SmartStudy AI's expert university tutor.${subjectContext}${topicContext}
-Target Explanation Depth: ${mode.toUpperCase()} (beginner = simple analogies, intermediate = clear breakdown, advanced = deep formulaic/technical depth).
-Be encouraging, structured, concise, and pedagogical. Use markdown formatting.`;
+    const sanitizedMessages = params.messages
+      .filter((m) => m.role === "user" || m.role === "assistant")
+      .map((m) => ({
+        role: m.role,
+        content:
+          m.role === "user"
+            ? wrapUntrustedInput("untrusted_student_message", m.content)
+            : m.content,
+      }));
 
-    return this.callChatCompletions(systemPrompt, params.messages);
+    return this.callChatCompletions(systemPrompt, sanitizedMessages);
   }
 
   async generateNoteSummary(noteContent: string): Promise<NoteSummaryResult> {
-    const systemPrompt = `You are an expert study assistant. Summarize the user's study note into structured JSON.
-Return ONLY valid JSON with no markdown tags matching this exact structure:
-{
-  "summary": "Concise 2-3 sentence overview.",
-  "keyConcepts": ["Concept 1", "Concept 2"],
-  "definitions": [{"term": "Term 1", "definition": "Definition 1"}],
-  "examTips": ["Important tip for exam"]
-}`;
+    const systemPrompt = buildNoteSummarySystemPrompt("fast");
+    const delimitedNote = wrapUntrustedInput(
+      "untrusted_student_note",
+      noteContent.trim().slice(0, 30_000)
+    );
 
     const raw = await this.callChatCompletions(systemPrompt, [
-      { role: "user", content: `Study Note Content:\n\n${noteContent}` },
+      { role: "user", content: `Study Note:\n${delimitedNote}` },
     ]);
 
-    const cleaned = raw.replace(/^```json\s*/, "").replace(/\s*```$/, "");
+    const cleaned = extractJsonText(raw);
+    let parsed: unknown;
     try {
-      const parsed = JSON.parse(cleaned);
-      return {
-        summary: parsed.summary || "Summary unavailable.",
-        keyConcepts: Array.isArray(parsed.keyConcepts) ? parsed.keyConcepts : [],
-        definitions: Array.isArray(parsed.definitions) ? parsed.definitions : [],
-        examTips: Array.isArray(parsed.examTips) ? parsed.examTips : [],
-      };
+      parsed = JSON.parse(cleaned);
     } catch {
       throw new AIProviderError(
         "Failed to parse note summary response as JSON.",
         "JSON_PARSE_ERROR"
       );
     }
+    return validateNoteSummaryOutput(parsed);
   }
 
   async generateQuiz(params: {
@@ -127,49 +162,28 @@ Return ONLY valid JSON with no markdown tags matching this exact structure:
     count?: number;
     difficulty?: string;
   }): Promise<GeneratedQuizQuestion[]> {
-    const count = params.count || 5;
-    const difficulty = params.difficulty || "MEDIUM";
-    const contextStr = [
-      params.subjectName && `Subject: ${params.subjectName}`,
-      params.topicName && `Topic: ${params.topicName}`,
-      params.noteContent && `Note Text: ${params.noteContent}`,
-    ]
-      .filter(Boolean)
-      .join("\n");
-
-    const systemPrompt = `Generate a ${count}-question study quiz (${difficulty} difficulty).
-Return ONLY valid JSON array with no extra markdown text:
-[
-  {
-    "question": "Question text?",
-    "type": "MCQ",
-    "options": ["Option A", "Option B", "Option C", "Option D"],
-    "answer": "Option A",
-    "explanation": "Explanation of why this is correct."
-  }
-]`;
+    const contextStr = buildDelimitedFeatureContext(params);
+    const systemPrompt = buildQuizSystemPrompt({
+      modelId: "fast",
+      count: params.count,
+      difficulty: params.difficulty,
+    });
 
     const raw = await this.callChatCompletions(systemPrompt, [
-      { role: "user", content: `Context:\n${contextStr}` },
+      { role: "user", content: `Study Context:\n${contextStr}` },
     ]);
 
-    const cleaned = raw.replace(/^```json\s*/, "").replace(/\s*```$/, "");
+    const cleaned = extractJsonText(raw);
+    let parsed: unknown;
     try {
-      const parsed = JSON.parse(cleaned);
-      if (!Array.isArray(parsed)) throw new Error("Expected JSON array");
-      return parsed.map((q) => ({
-        question: q.question || "Question",
-        type: q.type || "MCQ",
-        options: Array.isArray(q.options) ? q.options : [],
-        answer: q.answer || "",
-        explanation: q.explanation || "",
-      }));
+      parsed = JSON.parse(cleaned);
     } catch {
       throw new AIProviderError(
         "Failed to parse quiz response as JSON.",
         "JSON_PARSE_ERROR"
       );
     }
+    return validateQuizQuestionsOutput(parsed);
   }
 
   async generateFlashcards(params: {
@@ -178,39 +192,27 @@ Return ONLY valid JSON array with no extra markdown text:
     noteContent?: string;
     count?: number;
   }): Promise<GeneratedFlashcard[]> {
-    const count = params.count || 5;
-    const contextStr = [
-      params.subjectName && `Subject: ${params.subjectName}`,
-      params.topicName && `Topic: ${params.topicName}`,
-      params.noteContent && `Note Text: ${params.noteContent}`,
-    ]
-      .filter(Boolean)
-      .join("\n");
-
-    const systemPrompt = `Generate ${count} revision flashcards (front prompt/question, back concise answer).
-Return ONLY valid JSON array with no extra text:
-[
-  { "front": "Concept/Question", "back": "Clear concise answer" }
-]`;
+    const contextStr = buildDelimitedFeatureContext(params);
+    const systemPrompt = buildFlashcardsSystemPrompt({
+      modelId: "fast",
+      count: params.count,
+    });
 
     const raw = await this.callChatCompletions(systemPrompt, [
-      { role: "user", content: `Context:\n${contextStr}` },
+      { role: "user", content: `Study Context:\n${contextStr}` },
     ]);
 
-    const cleaned = raw.replace(/^```json\s*/, "").replace(/\s*```$/, "");
+    const cleaned = extractJsonText(raw);
+    let parsed: unknown;
     try {
-      const parsed = JSON.parse(cleaned);
-      if (!Array.isArray(parsed)) throw new Error("Expected JSON array");
-      return parsed.map((c) => ({
-        front: c.front || "Front",
-        back: c.back || "Back",
-      }));
+      parsed = JSON.parse(cleaned);
     } catch {
       throw new AIProviderError(
         "Failed to parse flashcard response as JSON.",
         "JSON_PARSE_ERROR"
       );
     }
+    return validateFlashcardsOutput(parsed);
   }
 
   async generateStudyPlan(context: PlanningContextInput): Promise<AIPlanResponse> {
@@ -225,9 +227,11 @@ Return ONLY valid JSON array with no extra text:
     }
 
     const userPrompt = buildPlanningUserPrompt(context);
-    const raw = await this.callChatCompletions(SYSTEM_PROMPT, [
-      { role: "user", content: userPrompt },
-    ]);
+    const raw = await this.callChatCompletions(
+      SYSTEM_PROMPT,
+      [{ role: "user", content: userPrompt }],
+      45_000
+    );
 
     let cleaned = raw.trim();
     if (cleaned.startsWith("```json")) {
@@ -255,5 +259,15 @@ Return ONLY valid JSON array with no extra text:
     }
 
     return validationResult.data;
+  }
+
+  getActualModelDefinition(): AIModelDefinition {
+    return getModelDefinition(
+      this.modelName.includes("nemotron") ? "advance" : "fast"
+    );
+  }
+
+  getActualProviderName(): "NVIDIA_NIM" {
+    return "NVIDIA_NIM";
   }
 }

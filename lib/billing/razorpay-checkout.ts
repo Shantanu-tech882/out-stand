@@ -64,7 +64,7 @@ export async function openRazorpayCheckout(
         key: options.keyId,
         amount: Math.round(options.amount * 100), // paise
         currency: options.currency || "INR",
-        name: options.name || "SmartStudy AI",
+        name: options.name || "OUT-STAND",
         description: options.description,
         order_id: options.orderId,
         prefill: {

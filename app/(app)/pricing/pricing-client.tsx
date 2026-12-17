@@ -13,19 +13,29 @@ import type {
 import type { UserEntitlementStatus } from "@/components/providers/user-data-provider";
 
 import { openRazorpayCheckout } from "@/lib/billing/razorpay-checkout";
+import {
+  BillingClientError,
+  SAFE_CHECKOUT_ERROR,
+  sanitizeBillingClientMessage,
+} from "@/lib/billing/client-error";
+import { isPaymentsEnabled } from "@/lib/billing/payments-config";
+import { PaymentsUnavailableBanner } from "@/components/billing/payments-unavailable-banner";
 import { useUserData } from "@/components/providers/user-data-provider";
 
 interface PricingClientProps {
   subscription: UserEntitlementStatus | null;
   entitlements: typeof SUBSCRIPTION_ENTITLEMENTS;
   creditPacks: CreditPack[];
+  paymentsEnabled?: boolean;
 }
 
 export function PricingClient({
   subscription,
   entitlements,
   creditPacks,
+  paymentsEnabled: paymentsEnabledProp,
 }: PricingClientProps) {
+  const paymentsEnabled = paymentsEnabledProp ?? isPaymentsEnabled();
   const router = useRouter();
   const { refreshSubscription, profile } = useUserData();
   const [currentSub, setCurrentSub] = useState<UserEntitlementStatus | null>(subscription);
@@ -35,8 +45,23 @@ export function PricingClient({
 
   const activeTier = currentSub?.tier || "FREE";
 
+  const isPaidActive = Boolean(
+    currentSub &&
+    currentSub.tier !== "FREE" &&
+    currentSub.renewsAt &&
+    new Date(currentSub.renewsAt).getTime() > Date.now()
+  );
+
+  const expirationDate = currentSub?.renewsAt
+    ? new Date(currentSub.renewsAt).toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+      })
+    : null;
+
   const handleSubscribe = async (tier: SubscriptionTier) => {
-    if (tier === activeTier) return;
+    if (!paymentsEnabled || isPaidActive || tier === "FREE" || tier === activeTier) return;
     setProcessingKey(`tier-${tier}`);
     setErrorMsg(null);
     setSuccessMsg(null);
@@ -49,9 +74,12 @@ export function PricingClient({
         body: JSON.stringify({ type: "SUBSCRIPTION", tier }),
       });
 
-      const orderData = await orderRes.json();
+      const orderData = await orderRes.json().catch(() => ({}));
       if (!orderRes.ok) {
-        throw new Error(orderData.error || "Failed to initiate subscription upgrade.");
+        throw new BillingClientError(
+          sanitizeBillingClientMessage(orderData.error, orderRes.status),
+          orderRes.status
+        );
       }
 
       // 2. Open Razorpay Checkout modal
@@ -60,8 +88,8 @@ export function PricingClient({
         amount: orderData.amount,
         currency: orderData.currency,
         keyId: orderData.keyId,
-        name: "SmartStudy AI",
-        description: `Upgrade to ${tier} Plan`,
+        name: "OUT-STAND",
+        description: `Subscribe to ${tier} Plan`,
         userName: profile?.name || undefined,
       });
 
@@ -76,23 +104,30 @@ export function PricingClient({
         }),
       });
 
-      const verifyData = await verifyRes.json();
+      const verifyData = await verifyRes.json().catch(() => ({}));
       if (!verifyRes.ok) {
-        throw new Error(verifyData.error || "Payment verification failed.");
+        throw new BillingClientError(
+          sanitizeBillingClientMessage(verifyData.error, verifyRes.status),
+          verifyRes.status
+        );
       }
 
       setCurrentSub(verifyData.subscription);
       await refreshSubscription();
-      setSuccessMsg(`Successfully upgraded to ${tier} Plan! Your account has received ${entitlements[tier].monthlyCredits} credits.`);
+      setSuccessMsg(`Successfully subscribed to ${tier} Plan! Your account has received ${entitlements[tier].monthlyCredits} credits.`);
       router.refresh();
     } catch (err: any) {
-      setErrorMsg(err.message || "Failed to process plan upgrade.");
+      if (err?.message !== "Payment cancelled by user.") {
+        const status = err instanceof BillingClientError ? err.status : 500;
+        setErrorMsg(sanitizeBillingClientMessage(err?.message, status));
+      }
     } finally {
       setProcessingKey(null);
     }
   };
 
   const handleBuyCredits = async (pack: CreditPack) => {
+    if (!paymentsEnabled) return;
     setProcessingKey(`pack-${pack.id}`);
     setErrorMsg(null);
     setSuccessMsg(null);
@@ -105,9 +140,12 @@ export function PricingClient({
         body: JSON.stringify({ type: "CREDIT_PACK", creditPackId: pack.id }),
       });
 
-      const orderData = await orderRes.json();
+      const orderData = await orderRes.json().catch(() => ({}));
       if (!orderRes.ok) {
-        throw new Error(orderData.error || "Failed to create credit pack order.");
+        throw new BillingClientError(
+          sanitizeBillingClientMessage(orderData.error, orderRes.status),
+          orderRes.status
+        );
       }
 
       // 2. Open Razorpay Checkout modal
@@ -116,7 +154,7 @@ export function PricingClient({
         amount: orderData.amount,
         currency: orderData.currency,
         keyId: orderData.keyId,
-        name: "SmartStudy AI",
+        name: "OUT-STAND",
         description: `${pack.credits} Extra AI Credits Pack`,
         userName: profile?.name || undefined,
       });
@@ -132,9 +170,12 @@ export function PricingClient({
         }),
       });
 
-      const verifyData = await verifyRes.json();
+      const verifyData = await verifyRes.json().catch(() => ({}));
       if (!verifyRes.ok) {
-        throw new Error(verifyData.error || "Payment verification failed.");
+        throw new BillingClientError(
+          sanitizeBillingClientMessage(verifyData.error, verifyRes.status),
+          verifyRes.status
+        );
       }
 
       setCurrentSub(verifyData.subscription);
@@ -142,7 +183,10 @@ export function PricingClient({
       setSuccessMsg(`Successfully purchased ${pack.credits} extra AI credits! Extra credits will remain available across monthly resets.`);
       router.refresh();
     } catch (err: any) {
-      setErrorMsg(err.message || "Failed to purchase credit pack.");
+      if (err?.message !== "Payment cancelled by user.") {
+        const status = err instanceof BillingClientError ? err.status : 500;
+        setErrorMsg(sanitizeBillingClientMessage(err?.message, status) || SAFE_CHECKOUT_ERROR);
+      }
     } finally {
       setProcessingKey(null);
     }
@@ -151,9 +195,11 @@ export function PricingClient({
   return (
     <div className="space-y-10 max-w-6xl mx-auto">
       <PageHeader
-        title="SaaS Plans & AI Credits"
+        title="Upgrade your Study with"
         description="Choose the ideal plan for your academic goals or top up AI credits anytime."
       />
+
+      {!paymentsEnabled && <PaymentsUnavailableBanner />}
 
       {/* Notification Banners */}
       {successMsg && (
@@ -195,6 +241,31 @@ export function PricingClient({
           </p>
         </div>
 
+        {/* Informational Policy Banners */}
+        {isPaidActive && (
+          <Card className="p-4 mb-6 bg-primary/10 border-primary/30 flex items-center gap-3">
+            <span className="material-symbols-outlined text-primary text-xl">info</span>
+            <div className="text-body-sm text-foreground">
+              <span className="font-semibold">Active Plan: {activeTier}</span>
+              <span suppressHydrationWarning className="text-muted-foreground ml-1.5">
+                (Valid through {expirationDate}). Subscriptions cannot be renewed, stacked, upgraded, or downgraded until your current plan expires.
+              </span>
+            </div>
+          </Card>
+        )}
+
+        {!isPaidActive && currentSub && currentSub.tier !== "FREE" && (
+          <Card className="p-4 mb-6 bg-amber-500/10 border-amber-500/30 flex items-center gap-3">
+            <span className="material-symbols-outlined text-amber-500 text-xl">history</span>
+            <div className="text-body-sm text-foreground">
+              <span className="font-semibold">Your previous {currentSub.tier} subscription has expired.</span>
+              <span className="text-muted-foreground ml-1.5">
+                You may now choose and subscribe to any plan below.
+              </span>
+            </div>
+          </Card>
+        )}
+
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           {(["FREE", "PRO", "ULTRA"] as SubscriptionTier[]).map((tier) => {
             const plan = entitlements[tier];
@@ -230,12 +301,20 @@ export function PricingClient({
                     {plan.description}
                   </p>
 
-                  <div className="flex items-baseline gap-1 mb-6 pb-6 border-b border-border">
+                  <div className="flex items-baseline gap-1 mb-2">
                     <span className="text-[36px] font-bold text-foreground">
                       {plan.priceInr === 0 ? "₹0" : `₹${plan.priceInr}`}
                     </span>
                     <span className="text-label-sm text-muted-foreground">/ month</span>
                   </div>
+
+                  {isCurrent && isPaidActive && expirationDate ? (
+                    <p suppressHydrationWarning className="text-xs text-primary font-medium mb-4">
+                      Expires on {expirationDate}
+                    </p>
+                  ) : (
+                    <div className="mb-4" />
+                  )}
 
                   {/* Feature Checklist */}
                   <ul className="space-y-3 mb-6">
@@ -253,17 +332,27 @@ export function PricingClient({
                 <div className="pt-4 border-t border-border/50">
                   <Button
                     onClick={() => handleSubscribe(tier)}
-                    disabled={isCurrent || processingKey === `tier-${tier}`}
-                    variant={isCurrent ? "secondary" : isFeatured ? "primary" : "secondary"}
+                    disabled={
+                      isCurrent ||
+                      tier === "FREE" ||
+                      !paymentsEnabled ||
+                      isPaidActive ||
+                      processingKey === `tier-${tier}`
+                    }
+                    variant={isCurrent ? "secondary" : isFeatured && paymentsEnabled && !isPaidActive ? "primary" : "secondary"}
                     className="w-full"
                   >
                     {isCurrent
-                      ? "Active Plan"
+                      ? "Current Plan"
+                      : tier === "FREE"
+                      ? "Default Plan"
+                      : !paymentsEnabled
+                      ? "Temporarily Unavailable"
+                      : isPaidActive
+                      ? "Plan Locked"
                       : processingKey === `tier-${tier}`
                       ? "Processing..."
-                      : tier === "FREE"
-                      ? "Downgrade to Free"
-                      : `Upgrade to ${tier}`}
+                      : `Subscribe to ${tier}`}
                   </Button>
                 </div>
               </Card>
@@ -316,12 +405,16 @@ export function PricingClient({
 
               <Button
                 size="sm"
-                variant={pack.popular ? "primary" : "secondary"}
+                variant={pack.popular && paymentsEnabled ? "primary" : "secondary"}
                 onClick={() => handleBuyCredits(pack)}
-                disabled={processingKey === `pack-${pack.id}`}
+                disabled={!paymentsEnabled || processingKey === `pack-${pack.id}`}
                 className="w-full"
               >
-                {processingKey === `pack-${pack.id}` ? "Processing..." : `Buy for ₹${pack.priceInr}`}
+                {!paymentsEnabled
+                  ? "Temporarily Unavailable"
+                  : processingKey === `pack-${pack.id}`
+                  ? "Processing..."
+                  : `Buy for ₹${pack.priceInr}`}
               </Button>
             </Card>
           ))}

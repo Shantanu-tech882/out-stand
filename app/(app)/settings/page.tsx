@@ -4,30 +4,60 @@ import { useTheme } from "next-themes";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { createClient } from "@/lib/supabase/client";
+import {
+  isFirebaseClientConfigured,
+  getFirebaseAuth,
+} from "@/lib/firebase/client";
+import { onAuthStateChanged, signOut as firebaseSignOut } from "firebase/auth";
 import { PageHeader } from "@/components/layout/page-header";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { AdjustScheduleModal } from "@/components/study/adjust-schedule-modal";
+import { UserAvatar } from "@/components/ui/user-avatar";
+import { AvatarPickerModal } from "@/components/ui/avatar-picker-modal";
+import { clearNotificationCache } from "@/components/layout/notification-center";
+import { clearUserDataCache } from "@/components/providers/user-data-provider";
+import { isPaymentsEnabled } from "@/lib/billing/payments-config";
+import {
+  getStoredAvatar,
+  getStoredAvatarSync,
+  subscribeToAvatarUpdates,
+} from "@/lib/avatar-storage";
 
 export default function SettingsPage() {
   const router = useRouter();
   const { theme, setTheme } = useTheme();
+  const paymentsEnabled = isPaymentsEnabled();
   const [mounted, setMounted] = useState(false);
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [userName, setUserName] = useState<string | null>(null);
+  const [userId, setUserId] = useState<string | null>(null);
   const [university, setUniversity] = useState<string | null>(null);
+  const [avatar, setAvatar] = useState<string | null>(null);
+  const [isAvatarModalOpen, setIsAvatarModalOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [isScheduleModalOpen, setIsScheduleModalOpen] = useState(false);
 
   useEffect(() => {
     setMounted(true);
-    const supabase = createClient();
-    supabase.auth.getUser().then(({ data }) => {
-      if (data.user) {
-        setUserEmail(data.user.email || null);
-      }
-    });
+
+    let unsubscribe: (() => void) | undefined;
+    if (isFirebaseClientConfigured()) {
+      try {
+        const auth = getFirebaseAuth();
+        const applyUser = (fbUser: typeof auth.currentUser) => {
+          if (!fbUser) return;
+          if (fbUser.email) setUserEmail(fbUser.email);
+          setUserId(fbUser.uid);
+          getStoredAvatar(fbUser.uid).then((stored) => {
+            if (stored) setAvatar(stored);
+          });
+        };
+
+        applyUser(auth.currentUser);
+        unsubscribe = onAuthStateChanged(auth, applyUser);
+      } catch {}
+    }
 
     fetch("/api/onboarding")
       .then((res) => res.json())
@@ -38,12 +68,41 @@ export default function SettingsPage() {
         }
       })
       .catch(() => {});
+
+    return () => {
+      if (unsubscribe) unsubscribe();
+    };
   }, []);
+
+  useEffect(() => {
+    const syncAvatar = getStoredAvatarSync(userId);
+    if (syncAvatar) setAvatar(syncAvatar);
+
+    const unsubscribe = subscribeToAvatarUpdates((newAvatar) => {
+      setAvatar(newAvatar);
+    }, userId);
+
+    return () => unsubscribe();
+  }, [userId]);
 
   const handleSignOut = async () => {
     setLoggingOut(true);
-    const supabase = createClient();
-    await supabase.auth.signOut();
+    clearNotificationCache();
+    clearUserDataCache();
+
+    // 1. Destroy server session cookie (__session)
+    try {
+      await fetch("/api/auth/session", { method: "DELETE" });
+    } catch {}
+
+    // 2. Sign out Firebase client if configured
+    try {
+      if (isFirebaseClientConfigured()) {
+        const auth = getFirebaseAuth();
+        await firebaseSignOut(auth);
+      }
+    } catch {}
+
     router.push("/login");
     router.refresh();
   };
@@ -114,7 +173,7 @@ export default function SettingsPage() {
             Subscription & AI Credits
           </h3>
           <p className="text-body-sm text-muted-foreground mb-4">
-            Manage your active subscription plan, buy extra AI credits, or view token consumption history.
+            Manage your active subscription plan, buy extra AI credits, or view AI credit usage.
           </p>
           <div className="flex flex-wrap gap-3">
             <Link href="/billing">
@@ -125,14 +184,23 @@ export default function SettingsPage() {
                 Billing & Credits
               </Button>
             </Link>
-            <Link href="/pricing">
-              <Button variant="primary" className="gap-2">
+            {paymentsEnabled ? (
+              <Link href="/pricing">
+                <Button variant="primary" className="gap-2">
+                  <span className="material-symbols-outlined text-lg">
+                    upgrade
+                  </span>
+                  Upgrade Plan
+                </Button>
+              </Link>
+            ) : (
+              <Button variant="secondary" disabled className="gap-2">
                 <span className="material-symbols-outlined text-lg">
                   upgrade
                 </span>
-                Upgrade Plan
+                Temporarily Unavailable
               </Button>
-            </Link>
+            )}
             <Link href="/settings/ai-usage">
               <Button variant="secondary" className="gap-2">
                 <span className="material-symbols-outlined text-lg">
@@ -145,10 +213,37 @@ export default function SettingsPage() {
         </Card>
 
         {/* Account Info & Profile */}
-        <Card className="p-6 border-border bg-card space-y-4">
-          <h3 className="text-label-md font-bold text-foreground mb-1">
-            Account Profile
-          </h3>
+        <Card className="p-6 border-border bg-card space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border">
+            <div className="flex items-center gap-4">
+              <UserAvatar avatar={avatar} name={userName} size="xl" />
+              <div>
+                <h3 className="text-label-md font-bold text-foreground">
+                  {userName || "Student"}
+                </h3>
+                <p className="text-body-sm text-muted-foreground">
+                  {userEmail || "Signed in"}
+                </p>
+                <p className="text-xs text-primary font-medium mt-0.5">
+                  {avatar?.startsWith("preset:")
+                    ? "Curated Preset Avatar"
+                    : avatar?.startsWith("data:")
+                    ? "Custom Uploaded Photo"
+                    : "Default Initial Avatar"}
+                </p>
+              </div>
+            </div>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setIsAvatarModalOpen(true)}
+              className="gap-1.5 shrink-0"
+            >
+              <span className="material-symbols-outlined text-base">face</span>
+              <span>Change Avatar</span>
+            </Button>
+          </div>
+
           <div className="space-y-2 text-body-sm">
             <div className="flex justify-between py-2 border-b border-border/50">
               <span className="text-muted-foreground">Full Name:</span>
@@ -171,7 +266,7 @@ export default function SettingsPage() {
           </div>
 
           <div className="pt-2 flex flex-wrap gap-3">
-            <Link href="/onboarding">
+            <Link href="/onboarding?edit=true&from=settings">
               <Button variant="secondary" size="sm">
                 Edit Onboarding Data
               </Button>
@@ -181,22 +276,12 @@ export default function SettingsPage() {
               size="sm"
               onClick={handleSignOut}
               disabled={loggingOut}
-              className="flex items-center gap-1"
+              className="flex items-center gap-1 bg-red-600 hover:bg-red-700 text-white font-medium transition-colors shadow-sm"
             >
               <span className="material-symbols-outlined text-base">logout</span>
               {loggingOut ? "Signing out..." : "Sign Out"}
             </Button>
           </div>
-        </Card>
-
-        {/* Application Info */}
-        <Card className="p-6 border-border bg-card">
-          <h3 className="text-label-md font-bold text-foreground mb-1">
-            About SmartStudy AI
-          </h3>
-          <p className="text-body-sm text-muted-foreground">
-            SmartStudy AI v0.2.1 — SaaS Hardened Foundation (Phase 1 & Phase 2 Complete)
-          </p>
         </Card>
       </div>
 
@@ -204,6 +289,16 @@ export default function SettingsPage() {
       <AdjustScheduleModal
         isOpen={isScheduleModalOpen}
         onClose={() => setIsScheduleModalOpen(false)}
+      />
+
+      {/* Avatar Picker Modal */}
+      <AvatarPickerModal
+        isOpen={isAvatarModalOpen}
+        onClose={() => setIsAvatarModalOpen(false)}
+        currentAvatar={avatar}
+        userName={userName}
+        userId={userId}
+        onAvatarSaved={(newAvatar) => setAvatar(newAvatar)}
       />
     </>
   );

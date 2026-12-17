@@ -6,6 +6,10 @@
  */
 
 import { prisma } from "@/lib/db/prisma";
+import {
+  buildActiveSubjectTaskIndex,
+  isStudyTaskLinkedToActiveSubject,
+} from "@/lib/study/study-task-cleanup";
 
 export interface DailyMetricsResult {
   profileName: string;
@@ -60,22 +64,41 @@ export interface DailyMetricsResult {
 export async function calculateDailyMetrics(
   userId: string
 ): Promise<DailyMetricsResult> {
-  const profile = await prisma.profile.findUnique({
-    where: { userId },
-  });
+  // Parallelize all independent database queries across profile, subjects, active plan, and streak tasks
+  const [profile, subjects, activePlan, completedTaskDates] = await Promise.all([
+    prisma.profile.findUnique({
+      where: { userId },
+    }),
+    prisma.subject.findMany({
+      where: { userId },
+      include: {
+        topics: { orderBy: { createdAt: "asc" } },
+      },
+      orderBy: { examDate: "asc" },
+    }),
+    prisma.studyPlan.findFirst({
+      where: { userId, isActive: true },
+      include: {
+        tasks: { orderBy: { date: "asc" } },
+      },
+    }),
+    prisma.studyTask.findMany({
+      where: {
+        plan: { userId },
+        completed: true,
+      },
+      select: {
+        date: true,
+        completedAt: true,
+      },
+    }),
+  ]);
 
   const profileName = profile?.name || "Student";
-  const onboardingCompleted = profile?.onboardingCompleted ?? true;
+  const onboardingCompleted =
+    profile?.onboardingCompleted === true || subjects.length > 0;
 
-  // 1. Fetch user subjects & earliest exam date
-  const subjects = await prisma.subject.findMany({
-    where: { userId },
-    include: {
-      topics: { orderBy: { createdAt: "asc" } },
-    },
-    orderBy: { examDate: "asc" },
-  });
-
+  // 1. Calculate earliest exam date
   let earliestSubjectName: string | null = null;
   let daysUntilExam: number | null = null;
 
@@ -111,13 +134,7 @@ export async function calculateDailyMetrics(
         )
       : 0;
 
-  // 3. Fetch active StudyPlan & StudyTasks
-  const activePlan = await prisma.studyPlan.findFirst({
-    where: { userId, isActive: true },
-    include: {
-      tasks: { orderBy: { date: "asc" } },
-    },
-  });
+  // 3. Process active StudyPlan & StudyTasks
 
   const now = new Date();
   const todayStr = now.toISOString().split("T")[0]; // YYYY-MM-DD
@@ -134,8 +151,12 @@ export async function calculateDailyMetrics(
   let weeklyPlannedMinutes = 0;
   let weeklyActualMinutes = 0;
 
+  const activeSubjectIndex = buildActiveSubjectTaskIndex(subjects);
+
   if (activePlan && activePlan.tasks.length > 0) {
-    activePlan.tasks.forEach((t) => {
+    activePlan.tasks
+      .filter((t) => isStudyTaskLinkedToActiveSubject(t, activeSubjectIndex))
+      .forEach((t) => {
       const taskDateStr = t.date.toISOString().split("T")[0];
       const isToday = taskDateStr === todayStr;
       const isOverdue = !t.completed && taskDateStr < todayStr;
@@ -204,18 +225,7 @@ export async function calculateDailyMetrics(
       ? Math.round((todayCompletedCount / todayTotalCount) * 100)
       : 0;
 
-  // 4. Calculate Current Streak
-  const completedTaskDates = await prisma.studyTask.findMany({
-    where: {
-      plan: { userId },
-      completed: true,
-    },
-    select: {
-      date: true,
-      completedAt: true,
-    },
-  });
-
+  // 4. Calculate Current Streak (using completedTaskDates fetched in parallel above)
   const activeDatesSet = new Set<string>();
   completedTaskDates.forEach((t) => {
     const d = t.completedAt ? t.completedAt : t.date;

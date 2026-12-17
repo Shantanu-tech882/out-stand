@@ -24,6 +24,8 @@ export interface GeneratedFlashcard {
 }
 
 export class AIProviderError extends Error {
+  public status?: number;
+
   constructor(
     message: string,
     public code:
@@ -32,15 +34,18 @@ export class AIProviderError extends Error {
       | "GEMINI_API_KEY_MISSING"
       | "API_REQUEST_FAILED"
       | "JSON_PARSE_ERROR"
-      | "SCHEMA_VALIDATION_FAILED"
+      | "SCHEMA_VALIDATION_FAILED",
+    status?: number
   ) {
     super(message);
     this.name = "AIProviderError";
+    this.status = status;
   }
 }
 
 import type { PlanningContextInput } from "../prompts";
 import type { AIPlanResponse } from "../../validations/ai-plan";
+import type { AIModelDefinition } from "@smartstudy/shared";
 
 export interface AIProvider {
   generateTutorResponse(params: {
@@ -68,4 +73,7 @@ export interface AIProvider {
   }): Promise<GeneratedFlashcard[]>;
 
   generateStudyPlan(context: PlanningContextInput): Promise<AIPlanResponse>;
+
+  getActualModelDefinition?(): AIModelDefinition;
+  getActualProviderName?(): "GEMINI" | "NVIDIA_NIM" | "ANTHROPIC";
 }

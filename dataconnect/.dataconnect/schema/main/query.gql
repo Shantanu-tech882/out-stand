@@ -1,0 +1,1014 @@
+extend type Query {
+  """
+  ✨ Look up a single `AICreditReservation` based on `id`, `key` or `first` and return selected fields (or `null` if not found).
+  """
+  aICreditReservation(
+    """
+    The unique ID of the object.
+    """
+    id: UUID
+
+    """
+    The key used to identify the object.
+    """
+    key: AICreditReservation_Key
+
+    """
+    Fetch the first row based on the filters and ordering.
+    """
+    first: AICreditReservation_FirstRow
+  ): AICreditReservation @fdc_generated(from: "AICreditReservation", purpose: QUERY_SINGLE)
+  """
+  ✨ Look up a single `AIModelRegistry` based on `id`, `key` or `first` and return selected fields (or `null` if not found).
+  """
+  aIModelRegistry(
+    """
+    The unique ID of the object.
+    """
+    id: String
+
+    """
+    ✨ `_expr` server value variant of `id` (The unique ID of the object.)
+    """
+    id_expr: String_Expr
+
+    """
+    The key used to identify the object.
+    """
+    key: AIModelRegistry_Key
+
+    """
+    Fetch the first row based on the filters and ordering.
+    """
+    first: AIModelRegistry_FirstRow
+  ): AIModelRegistry @fdc_generated(from: "AIModelRegistry", purpose: QUERY_SINGLE)
+  """
+  ✨ Look up a single `AIUsageLog` based on `id`, `key` or `first` and return selected fields (or `null` if not found).
+  """
+  aIUsageLog(
+    """
+    The unique ID of the object.
+    """
+    id: UUID
+
+    """
+    The key used to identify the object.
+    """
+    key: AIUsageLog_Key
+
+    """
+    Fetch the first row based on the filters and ordering.
+    """
+    first: AIUsageLog_FirstRow
+  ): AIUsageLog @fdc_generated(from: "AIUsageLog", purpose: QUERY_SINGLE)
+  """
+  ✨ Look up a single `Flashcard` based on `id`, `key` or `first` and return selected fields (or `null` if not found).
+  """
+  flashcard(
+    """
+    The unique ID of the object.
+    """
+    id: UUID
+
+    """
+    The key used to identify the object.
+    """
+    key: Flashcard_Key
+
+    """
+    Fetch the first row based on the filters and ordering.
+    """
+    first: Flashcard_FirstRow
+  ): Flashcard @fdc_generated(from: "Flashcard", purpose: QUERY_SINGLE)
+  """
+  ✨ Look up a single `FlashcardDeck` based on `id`, `key` or `first` and return selected fields (or `null` if not found).
+  """
+  flashcardDeck(
+    """
+    The unique ID of the object.
+    """
+    id: UUID
+
+    """
+    The key used to identify the object.
+    """
+    key: FlashcardDeck_Key
+
+    """
+    Fetch the first row based on the filters and ordering.
+    """
+    first: FlashcardDeck_FirstRow
+  ): FlashcardDeck @fdc_generated(from: "FlashcardDeck", purpose: QUERY_SINGLE)
+  """
+  ✨ Look up a single `GamificationProfile` based on `id`, `key` or `first` and return selected fields (or `null` if not found).
+  """
+  gamificationProfile(
+    """
+    The unique ID of the object.
+    """
+    id: UUID
+
+    """
+    The key used to identify the object.
+    """
+    key: GamificationProfile_Key
+
+    """
+    Fetch the first row based on the filters and ordering.
+    """
+    first: GamificationProfile_FirstRow
+  ): GamificationProfile @fdc_generated(from: "GamificationProfile", purpose: QUERY_SINGLE)
+  """
+  ✨ Look up a single `Note` based on `id`, `key` or `first` and return selected fields (or `null` if not found).
+  """
+  note(
+    """
+    The unique ID of the object.
+    """
+    id: UUID
+
+    """
+    The key used to identify the object.
+    """
+    key: Note_Key
+
+    """
+    Fetch the first row based on the filters and ordering.
+    """
+    first: Note_FirstRow
+  ): Note @fdc_generated(from: "Note", purpose: QUERY_SINGLE)
+  """
+  ✨ Look up a single `Payment` based on `id`, `key` or `first` and return selected fields (or `null` if not found).
+  """
+  payment(
+    """
+    The unique ID of the object.
+    """
+    id: UUID
+
+    """
+    The key used to identify the object.
+    """
+    key: Payment_Key
+
+    """
+    Fetch the first row based on the filters and ordering.
+    """
+    first: Payment_FirstRow
+  ): Payment @fdc_generated(from: "Payment", purpose: QUERY_SINGLE)
+  """
+  ✨ Look up a single `Profile` based on `id`, `key` or `first` and return selected fields (or `null` if not found).
+  """
+  profile(
+    """
+    The unique ID of the object.
+    """
+    id: UUID
+
+    """
+    The key used to identify the object.
+    """
+    key: Profile_Key
+
+    """
+    Fetch the first row based on the filters and ordering.
+    """
+    first: Profile_FirstRow
+  ): Profile @fdc_generated(from: "Profile", purpose: QUERY_SINGLE)
+  """
+  ✨ Look up a single `Quiz` based on `id`, `key` or `first` and return selected fields (or `null` if not found).
+  """
+  quiz(
+    """
+    The unique ID of the object.
+    """
+    id: UUID
+
+    """
+    The key used to identify the object.
+    """
+    key: Quiz_Key
+
+    """
+    Fetch the first row based on the filters and ordering.
+    """
+    first: Quiz_FirstRow
+  ): Quiz @fdc_generated(from: "Quiz", purpose: QUERY_SINGLE)
+  """
+  ✨ Look up a single `QuizAttempt` based on `id`, `key` or `first` and return selected fields (or `null` if not found).
+  """
+  quizAttempt(
+    """
+    The unique ID of the object.
+    """
+    id: UUID
+
+    """
+    The key used to identify the object.
+    """
+    key: QuizAttempt_Key
+
+    """
+    Fetch the first row based on the filters and ordering.
+    """
+    first: QuizAttempt_FirstRow
+  ): QuizAttempt @fdc_generated(from: "QuizAttempt", purpose: QUERY_SINGLE)
+  """
+  ✨ Look up a single `QuizQuestion` based on `id`, `key` or `first` and return selected fields (or `null` if not found).
+  """
+  quizQuestion(
+    """
+    The unique ID of the object.
+    """
+    id: UUID
+
+    """
+    The key used to identify the object.
+    """
+    key: QuizQuestion_Key
+
+    """
+    Fetch the first row based on the filters and ordering.
+    """
+    first: QuizQuestion_FirstRow
+  ): QuizQuestion @fdc_generated(from: "QuizQuestion", purpose: QUERY_SINGLE)
+  """
+  ✨ Look up a single `StudyPlan` based on `id`, `key` or `first` and return selected fields (or `null` if not found).
+  """
+  studyPlan(
+    """
+    The unique ID of the object.
+    """
+    id: UUID
+
+    """
+    The key used to identify the object.
+    """
+    key: StudyPlan_Key
+
+    """
+    Fetch the first row based on the filters and ordering.
+    """
+    first: StudyPlan_FirstRow
+  ): StudyPlan @fdc_generated(from: "StudyPlan", purpose: QUERY_SINGLE)
+  """
+  ✨ Look up a single `StudyPreference` based on `id`, `key` or `first` and return selected fields (or `null` if not found).
+  """
+  studyPreference(
+    """
+    The unique ID of the object.
+    """
+    id: UUID
+
+    """
+    The key used to identify the object.
+    """
+    key: StudyPreference_Key
+
+    """
+    Fetch the first row based on the filters and ordering.
+    """
+    first: StudyPreference_FirstRow
+  ): StudyPreference @fdc_generated(from: "StudyPreference", purpose: QUERY_SINGLE)
+  """
+  ✨ Look up a single `StudyTask` based on `id`, `key` or `first` and return selected fields (or `null` if not found).
+  """
+  studyTask(
+    """
+    The unique ID of the object.
+    """
+    id: UUID
+
+    """
+    The key used to identify the object.
+    """
+    key: StudyTask_Key
+
+    """
+    Fetch the first row based on the filters and ordering.
+    """
+    first: StudyTask_FirstRow
+  ): StudyTask @fdc_generated(from: "StudyTask", purpose: QUERY_SINGLE)
+  """
+  ✨ Look up a single `Subject` based on `id`, `key` or `first` and return selected fields (or `null` if not found).
+  """
+  subject(
+    """
+    The unique ID of the object.
+    """
+    id: UUID
+
+    """
+    The key used to identify the object.
+    """
+    key: Subject_Key
+
+    """
+    Fetch the first row based on the filters and ordering.
+    """
+    first: Subject_FirstRow
+  ): Subject @fdc_generated(from: "Subject", purpose: QUERY_SINGLE)
+  """
+  ✨ Look up a single `Topic` based on `id`, `key` or `first` and return selected fields (or `null` if not found).
+  """
+  topic(
+    """
+    The unique ID of the object.
+    """
+    id: UUID
+
+    """
+    The key used to identify the object.
+    """
+    key: Topic_Key
+
+    """
+    Fetch the first row based on the filters and ordering.
+    """
+    first: Topic_FirstRow
+  ): Topic @fdc_generated(from: "Topic", purpose: QUERY_SINGLE)
+  """
+  ✨ Look up a single `UserAchievement` based on `id`, `key` or `first` and return selected fields (or `null` if not found).
+  """
+  userAchievement(
+    """
+    The unique ID of the object.
+    """
+    id: UUID
+
+    """
+    The key used to identify the object.
+    """
+    key: UserAchievement_Key
+
+    """
+    Fetch the first row based on the filters and ordering.
+    """
+    first: UserAchievement_FirstRow
+  ): UserAchievement @fdc_generated(from: "UserAchievement", purpose: QUERY_SINGLE)
+  """
+  ✨ Look up a single `UserSubscription` based on `id`, `key` or `first` and return selected fields (or `null` if not found).
+  """
+  userSubscription(
+    """
+    The unique ID of the object.
+    """
+    id: UUID
+
+    """
+    The key used to identify the object.
+    """
+    key: UserSubscription_Key
+
+    """
+    Fetch the first row based on the filters and ordering.
+    """
+    first: UserSubscription_FirstRow
+  ): UserSubscription @fdc_generated(from: "UserSubscription", purpose: QUERY_SINGLE)
+  """
+  ✨ List `AICreditReservation` objects in the table and return selected fields, optionally filtered by `where` conditions
+  """
+  aICreditReservations(
+    """
+    Filter condition to narrow down the query results.
+    """
+    where: AICreditReservation_Filter
+
+    """
+    Order the query results by specific fields.
+    """
+    orderBy: [AICreditReservation_Order!]
+
+    """
+    Number of rows to skip before starting to return the results.
+    """
+    offset: Int
+
+    """
+    Maximum number of rows to return (defaults to 100 rows).
+    """
+    limit: Int = 100
+
+    """
+    Set to true to return distinct results.
+    """
+    distinct: Boolean = false
+
+    """
+    Filter condition to apply to the groups of aggregate queries.
+    """
+    having: AICreditReservation_Having
+  ): [AICreditReservation!]! @fdc_generated(from: "AICreditReservation", purpose: QUERY_MULTIPLE)
+  """
+  ✨ List `AIModelRegistry` objects in the table and return selected fields, optionally filtered by `where` conditions
+  """
+  aIModelRegistries(
+    """
+    Filter condition to narrow down the query results.
+    """
+    where: AIModelRegistry_Filter
+
+    """
+    Order the query results by specific fields.
+    """
+    orderBy: [AIModelRegistry_Order!]
+
+    """
+    Number of rows to skip before starting to return the results.
+    """
+    offset: Int
+
+    """
+    Maximum number of rows to return (defaults to 100 rows).
+    """
+    limit: Int = 100
+
+    """
+    Set to true to return distinct results.
+    """
+    distinct: Boolean = false
+
+    """
+    Filter condition to apply to the groups of aggregate queries.
+    """
+    having: AIModelRegistry_Having
+  ): [AIModelRegistry!]! @fdc_generated(from: "AIModelRegistry", purpose: QUERY_MULTIPLE)
+  """
+  ✨ List `AIUsageLog` objects in the table and return selected fields, optionally filtered by `where` conditions
+  """
+  aIUsageLogs(
+    """
+    Filter condition to narrow down the query results.
+    """
+    where: AIUsageLog_Filter
+
+    """
+    Order the query results by specific fields.
+    """
+    orderBy: [AIUsageLog_Order!]
+
+    """
+    Number of rows to skip before starting to return the results.
+    """
+    offset: Int
+
+    """
+    Maximum number of rows to return (defaults to 100 rows).
+    """
+    limit: Int = 100
+
+    """
+    Set to true to return distinct results.
+    """
+    distinct: Boolean = false
+
+    """
+    Filter condition to apply to the groups of aggregate queries.
+    """
+    having: AIUsageLog_Having
+  ): [AIUsageLog!]! @fdc_generated(from: "AIUsageLog", purpose: QUERY_MULTIPLE)
+  """
+  ✨ List `Flashcard` objects in the table and return selected fields, optionally filtered by `where` conditions
+  """
+  flashcards(
+    """
+    Filter condition to narrow down the query results.
+    """
+    where: Flashcard_Filter
+
+    """
+    Order the query results by specific fields.
+    """
+    orderBy: [Flashcard_Order!]
+
+    """
+    Number of rows to skip before starting to return the results.
+    """
+    offset: Int
+
+    """
+    Maximum number of rows to return (defaults to 100 rows).
+    """
+    limit: Int = 100
+
+    """
+    Set to true to return distinct results.
+    """
+    distinct: Boolean = false
+
+    """
+    Filter condition to apply to the groups of aggregate queries.
+    """
+    having: Flashcard_Having
+  ): [Flashcard!]! @fdc_generated(from: "Flashcard", purpose: QUERY_MULTIPLE)
+  """
+  ✨ List `FlashcardDeck` objects in the table and return selected fields, optionally filtered by `where` conditions
+  """
+  flashcardDecks(
+    """
+    Filter condition to narrow down the query results.
+    """
+    where: FlashcardDeck_Filter
+
+    """
+    Order the query results by specific fields.
+    """
+    orderBy: [FlashcardDeck_Order!]
+
+    """
+    Number of rows to skip before starting to return the results.
+    """
+    offset: Int
+
+    """
+    Maximum number of rows to return (defaults to 100 rows).
+    """
+    limit: Int = 100
+
+    """
+    Set to true to return distinct results.
+    """
+    distinct: Boolean = false
+
+    """
+    Filter condition to apply to the groups of aggregate queries.
+    """
+    having: FlashcardDeck_Having
+  ): [FlashcardDeck!]! @fdc_generated(from: "FlashcardDeck", purpose: QUERY_MULTIPLE)
+  """
+  ✨ List `GamificationProfile` objects in the table and return selected fields, optionally filtered by `where` conditions
+  """
+  gamificationProfiles(
+    """
+    Filter condition to narrow down the query results.
+    """
+    where: GamificationProfile_Filter
+
+    """
+    Order the query results by specific fields.
+    """
+    orderBy: [GamificationProfile_Order!]
+
+    """
+    Number of rows to skip before starting to return the results.
+    """
+    offset: Int
+
+    """
+    Maximum number of rows to return (defaults to 100 rows).
+    """
+    limit: Int = 100
+
+    """
+    Set to true to return distinct results.
+    """
+    distinct: Boolean = false
+
+    """
+    Filter condition to apply to the groups of aggregate queries.
+    """
+    having: GamificationProfile_Having
+  ): [GamificationProfile!]! @fdc_generated(from: "GamificationProfile", purpose: QUERY_MULTIPLE)
+  """
+  ✨ List `Note` objects in the table and return selected fields, optionally filtered by `where` conditions
+  """
+  notes(
+    """
+    Filter condition to narrow down the query results.
+    """
+    where: Note_Filter
+
+    """
+    Order the query results by specific fields.
+    """
+    orderBy: [Note_Order!]
+
+    """
+    Number of rows to skip before starting to return the results.
+    """
+    offset: Int
+
+    """
+    Maximum number of rows to return (defaults to 100 rows).
+    """
+    limit: Int = 100
+
+    """
+    Set to true to return distinct results.
+    """
+    distinct: Boolean = false
+
+    """
+    Filter condition to apply to the groups of aggregate queries.
+    """
+    having: Note_Having
+  ): [Note!]! @fdc_generated(from: "Note", purpose: QUERY_MULTIPLE)
+  """
+  ✨ List `Payment` objects in the table and return selected fields, optionally filtered by `where` conditions
+  """
+  payments(
+    """
+    Filter condition to narrow down the query results.
+    """
+    where: Payment_Filter
+
+    """
+    Order the query results by specific fields.
+    """
+    orderBy: [Payment_Order!]
+
+    """
+    Number of rows to skip before starting to return the results.
+    """
+    offset: Int
+
+    """
+    Maximum number of rows to return (defaults to 100 rows).
+    """
+    limit: Int = 100
+
+    """
+    Set to true to return distinct results.
+    """
+    distinct: Boolean = false
+
+    """
+    Filter condition to apply to the groups of aggregate queries.
+    """
+    having: Payment_Having
+  ): [Payment!]! @fdc_generated(from: "Payment", purpose: QUERY_MULTIPLE)
+  """
+  ✨ List `Profile` objects in the table and return selected fields, optionally filtered by `where` conditions
+  """
+  profiles(
+    """
+    Filter condition to narrow down the query results.
+    """
+    where: Profile_Filter
+
+    """
+    Order the query results by specific fields.
+    """
+    orderBy: [Profile_Order!]
+
+    """
+    Number of rows to skip before starting to return the results.
+    """
+    offset: Int
+
+    """
+    Maximum number of rows to return (defaults to 100 rows).
+    """
+    limit: Int = 100
+
+    """
+    Set to true to return distinct results.
+    """
+    distinct: Boolean = false
+
+    """
+    Filter condition to apply to the groups of aggregate queries.
+    """
+    having: Profile_Having
+  ): [Profile!]! @fdc_generated(from: "Profile", purpose: QUERY_MULTIPLE)
+  """
+  ✨ List `Quiz` objects in the table and return selected fields, optionally filtered by `where` conditions
+  """
+  quizzes(
+    """
+    Filter condition to narrow down the query results.
+    """
+    where: Quiz_Filter
+
+    """
+    Order the query results by specific fields.
+    """
+    orderBy: [Quiz_Order!]
+
+    """
+    Number of rows to skip before starting to return the results.
+    """
+    offset: Int
+
+    """
+    Maximum number of rows to return (defaults to 100 rows).
+    """
+    limit: Int = 100
+
+    """
+    Set to true to return distinct results.
+    """
+    distinct: Boolean = false
+
+    """
+    Filter condition to apply to the groups of aggregate queries.
+    """
+    having: Quiz_Having
+  ): [Quiz!]! @fdc_generated(from: "Quiz", purpose: QUERY_MULTIPLE)
+  """
+  ✨ List `QuizAttempt` objects in the table and return selected fields, optionally filtered by `where` conditions
+  """
+  quizAttempts(
+    """
+    Filter condition to narrow down the query results.
+    """
+    where: QuizAttempt_Filter
+
+    """
+    Order the query results by specific fields.
+    """
+    orderBy: [QuizAttempt_Order!]
+
+    """
+    Number of rows to skip before starting to return the results.
+    """
+    offset: Int
+
+    """
+    Maximum number of rows to return (defaults to 100 rows).
+    """
+    limit: Int = 100
+
+    """
+    Set to true to return distinct results.
+    """
+    distinct: Boolean = false
+
+    """
+    Filter condition to apply to the groups of aggregate queries.
+    """
+    having: QuizAttempt_Having
+  ): [QuizAttempt!]! @fdc_generated(from: "QuizAttempt", purpose: QUERY_MULTIPLE)
+  """
+  ✨ List `QuizQuestion` objects in the table and return selected fields, optionally filtered by `where` conditions
+  """
+  quizQuestions(
+    """
+    Filter condition to narrow down the query results.
+    """
+    where: QuizQuestion_Filter
+
+    """
+    Order the query results by specific fields.
+    """
+    orderBy: [QuizQuestion_Order!]
+
+    """
+    Number of rows to skip before starting to return the results.
+    """
+    offset: Int
+
+    """
+    Maximum number of rows to return (defaults to 100 rows).
+    """
+    limit: Int = 100
+
+    """
+    Set to true to return distinct results.
+    """
+    distinct: Boolean = false
+
+    """
+    Filter condition to apply to the groups of aggregate queries.
+    """
+    having: QuizQuestion_Having
+  ): [QuizQuestion!]! @fdc_generated(from: "QuizQuestion", purpose: QUERY_MULTIPLE)
+  """
+  ✨ List `StudyPlan` objects in the table and return selected fields, optionally filtered by `where` conditions
+  """
+  studyPlans(
+    """
+    Filter condition to narrow down the query results.
+    """
+    where: StudyPlan_Filter
+
+    """
+    Order the query results by specific fields.
+    """
+    orderBy: [StudyPlan_Order!]
+
+    """
+    Number of rows to skip before starting to return the results.
+    """
+    offset: Int
+
+    """
+    Maximum number of rows to return (defaults to 100 rows).
+    """
+    limit: Int = 100
+
+    """
+    Set to true to return distinct results.
+    """
+    distinct: Boolean = false
+
+    """
+    Filter condition to apply to the groups of aggregate queries.
+    """
+    having: StudyPlan_Having
+  ): [StudyPlan!]! @fdc_generated(from: "StudyPlan", purpose: QUERY_MULTIPLE)
+  """
+  ✨ List `StudyPreference` objects in the table and return selected fields, optionally filtered by `where` conditions
+  """
+  studyPreferences(
+    """
+    Filter condition to narrow down the query results.
+    """
+    where: StudyPreference_Filter
+
+    """
+    Order the query results by specific fields.
+    """
+    orderBy: [StudyPreference_Order!]
+
+    """
+    Number of rows to skip before starting to return the results.
+    """
+    offset: Int
+
+    """
+    Maximum number of rows to return (defaults to 100 rows).
+    """
+    limit: Int = 100
+
+    """
+    Set to true to return distinct results.
+    """
+    distinct: Boolean = false
+
+    """
+    Filter condition to apply to the groups of aggregate queries.
+    """
+    having: StudyPreference_Having
+  ): [StudyPreference!]! @fdc_generated(from: "StudyPreference", purpose: QUERY_MULTIPLE)
+  """
+  ✨ List `StudyTask` objects in the table and return selected fields, optionally filtered by `where` conditions
+  """
+  studyTasks(
+    """
+    Filter condition to narrow down the query results.
+    """
+    where: StudyTask_Filter
+
+    """
+    Order the query results by specific fields.
+    """
+    orderBy: [StudyTask_Order!]
+
+    """
+    Number of rows to skip before starting to return the results.
+    """
+    offset: Int
+
+    """
+    Maximum number of rows to return (defaults to 100 rows).
+    """
+    limit: Int = 100
+
+    """
+    Set to true to return distinct results.
+    """
+    distinct: Boolean = false
+
+    """
+    Filter condition to apply to the groups of aggregate queries.
+    """
+    having: StudyTask_Having
+  ): [StudyTask!]! @fdc_generated(from: "StudyTask", purpose: QUERY_MULTIPLE)
+  """
+  ✨ List `Subject` objects in the table and return selected fields, optionally filtered by `where` conditions
+  """
+  subjects(
+    """
+    Filter condition to narrow down the query results.
+    """
+    where: Subject_Filter
+
+    """
+    Order the query results by specific fields.
+    """
+    orderBy: [Subject_Order!]
+
+    """
+    Number of rows to skip before starting to return the results.
+    """
+    offset: Int
+
+    """
+    Maximum number of rows to return (defaults to 100 rows).
+    """
+    limit: Int = 100
+
+    """
+    Set to true to return distinct results.
+    """
+    distinct: Boolean = false
+
+    """
+    Filter condition to apply to the groups of aggregate queries.
+    """
+    having: Subject_Having
+  ): [Subject!]! @fdc_generated(from: "Subject", purpose: QUERY_MULTIPLE)
+  """
+  ✨ List `Topic` objects in the table and return selected fields, optionally filtered by `where` conditions
+  """
+  topics(
+    """
+    Filter condition to narrow down the query results.
+    """
+    where: Topic_Filter
+
+    """
+    Order the query results by specific fields.
+    """
+    orderBy: [Topic_Order!]
+
+    """
+    Number of rows to skip before starting to return the results.
+    """
+    offset: Int
+
+    """
+    Maximum number of rows to return (defaults to 100 rows).
+    """
+    limit: Int = 100
+
+    """
+    Set to true to return distinct results.
+    """
+    distinct: Boolean = false
+
+    """
+    Filter condition to apply to the groups of aggregate queries.
+    """
+    having: Topic_Having
+  ): [Topic!]! @fdc_generated(from: "Topic", purpose: QUERY_MULTIPLE)
+  """
+  ✨ List `UserAchievement` objects in the table and return selected fields, optionally filtered by `where` conditions
+  """
+  userAchievements(
+    """
+    Filter condition to narrow down the query results.
+    """
+    where: UserAchievement_Filter
+
+    """
+    Order the query results by specific fields.
+    """
+    orderBy: [UserAchievement_Order!]
+
+    """
+    Number of rows to skip before starting to return the results.
+    """
+    offset: Int
+
+    """
+    Maximum number of rows to return (defaults to 100 rows).
+    """
+    limit: Int = 100
+
+    """
+    Set to true to return distinct results.
+    """
+    distinct: Boolean = false
+
+    """
+    Filter condition to apply to the groups of aggregate queries.
+    """
+    having: UserAchievement_Having
+  ): [UserAchievement!]! @fdc_generated(from: "UserAchievement", purpose: QUERY_MULTIPLE)
+  """
+  ✨ List `UserSubscription` objects in the table and return selected fields, optionally filtered by `where` conditions
+  """
+  userSubscriptions(
+    """
+    Filter condition to narrow down the query results.
+    """
+    where: UserSubscription_Filter
+
+    """
+    Order the query results by specific fields.
+    """
+    orderBy: [UserSubscription_Order!]
+
+    """
+    Number of rows to skip before starting to return the results.
+    """
+    offset: Int
+
+    """
+    Maximum number of rows to return (defaults to 100 rows).
+    """
+    limit: Int = 100
+
+    """
+    Set to true to return distinct results.
+    """
+    distinct: Boolean = false
+
+    """
+    Filter condition to apply to the groups of aggregate queries.
+    """
+    having: UserSubscription_Having
+  ): [UserSubscription!]! @fdc_generated(from: "UserSubscription", purpose: QUERY_MULTIPLE)
+}

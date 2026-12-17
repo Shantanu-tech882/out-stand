@@ -17,8 +17,11 @@ import {
   ScrollView,
 } from "react-native";
 import { Link, useRouter } from "expo-router";
+import { useVideoPlayer, VideoView } from "expo-video";
 import { useAuth } from "../../hooks/useAuth";
 import { colors, spacing, borderRadius, typography } from "../../constants/theme";
+
+const videoSource = require("../../assets/videos/auth-motion-bg.mp4");
 
 export default function LoginScreen() {
   const { signIn } = useAuth();
@@ -28,6 +31,12 @@ export default function LoginScreen() {
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const player = useVideoPlayer(videoSource, (p) => {
+    p.loop = true;
+    p.muted = true;
+    p.play();
+  });
 
   const handleSignIn = async () => {
     if (!email.trim() || !password) {
@@ -49,18 +58,31 @@ export default function LoginScreen() {
   };
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
-      style={styles.container}
-    >
-      <ScrollView
-        contentContainerStyle={styles.scrollContent}
-        keyboardShouldPersistTaps="handled"
+    <View style={styles.container}>
+      {/* Background Motion Video */}
+      <VideoView
+        style={StyleSheet.absoluteFill}
+        player={player}
+        nativeControls={false}
+        contentFit="cover"
+        pointerEvents="none"
+      />
+
+      {/* Ambient Dark Overlay for Text Contrast */}
+      <View style={styles.videoOverlay} pointerEvents="none" />
+
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        style={styles.keyboardContainer}
       >
-        <View style={styles.header}>
-          <Text style={styles.brandTitle}>SmartStudy AI</Text>
-          <Text style={styles.subtitle}>Sign in to your student account</Text>
-        </View>
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
+        >
+          <View style={styles.header}>
+            <Text style={styles.brandTitle}>OUT-STAND</Text>
+            <Text style={styles.subtitle}>Sign in to your student account</Text>
+          </View>
 
         {errorMessage && (
           <View style={styles.errorBox}>
@@ -149,6 +171,7 @@ export default function LoginScreen() {
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
+    </View>
   );
 }
 
@@ -156,6 +179,17 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.background,
+  },
+  videoOverlay: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: "rgba(9, 9, 11, 0.40)",
+  },
+  keyboardContainer: {
+    flex: 1,
   },
   scrollContent: {
     flexGrow: 1,
@@ -189,6 +223,11 @@ const styles = StyleSheet.create({
   },
   form: {
     width: "100%",
+    backgroundColor: "rgba(24, 24, 27, 0.82)",
+    borderRadius: borderRadius.lg,
+    padding: spacing.lg,
+    borderWidth: 1,
+    borderColor: "rgba(39, 39, 42, 0.8)",
   },
   inputGroup: {
     marginBottom: spacing.md,

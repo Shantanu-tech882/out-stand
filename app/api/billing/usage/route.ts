@@ -1,7 +1,15 @@
 import { NextResponse } from "next/server";
-import { getAuthenticatedUser } from "@/lib/supabase/auth-helper";
-import { prisma } from "@/lib/prisma";
-import { getUserSubscription } from "@/lib/ai/subscription-engine";
+import { getAuthenticatedUser } from "@/lib/firebase/auth-helper";
+import {
+  getUserSubscription,
+  toClientSubscriptionDTO,
+} from "@/lib/ai/subscription-engine";
+import { getUserUsageAnalytics } from "@/lib/ai/usage-analytics";
+import {
+  checkRateLimit,
+  createRateLimitResponse,
+  RATE_LIMIT_POLICIES,
+} from "@/lib/rate-limiter";
 
 export const dynamic = "force-dynamic";
 
@@ -13,49 +21,35 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const [subscription, logs, featureGroup, modelGroup] = await Promise.all([
-      getUserSubscription(user.id, user.email),
-      prisma.aIUsageLog.findMany({
-        where: { userId: user.id },
-        orderBy: { createdAt: "desc" },
-        take: 50,
+    const rateLimit = await checkRateLimit(
+      `user:${user.id}:read:billing_usage`,
+      RATE_LIMIT_POLICIES.API_READ
+    );
+    if (!rateLimit.allowed) {
+      return createRateLimitResponse(rateLimit);
+    }
+
+    const [subscription, usageAnalytics] = await Promise.all([
+      getUserSubscription(user.id, user.email, {
+        isEmailVerified: user.emailVerified,
       }),
-      prisma.aIUsageLog.groupBy({
-        by: ["feature"],
-        where: { userId: user.id, status: "SUCCESS" },
-        _sum: { creditsUsed: true },
-        _count: { id: true },
-      }),
-      prisma.aIUsageLog.groupBy({
-        by: ["modelId"],
-        where: { userId: user.id, status: "SUCCESS" },
-        _sum: { creditsUsed: true },
-        _count: { id: true },
-      }),
+      getUserUsageAnalytics(user.id),
     ]);
 
-    const featureStats = featureGroup.map((f) => ({
-      feature: f.feature,
-      requestsCount: f._count.id,
-      creditsUsed: f._sum.creditsUsed || 0,
-    }));
-
-    const modelStats = modelGroup.map((m) => ({
-      modelId: m.modelId,
-      requestsCount: m._count.id,
-      creditsUsed: m._sum.creditsUsed || 0,
-    }));
-
     return NextResponse.json({
-      subscription,
-      logs,
-      featureStats,
-      modelStats,
+      subscription: toClientSubscriptionDTO(subscription),
+      totalCreditsConsumed: usageAnalytics.totalCreditsConsumed,
+      totalRequests: usageAnalytics.totalRequests,
+      featureStats: usageAnalytics.featureStats,
+      modelStats: usageAnalytics.modelStats,
     });
   } catch (error) {
     console.error("Error fetching AI usage stats:", error);
     return NextResponse.json(
-      { error: "Failed to fetch AI usage statistics." },
+      {
+        error:
+          "Unable to process your payment request right now. Please try again shortly.",
+      },
       { status: 500 }
     );
   }

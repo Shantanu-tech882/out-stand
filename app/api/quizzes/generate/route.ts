@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getAuthenticatedUser } from "@/lib/supabase/auth-helper";
+import { getAuthenticatedUser } from "@/lib/firebase/auth-helper";
 import { prisma } from "@/lib/prisma";
 import { getAIProvider } from "@/lib/ai/providers/factory";
 import { AIProviderError } from "@/lib/ai/providers/types";
@@ -8,11 +8,26 @@ import {
   settleCreditReservation,
   releaseCreditReservation,
 } from "@/lib/ai/credit-engine";
+import {
+  isKnownOrLegacyModelId,
+  resolveCanonicalModelId,
+} from "@/lib/ai/model-registry";
 import { SubscriptionDatabaseError } from "@/lib/ai/subscription-engine";
+import {
+  checkRateLimit,
+  createRateLimitResponse,
+  RATE_LIMIT_POLICIES,
+} from "@/lib/rate-limiter";
+import {
+  parseGenerationCount,
+  parseJsonObject,
+  parseQuizDifficulty,
+  verifyOwnedStudyRefs,
+} from "@/lib/validations/api-requests";
 
 export async function POST(request: Request) {
   let userId = "";
-  let modelId = "smartstudy-fast";
+  let modelId = "fast";
   let reservationId = "";
 
   try {
@@ -22,50 +37,82 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const rateLimit = await checkRateLimit(
+      `user:${user.id}`,
+      RATE_LIMIT_POLICIES.AI_GENERATION
+    );
+    if (!rateLimit.allowed) {
+      return createRateLimitResponse(rateLimit);
+    }
+
     userId = user.id;
-    const body = await request.json();
+    const parsedBody = await parseJsonObject(request);
+    if (!parsedBody.ok) {
+      return parsedBody.response;
+    }
+
     const {
       title,
       subjectId,
       topicId,
       noteId,
-      count = 5,
-      difficulty = "MEDIUM",
+      count: rawCount,
+      difficulty: rawDifficulty,
       modelId: requestedModelId,
-    } = body;
-    if (requestedModelId) modelId = requestedModelId;
+    } = parsedBody.data;
 
-    let subjectName = "";
-    let topicName = "";
-    let noteContent = "";
+    if (title !== undefined && title !== null && typeof title !== "string") {
+      return NextResponse.json({ error: "Invalid quiz title." }, { status: 400 });
+    }
+    const cleanTitle = typeof title === "string" ? title.trim().slice(0, 200) : "";
 
-    if (subjectId) {
-      const s = await prisma.subject.findFirst({
-        where: { id: subjectId, userId: user.id },
-      });
-      if (s) subjectName = s.name;
+    const countResult = parseGenerationCount(rawCount, 5);
+    if (!countResult.ok) {
+      return NextResponse.json({ error: countResult.error }, { status: 400 });
+    }
+    const count = countResult.count;
+
+    const difficultyResult = parseQuizDifficulty(rawDifficulty, "MEDIUM");
+    if (!difficultyResult.ok) {
+      return NextResponse.json({ error: difficultyResult.error }, { status: 400 });
+    }
+    const difficulty = difficultyResult.difficulty;
+
+    if (requestedModelId !== undefined && requestedModelId !== null && requestedModelId !== "") {
+      if (typeof requestedModelId !== "string" || !isKnownOrLegacyModelId(requestedModelId)) {
+        return NextResponse.json(
+          { error: "Invalid AI model selected.", code: "INVALID_MODEL" },
+          { status: 400 }
+        );
+      }
+      modelId = resolveCanonicalModelId(requestedModelId);
     }
 
-    if (topicId) {
-      const t = await prisma.topic.findFirst({
-        where: { id: topicId, subject: { userId: user.id } },
-      });
-      if (t) topicName = t.name;
+    const refs = await verifyOwnedStudyRefs(prisma, user.id, {
+      subjectId,
+      topicId,
+      noteId,
+    });
+    if (!refs.ok) {
+      return NextResponse.json({ error: refs.error }, { status: refs.status });
     }
 
-    if (noteId) {
-      const n = await prisma.note.findFirst({
-        where: { id: noteId, userId: user.id },
-      });
-      if (n) noteContent = n.content;
-    }
+    const {
+      subjectId: verifiedSubjectId,
+      subjectName,
+      topicId: verifiedTopicId,
+      topicName,
+      noteId: verifiedNoteId,
+      noteContent,
+    } = refs;
 
     const quizTitle =
-      title ||
+      cleanTitle ||
       (topicName ? `${topicName} Quiz` : subjectName ? `${subjectName} Quiz` : "Practice Quiz");
 
-    // Phase 1: Reserve credits (durable PENDING reservation)
-    const creditCheck = await validateAndReserveCredit(userId, modelId, user.email);
+    const creditCheck = await validateAndReserveCredit(userId, modelId, user.email, "QUIZ", {
+      isEmailVerified: user.emailVerified,
+    });
     if (!creditCheck.allowed) {
       // Insufficient credits: return 403 immediately (no settlement/release needed)
       return NextResponse.json(
@@ -75,11 +122,11 @@ export async function POST(request: Request) {
     }
 
     reservationId = creditCheck.reservationId!;
-    const provider = getAIProvider(modelId);
+    const provider = getAIProvider(creditCheck.modelDef.id);
     const questionsData = await provider.generateQuiz({
       subjectName,
       topicName,
-      noteContent,
+      noteContent: noteContent ? noteContent.slice(0, 30_000) : noteContent,
       count,
       difficulty,
     });
@@ -87,9 +134,9 @@ export async function POST(request: Request) {
     const createdQuiz = await prisma.quiz.create({
       data: {
         userId: user.id,
-        subjectId: subjectId || null,
-        topicId: topicId || null,
-        noteId: noteId || null,
+        subjectId: verifiedSubjectId,
+        topicId: verifiedTopicId,
+        noteId: verifiedNoteId,
         title: quizTitle,
         difficulty,
         questions: {
@@ -104,13 +151,17 @@ export async function POST(request: Request) {
       },
       include: {
         questions: true,
+        attempts: true,
       },
     });
 
-    // Phase 2: Settle reservation (PENDING → SETTLED, create linked AIUsageLog)
+    const actualCredits = creditCheck.userSub.isAdmin ? 0 : creditCheck.creditsRequired;
+
+    // Settle reservation (PENDING -> SETTLED, upsert aggregated AIUsageSummary)
     await settleCreditReservation({
       reservationId,
-      creditsUsed: creditCheck.modelDef.creditCost,
+      creditsUsed: actualCredits,
+      modelId: creditCheck.modelDef.id,
     });
 
     return NextResponse.json(createdQuiz);
@@ -132,10 +183,12 @@ export async function POST(request: Request) {
             error.code === "GEMINI_API_KEY_MISSING");
         const status = isMissingKey ? 503 : 500;
 
+        console.error("Error generating quiz:", error);
         return NextResponse.json(
           {
-            error: error instanceof Error ? error.message : "Failed to generate quiz.",
-            code: error instanceof AIProviderError ? error.code : undefined,
+            error:
+              "Something went wrong while processing your request. Please try again.",
+            code: isMissingKey ? "SERVICE_UNAVAILABLE" : "INTERNAL_ERROR",
           },
           { status }
         );
@@ -151,7 +204,11 @@ export async function POST(request: Request) {
 
       console.error("Error generating quiz:", error);
       return NextResponse.json(
-        { error: "Failed to generate quiz." },
+        {
+          error:
+            "Something went wrong while processing your request. Please try again.",
+          code: "INTERNAL_ERROR",
+        },
         { status: 500 }
       );
     }
@@ -165,14 +222,22 @@ export async function POST(request: Request) {
       const status = isMissingKey ? 503 : 500;
       console.error("Error generating quiz:", error);
       return NextResponse.json(
-        { error: error.message, code: error.code },
+        {
+          error:
+            "Something went wrong while processing your request. Please try again.",
+          code: isMissingKey ? "SERVICE_UNAVAILABLE" : "INTERNAL_ERROR",
+        },
         { status }
       );
     }
 
     console.error("Error generating quiz:", error);
     return NextResponse.json(
-      { error: "Failed to generate quiz." },
+      {
+        error:
+          "Something went wrong while processing your request. Please try again.",
+        code: "INTERNAL_ERROR",
+      },
       { status: 500 }
     );
   }

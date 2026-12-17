@@ -1,10 +1,13 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { Trash2 } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { AIModelSelector } from "@/components/study/ai-model-selector";
+import { ConfirmDeleteModal } from "@/components/study/confirm-delete-modal";
 import { useUserData } from "@/components/providers/user-data-provider";
 
 interface Question {
@@ -52,9 +55,15 @@ export function QuizzesClient({
   subjects: Subject[];
   notes: Note[];
 }) {
+  const router = useRouter();
   const { refreshSubscription } = useUserData();
   const [quizzes, setQuizzes] = useState<Quiz[]>(initialQuizzes);
   const [isGeneratorOpen, setIsGeneratorOpen] = useState(false);
+
+  // Delete State
+  const [quizToDelete, setQuizToDelete] = useState<Quiz | null>(null);
+  const [deletingQuiz, setDeletingQuiz] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   // Generator form
   const [quizTitle, setQuizTitle] = useState("");
@@ -63,7 +72,7 @@ export function QuizzesClient({
   const [noteId, setNoteId] = useState("");
   const [difficulty, setDifficulty] = useState("MEDIUM");
   const [count, setCount] = useState(5);
-  const [modelId, setModelId] = useState("smartstudy-fast");
+  const [modelId, setModelId] = useState("fast");
   const [generating, setGenerating] = useState(false);
   const [genError, setGenError] = useState<string | null>(null);
 
@@ -74,6 +83,7 @@ export function QuizzesClient({
   const [submitted, setSubmitted] = useState(false);
   const [submittingAttempt, setSubmittingAttempt] = useState(false);
   const [finalScore, setFinalScore] = useState<number | null>(null);
+  const [attemptError, setAttemptError] = useState<string | null>(null);
 
   const activeTopics = subjects.find((s) => s.id === subjectId)?.topics || [];
 
@@ -120,6 +130,7 @@ export function QuizzesClient({
     setSelectedAnswers({});
     setSubmitted(false);
     setFinalScore(null);
+    setAttemptError(null);
   };
 
   const handleSelectOption = (option: string) => {
@@ -134,7 +145,7 @@ export function QuizzesClient({
     if (!activeQuiz || submitted) return;
 
     let score = 0;
-    activeQuiz.questions.forEach((q, idx) => {
+    activeQuiz.questions?.forEach((q, idx) => {
       const chosen = selectedAnswers[idx];
       if (chosen && chosen.trim().toLowerCase() === q.answer.trim().toLowerCase()) {
         score += 1;
@@ -144,6 +155,7 @@ export function QuizzesClient({
     setSubmitted(true);
     setFinalScore(score);
     setSubmittingAttempt(true);
+    setAttemptError(null);
 
     try {
       const res = await fetch(`/api/quizzes/${activeQuiz.id}/attempt`, {
@@ -159,11 +171,63 @@ export function QuizzesClient({
         if (typeof attemptData.score === "number") {
           setFinalScore(attemptData.score);
         }
+        // Update local quiz repository state so the card immediately reflects the latest attempt
+        setQuizzes((prev) =>
+          prev.map((q) => {
+            if (q.id === activeQuiz.id) {
+              const currentAttempts = Array.isArray(q.attempts) ? q.attempts : [];
+              return {
+                ...q,
+                attempts: [attemptData, ...currentAttempts],
+              };
+            }
+            return q;
+          })
+        );
+      } else {
+        setAttemptError(
+          "Quiz score checked locally, but we couldn't save your attempt history. Please try again."
+        );
       }
     } catch (e) {
       console.error(e);
+      setAttemptError(
+        "Network error saving quiz attempt. Your score was checked locally."
+      );
     } finally {
       setSubmittingAttempt(false);
+    }
+  };
+
+  const handleDeleteQuiz = async () => {
+    if (!quizToDelete || deletingQuiz) return;
+
+    const target = quizToDelete;
+    setDeletingQuiz(true);
+    setDeleteError(null);
+
+    try {
+      const res = await fetch(`/api/quizzes/${encodeURIComponent(target.id)}`, {
+        method: "DELETE",
+      });
+
+      if (!res.ok) {
+        setDeleteError("Unable to delete quiz right now. Please try again.");
+        setQuizToDelete(null);
+        return;
+      }
+
+      setQuizzes((prev) => prev.filter((q) => q.id !== target.id));
+      if (activeQuiz?.id === target.id) {
+        setActiveQuiz(null);
+      }
+      setQuizToDelete(null);
+      router.refresh();
+    } catch {
+      setDeleteError("Unable to delete quiz right now. Please try again.");
+      setQuizToDelete(null);
+    } finally {
+      setDeletingQuiz(false);
     }
   };
 
@@ -171,13 +235,29 @@ export function QuizzesClient({
     <div>
       <PageHeader
         title="Quiz Generator & Practice Engine"
-        description="Generate custom practice tests, evaluate subject mastery, and earn XP."
+        description="Generate custom practice tests and evaluate subject mastery."
       >
         <Button onClick={() => setIsGeneratorOpen(true)} className="gap-2">
           <span className="material-symbols-outlined text-sm">auto_awesome</span>
           Generate Quiz
         </Button>
       </PageHeader>
+
+      {deleteError && (
+        <Card className="p-3 mb-6 border-destructive/30 bg-destructive/10 text-destructive text-body-sm flex justify-between items-center gap-3">
+          <div className="flex items-center gap-2">
+            <span className="material-symbols-outlined text-base">warning</span>
+            <span>{deleteError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setDeleteError(null)}
+            className="text-xs underline hover:no-underline"
+          >
+            Dismiss
+          </button>
+        </Card>
+      )}
 
       {/* Active Quiz Taking Modal */}
       {activeQuiz && (
@@ -200,29 +280,30 @@ export function QuizzesClient({
             <div
               className="bg-primary h-full transition-all duration-300"
               style={{
-                width: `${((currentIndex + 1) / activeQuiz.questions.length) * 100}%`,
+                width: `${((currentIndex + 1) / (activeQuiz.questions?.length || 1)) * 100}%`,
               }}
             />
           </div>
 
           {/* Question View */}
-          {activeQuiz.questions.length > 0 && (
+          {(activeQuiz.questions?.length ?? 0) > 0 && (
             <div className="space-y-6">
               <div>
                 <div className="flex justify-between text-label-sm text-muted-foreground mb-2">
                   <span>
-                    Question {currentIndex + 1} of {activeQuiz.questions.length}
+                    Question {currentIndex + 1} of {activeQuiz.questions?.length ?? 0}
                   </span>
-                  <span className="capitalize">Type: {activeQuiz.questions[currentIndex].type}</span>
+                  <span className="capitalize">Type: {activeQuiz.questions?.[currentIndex]?.type || "MCQ"}</span>
                 </div>
                 <h3 className="text-label-lg font-bold text-foreground leading-snug">
-                  {activeQuiz.questions[currentIndex].question}
+                  {activeQuiz.questions?.[currentIndex]?.question}
                 </h3>
               </div>
 
               {/* Options */}
               {(() => {
-                const currentQ = activeQuiz.questions[currentIndex];
+                const currentQ = activeQuiz.questions?.[currentIndex];
+                if (!currentQ) return null;
                 let optionsList: string[] = [];
                 try {
                   optionsList = JSON.parse(currentQ.options);
@@ -270,10 +351,26 @@ export function QuizzesClient({
               })()}
 
               {/* Explanation (Shown when submitted) */}
+              {attemptError && (
+                <Card className="p-3 border-amber-500/30 bg-amber-500/10 text-amber-300 text-body-sm flex justify-between items-center gap-3">
+                  <div className="flex items-center gap-2">
+                    <span className="material-symbols-outlined text-base">warning</span>
+                    <span>{attemptError}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setAttemptError(null)}
+                    className="text-xs underline hover:no-underline shrink-0"
+                  >
+                    Dismiss
+                  </button>
+                </Card>
+              )}
+
               {submitted && (
                 <Card className="p-4 bg-surface-1 border-border text-body-sm space-y-1">
                   <span className="font-bold text-foreground block text-label-sm">Explanation:</span>
-                  <p className="text-muted-foreground">{activeQuiz.questions[currentIndex].explanation}</p>
+                  <p className="text-muted-foreground">{activeQuiz.questions?.[currentIndex]?.explanation}</p>
                 </Card>
               )}
 
@@ -288,7 +385,7 @@ export function QuizzesClient({
                   Previous
                 </Button>
 
-                {currentIndex < activeQuiz.questions.length - 1 ? (
+                {currentIndex < (activeQuiz.questions?.length ?? 0) - 1 ? (
                   <Button
                     type="button"
                     onClick={() => setCurrentIndex((prev) => prev + 1)}
@@ -302,7 +399,7 @@ export function QuizzesClient({
                 ) : (
                   <div className="flex items-center gap-3">
                     <span className="text-label-md font-bold text-emerald-400">
-                      Score: {finalScore} / {activeQuiz.questions.length} (+60 XP)
+                      Score: {finalScore} / {activeQuiz.questions?.length ?? 0}
                     </span>
                     <Button type="button" onClick={() => startQuiz(activeQuiz)}>
                       Retry Quiz
@@ -331,18 +428,33 @@ export function QuizzesClient({
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {quizzes.map((q) => {
-            const lastAttempt = q.attempts[0];
+            const lastAttempt = q.attempts?.[0];
             return (
               <Card key={q.id} className="p-4 bg-card border-border flex flex-col justify-between hover:border-primary/40 transition-colors">
                 <div>
-                  <div className="flex justify-between items-start mb-2">
-                    <h4 className="text-label-md font-bold text-foreground">{q.title}</h4>
-                    <span className="text-[10px] bg-surface-1 border border-border px-2 py-0.5 rounded text-muted-foreground uppercase">
-                      {q.difficulty}
-                    </span>
+                  <div className="flex justify-between items-start gap-2 mb-2">
+                    <h4 className="text-label-md font-bold text-foreground break-words">
+                      {q.title}
+                    </h4>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span className="text-[10px] bg-surface-1 border border-border px-2 py-0.5 rounded text-muted-foreground uppercase">
+                        {q.difficulty}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label="Delete quiz"
+                        onClick={() => {
+                          setDeleteError(null);
+                          setQuizToDelete(q);
+                        }}
+                        className="text-slate-400 hover:text-red-400 hover:bg-red-500/10 rounded-lg p-1.5 transition-colors"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
                   </div>
                   <p className="text-body-sm text-muted-foreground mb-4">
-                    {q.questions.length} questions
+                    {q.questions?.length ?? 0} questions
                   </p>
                 </div>
 
@@ -488,6 +600,16 @@ export function QuizzesClient({
           </Card>
         </div>
       )}
+
+      <ConfirmDeleteModal
+        isOpen={quizToDelete !== null}
+        title={quizToDelete ? `Delete quiz '${quizToDelete.title}'?` : "Delete quiz?"}
+        description="This permanently removes the quiz along with its questions and attempt history."
+        confirmText="Delete"
+        loading={deletingQuiz}
+        onClose={() => setQuizToDelete(null)}
+        onConfirm={handleDeleteQuiz}
+      />
     </div>
   );
 }

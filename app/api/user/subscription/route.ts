@@ -1,7 +1,15 @@
 import { NextResponse } from "next/server";
-import { getAuthenticatedUser } from "@/lib/supabase/auth-helper";
-import { getUserSubscription } from "@/lib/ai/subscription-engine";
+import { getAuthenticatedUser } from "@/lib/firebase/auth-helper";
+import {
+  getUserSubscription,
+  toClientSubscriptionDTO,
+} from "@/lib/ai/subscription-engine";
 import { getActiveModels, isTierAuthorized } from "@/lib/ai/model-registry";
+import {
+  checkRateLimit,
+  createRateLimitResponse,
+  RATE_LIMIT_POLICIES,
+} from "@/lib/rate-limiter";
 
 export const dynamic = "force-dynamic";
 
@@ -13,15 +21,25 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const sub = await getUserSubscription(user.id, user.email);
-    const rawModels = await getActiveModels();
+    const rateLimit = await checkRateLimit(
+      `user:${user.id}:read:subscription`,
+      RATE_LIMIT_POLICIES.API_READ
+    );
+    if (!rateLimit.allowed) {
+      return createRateLimitResponse(rateLimit);
+    }
+
+    const [sub, rawModels] = await Promise.all([
+      getUserSubscription(user.id, user.email, { isEmailVerified: user.emailVerified }),
+      getActiveModels(),
+    ]);
     const models = rawModels.map((m) => ({
       ...m,
       isAuthorized: isTierAuthorized(sub.tier, m.requiredTier, sub.isAdmin),
     }));
 
     return NextResponse.json({
-      subscription: sub,
+      subscription: toClientSubscriptionDTO(sub),
       models,
     });
   } catch (error) {

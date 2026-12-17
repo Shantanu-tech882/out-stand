@@ -1,8 +1,15 @@
 import { NextResponse } from "next/server";
-import { getAuthenticatedUser } from "@/lib/supabase/auth-helper";
+import { getAuthenticatedUser } from "@/lib/firebase/auth-helper";
 import { prisma } from "@/lib/prisma";
 import { calculateNextReviewDate } from "@/lib/spaced-repetition";
 import { addXpAndCheckAchievements } from "@/lib/gamification";
+import { REVIEW_IDEMPOTENCY_WINDOW_MS } from "@smartstudy/shared";
+import {
+  checkRateLimit,
+  createRateLimitResponse,
+  RATE_LIMIT_POLICIES,
+} from "@/lib/rate-limiter";
+import { parseJsonObject } from "@/lib/validations/api-requests";
 
 export async function POST(request: Request) {
   try {
@@ -12,17 +19,38 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const { cardId, rating } = await request.json(); // rating: 1 (Again), 2 (Hard), 3 (Good), 4 (Easy)
+    const rateLimit = await checkRateLimit(
+      `user:${user.id}:study_write`,
+      RATE_LIMIT_POLICIES.STUDY_WRITE
+    );
+    if (!rateLimit.allowed) {
+      return createRateLimitResponse(rateLimit);
+    }
 
-    if (!cardId || typeof rating !== "number") {
+    const parsedBody = await parseJsonObject(request);
+    if (!parsedBody.ok) {
+      return parsedBody.response;
+    }
+
+    const { cardId, rating } = parsedBody.data; // rating: 1 (Again), 2 (Hard), 3 (Good), 4 (Easy)
+
+    if (
+      typeof cardId !== "string" ||
+      !cardId.trim() ||
+      typeof rating !== "number" ||
+      !Number.isInteger(rating) ||
+      rating < 1 ||
+      rating > 4
+    ) {
       return NextResponse.json(
-        { error: "cardId and rating (1-4) are required." },
+        { error: "cardId and integer rating (1-4) are required." },
         { status: 400 }
       );
     }
+    const cleanCardId = cardId.trim();
 
     const card = await prisma.flashcard.findFirst({
-      where: { id: cardId, deck: { userId: user.id } },
+      where: { id: cleanCardId, deck: { userId: user.id } },
     });
 
     if (!card) {
@@ -33,6 +61,23 @@ export async function POST(request: Request) {
     }
 
     const now = new Date();
+
+    // IDEMPOTENCY GUARD 1: Rapid Duplicate / Replay Cooldown Window (60 seconds)
+    // If the card was reviewed within the last 60 seconds, treat this submission as an idempotent
+    // replay. Returns the existing card without duplicate XP or stage progression.
+    if (
+      card.lastReviewedAt &&
+      now.getTime() - new Date(card.lastReviewedAt).getTime() < REVIEW_IDEMPOTENCY_WINDOW_MS
+    ) {
+      return NextResponse.json({
+        success: true,
+        card,
+        alreadyReviewed: true,
+        xpAwarded: 0,
+        message: "Card review already processed recently; XP awarded once.",
+      });
+    }
+
     let nextStage = card.reviewStage;
     if (rating === 1) {
       nextStage = 1; // Reset to stage 1
@@ -46,8 +91,16 @@ export async function POST(request: Request) {
 
     const nextReviewAt = calculateNextReviewDate(now, nextStage);
 
-    const updatedCard = await prisma.flashcard.update({
-      where: { id: cardId },
+    // IDEMPOTENCY GUARD 2: Optimistic Concurrency Control (OCC)
+    // Uses the existing updatedAt timestamp to prevent parallel/concurrent requests at the exact same
+    // millisecond from awarding duplicate XP. If another in-flight request updated the record first,
+    // updateMany returns count === 0.
+    const updateResult = await prisma.flashcard.updateMany({
+      where: {
+        id: cardId,
+        deck: { userId: user.id },
+        updatedAt: card.updatedAt,
+      },
       data: {
         reviewStage: nextStage,
         lastReviewedAt: now,
@@ -55,21 +108,67 @@ export async function POST(request: Request) {
       },
     });
 
+    if (updateResult.count === 0) {
+      // Concurrent update race lost to another thread; return fresh card safely without duplicate XP
+      const freshCard = await prisma.flashcard.findUnique({
+        where: { id: cardId },
+      });
+      return NextResponse.json({
+        success: true,
+        card: freshCard || card,
+        alreadyReviewed: true,
+        xpAwarded: 0,
+        message: "Concurrent review processed; XP awarded once.",
+      });
+    }
+
     if (card.topicId) {
-      await prisma.topic.update({
-        where: { id: card.topicId },
+      const topicUpdate = await prisma.topic.updateMany({
+        where: {
+          id: card.topicId,
+          subject: { userId: user.id },
+        },
         data: {
           reviewStage: nextStage,
           lastReviewedAt: now,
           nextReviewAt,
         },
-      }).catch(() => {});
+      });
+
+      if (topicUpdate.count === 0) {
+        // Referenced topic no longer exists; silently clear stale topicId on card and deck
+        await Promise.all([
+          prisma.flashcard.updateMany({
+            where: { id: card.id, deck: { userId: user.id }, topicId: card.topicId },
+            data: { topicId: null },
+          }),
+          prisma.flashcardDeck.updateMany({
+            where: { id: card.deckId, userId: user.id, topicId: card.topicId },
+            data: { topicId: null },
+          }),
+        ]);
+      }
     }
 
-    // Award Gamification XP for completing review
-    await addXpAndCheckAchievements(user.id, 40, "REVIEW_COMPLETED");
+    const updatedCard = await prisma.flashcard.findUnique({
+      where: { id: cardId },
+    });
 
-    return NextResponse.json({ success: true, card: updatedCard });
+    // Award Gamification XP for completing review (guaranteed idempotent: exactly once per review window)
+    let xpAwarded = 40;
+    try {
+      await addXpAndCheckAchievements(user.id, 40, "REVIEW_COMPLETED");
+    } catch (gamificationErr) {
+      console.warn(`[FLASHCARD REVIEW] Gamification award failed for user ${user.id}:`, gamificationErr);
+      xpAwarded = 0;
+    }
+
+    return NextResponse.json({
+      success: true,
+      card: updatedCard || card,
+      alreadyReviewed: false,
+      xpAwarded,
+    });
   } catch (error) {
     console.error("Error updating flashcard review:", error);
     return NextResponse.json(

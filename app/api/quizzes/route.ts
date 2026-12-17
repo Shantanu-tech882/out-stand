@@ -1,19 +1,27 @@
 import { NextResponse } from "next/server";
-import { getAuthenticatedUser } from "@/lib/supabase/auth-helper";
+import {
+  getFirebaseQuizzesForApi,
+  resolveQuizApiBackend,
+} from "@/lib/firebase/quiz-data";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   try {
-    const { user } = await getAuthenticatedUser(request);
+    const backend = await resolveQuizApiBackend(request);
 
-    if (!user) {
+    if (backend.kind === "unauthorized") {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    if (backend.kind === "firebase") {
+      const quizzes = await getFirebaseQuizzesForApi(backend.context);
+      return NextResponse.json(quizzes);
+    }
+
     const quizzes = await prisma.quiz.findMany({
-      where: { userId: user.id },
+      where: { userId: backend.userId },
       include: {
         questions: true,
         attempts: {
@@ -22,6 +30,7 @@ export async function GET(request: Request) {
         },
       },
       orderBy: { createdAt: "desc" },
+      take: 50,
     });
 
     return NextResponse.json(quizzes);
@@ -33,3 +42,4 @@ export async function GET(request: Request) {
     );
   }
 }
+

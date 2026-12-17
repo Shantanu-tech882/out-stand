@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "SmartStudy AI",
+    "name": "OUT-STAND",
     "slug": "shantanu",
     "version": "0.1.0",
     "orientation": "portrait",
@@ -20,7 +20,8 @@
     },
     "plugins": [
       "expo-router",
-      "expo-secure-store"
+      "expo-secure-store",
+      "expo-video"
     ],
     "experiments": {
       "typedRoutes": true
