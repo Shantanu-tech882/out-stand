@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { NAV_ITEMS, APP_NAME, APP_TAGLINE } from "@smartstudy/shared";
 import { useUserData } from "@/components/providers/user-data-provider";
 import { useAppLayout } from "@/components/layout/app-shell";
+import { BrandLogo } from "@/components/ui/brand-logo";
 
 export function Sidebar() {
   const pathname = usePathname();
@@ -122,14 +123,7 @@ export function Sidebar() {
               onClick={closeMobileDrawer}
               className="flex items-center gap-3 min-w-0"
             >
-              <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center shrink-0">
-                <span
-                  className="material-symbols-outlined text-primary-foreground text-[18px]"
-                  style={{ fontVariationSettings: "'FILL' 1" }}
-                >
-                  school
-                </span>
-              </div>
+              <BrandLogo size={24} boxed />
               <div className="min-w-0">
                 <h1 className="text-[18px] font-bold leading-tight text-foreground truncate">
                   {APP_NAME}

@@ -20,3 +20,4 @@ export * from "./constants/gamification";
 
 // Utilities
 export * from "./utils/spaced-repetition";
+export * from "./utils/greeting";

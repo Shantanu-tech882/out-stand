@@ -20,6 +20,7 @@ import {
 } from "@/components/providers/user-data-provider";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { AvatarPickerModal } from "@/components/ui/avatar-picker-modal";
+import { BrandLogo } from "@/components/ui/brand-logo";
 import {
   NotificationCenter,
   clearNotificationCache,
@@ -167,14 +168,7 @@ export function TopBar() {
               desktopSidebarOpen ? "lg:hidden" : "lg:flex"
             )}
           >
-            <div className="w-7 h-7 rounded-md bg-primary flex items-center justify-center shrink-0">
-              <span
-                className="material-symbols-outlined text-primary-foreground text-[16px]"
-                style={{ fontVariationSettings: "'FILL' 1" }}
-              >
-                school
-              </span>
-            </div>
+            <BrandLogo size={20} boxed />
             <span className="font-bold text-base sm:text-lg text-foreground truncate">
               {APP_NAME}
             </span>

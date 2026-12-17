@@ -1,20 +1,19 @@
+import { BrandLogo } from "@/components/ui/brand-logo";
+
 export default function AppLoading() {
   return (
-    <div className="space-y-6 animate-pulse">
-      <div className="flex justify-between items-center">
-        <div className="space-y-2">
-          <div className="h-8 w-48 bg-card border border-border/50 rounded-lg" />
-          <div className="h-4 w-72 bg-card/60 border border-border/30 rounded" />
-        </div>
-        <div className="h-10 w-32 bg-card border border-border/50 rounded-lg" />
+    <div
+      role="status"
+      aria-label="Loading OUT-STAND"
+      className="min-h-[65vh] bg-[#0d1117]/60 rounded-2xl flex flex-col items-center justify-center p-6 gap-5"
+    >
+      <BrandLogo size={64} animated glow />
+      <span className="text-xs font-semibold tracking-[0.28em] text-slate-400 uppercase">
+        OUT-STAND
+      </span>
+      <div className="h-[2px] w-44 bg-slate-800/80 overflow-hidden rounded-full">
+        <div className="h-full w-1/2 rounded-full bg-gradient-to-r from-transparent via-indigo-400 to-blue-400 outstand-progress-bar" />
       </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div className="h-36 bg-card border border-border/50 rounded-2xl md:col-span-2" />
-        <div className="h-36 bg-card border border-border/50 rounded-2xl" />
-      </div>
-
-      <div className="h-64 bg-card border border-border/50 rounded-2xl" />
     </div>
   );
 }

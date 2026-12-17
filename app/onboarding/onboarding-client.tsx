@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { BrandLogo } from "@/components/ui/brand-logo";
+import { APP_NAME } from "@smartstudy/shared";
 
 interface SubjectDraft {
   name: string;
@@ -162,6 +164,13 @@ export function OnboardingClient({
   return (
     <div className="min-h-screen bg-background px-margin-mobile py-xl flex flex-col items-center justify-center">
       <div className="w-full max-w-2xl space-y-6">
+        <div className="flex items-center justify-center gap-2.5">
+          <BrandLogo size={20} boxed />
+          <span className="text-base font-bold tracking-wide text-foreground">
+            {APP_NAME}
+          </span>
+        </div>
+
         {/* Progress Header */}
         <div className="space-y-2">
           <div className="flex justify-between items-center text-label-sm text-muted-foreground">

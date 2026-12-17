@@ -171,3 +171,77 @@
   border-width: 0 2px 2px 0;
   transform: rotate(45deg);
 }
+
+/* ── OUT-STAND Twin Hemispheres 1.8s Looping Loader ── */
+@keyframes outstand-brain-draw {
+  0% {
+    stroke-dashoffset: 100;
+    opacity: 0.35;
+  }
+  68% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  88% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+
+@keyframes outstand-progress-sweep {
+  0% {
+    transform: translateX(-110%);
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(260%);
+    opacity: 0.45;
+  }
+}
+
+@keyframes outstand-reduced-pulse {
+  0%,
+  100% {
+    opacity: 0.72;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.outstand-brain-outer {
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  animation: outstand-brain-draw 1.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.outstand-brain-sulcus {
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  animation: outstand-brain-draw 1.8s cubic-bezier(0.4, 0, 0.2, 1) 0.22s infinite both;
+}
+
+.outstand-progress-bar {
+  animation: outstand-progress-sweep 1.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .outstand-brain-outer,
+  .outstand-brain-sulcus {
+    stroke-dashoffset: 0;
+    animation: outstand-reduced-pulse 2.4s ease-in-out infinite;
+  }
+
+  .outstand-progress-bar {
+    width: 100%;
+    transform: none;
+    animation: outstand-reduced-pulse 2.4s ease-in-out infinite;
+  }
+}

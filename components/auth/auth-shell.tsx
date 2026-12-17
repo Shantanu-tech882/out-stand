@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { APP_NAME, APP_TAGLINE } from "@smartstudy/shared";
 import { Card } from "@/components/ui/card";
+import { BrandLogo } from "@/components/ui/brand-logo";
 
 export const AUTH_LABEL_CLASS = "block text-label-md text-slate-200";
 
@@ -25,14 +26,11 @@ export function AuthPageShell({ children }: { children: ReactNode }) {
       <div className="relative z-10 w-full max-w-md space-y-6">
         {/* Brand Header */}
         <div className="text-center space-y-2">
-          <div className="inline-flex w-12 h-12 rounded-xl bg-primary items-center justify-center mb-2 shadow-lg shadow-primary/25">
-            <span
-              className="material-symbols-outlined text-primary-foreground text-2xl"
-              style={{ fontVariationSettings: "'FILL' 1" }}
-            >
-              school
-            </span>
-          </div>
+          <BrandLogo
+            size={38}
+            boxed
+            boxClassName="rounded-2xl p-2 mb-2 shadow-lg shadow-indigo-500/15"
+          />
           <h1 className="text-headline-lg font-bold text-white drop-shadow-md">
             {APP_NAME}
           </h1>

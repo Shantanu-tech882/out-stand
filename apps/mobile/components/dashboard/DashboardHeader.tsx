@@ -4,36 +4,55 @@
  * Header greeting and avatar component for the student dashboard.
  */
 
-import React from "react";
-import { StyleSheet, Text, View } from "react-native";
+import React, { useEffect, useState } from "react";
+import { AppState, StyleSheet, Text, View } from "react-native";
+import { extractGreetingFirstName, getTimeBasedGreeting } from "@smartstudy/shared";
 import { colors, spacing, borderRadius, typography } from "../../constants/theme";
+
+const GREETING_REFRESH_INTERVAL_MS = 30_000;
 
 interface DashboardHeaderProps {
   firstName: string;
   subtitle?: string;
 }
 
-function getGreeting(): string {
-  const hour = new Date().getHours();
-  if (hour < 12) return "Good morning";
-  if (hour < 18) return "Good afternoon";
-  return "Good evening";
-}
-
 export function DashboardHeader({
   firstName,
   subtitle = "Ready to study?",
 }: DashboardHeaderProps) {
-  const greeting = getGreeting();
-  const initial = firstName.charAt(0).toUpperCase() || "S";
+  const [greeting, setGreeting] = useState<string>(() => getTimeBasedGreeting());
+  const cleanFirstName = extractGreetingFirstName(firstName) || firstName.trim();
+  const initial = cleanFirstName.charAt(0).toUpperCase() || "S";
+
+  useEffect(() => {
+    const refreshGreeting = () => {
+      const next = getTimeBasedGreeting();
+      setGreeting((prev) => (prev === next ? prev : next));
+    };
+
+    refreshGreeting();
+    const intervalId = setInterval(refreshGreeting, GREETING_REFRESH_INTERVAL_MS);
+    const subscription = AppState.addEventListener("change", (nextState) => {
+      if (nextState === "active") {
+        refreshGreeting();
+      }
+    });
+
+    return () => {
+      clearInterval(intervalId);
+      subscription.remove();
+    };
+  }, []);
 
   return (
     <View style={styles.header}>
       <View style={styles.headerText}>
-        <Text style={styles.greeting}>{greeting},</Text>
-        <Text style={styles.name} numberOfLines={1}>
-          {firstName} 👋
-        </Text>
+        {cleanFirstName ? (
+          <Text style={styles.eyebrow} numberOfLines={1}>
+            Hi, {cleanFirstName}
+          </Text>
+        ) : null}
+        <Text style={styles.greeting}>{greeting}</Text>
         <Text style={styles.subtitle}>{subtitle}</Text>
       </View>
 
@@ -54,17 +73,17 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingRight: spacing.sm,
   },
-  greeting: {
+  eyebrow: {
     ...typography.body,
     color: colors.textSecondary,
   },
-  name: {
-    ...typography.heading1,
+  greeting: {
+    ...typography.heading2,
     marginTop: 2,
   },
   subtitle: {
     ...typography.bodySmall,
-    marginTop: 2,
+    marginTop: 4,
   },
   avatar: {
     width: 48,
@@ -82,4 +101,3 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
 });
-

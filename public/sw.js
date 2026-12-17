@@ -1,5 +1,5 @@
-const CACHE_NAME = "smartstudy-v1";
-const STATIC_ASSETS = ["/", "/offline", "/favicon.ico"];
+const CACHE_NAME = "outstand-v3";
+const STATIC_ASSETS = ["/", "/offline", "/icon.svg"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

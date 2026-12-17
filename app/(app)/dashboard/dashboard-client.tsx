@@ -11,6 +11,7 @@ import { AdjustScheduleModal } from "@/components/study/adjust-schedule-modal";
 import { StartSessionModal } from "@/components/study/start-session-modal";
 import { RescheduleTaskModal } from "@/components/study/reschedule-task-modal";
 import { formatAcademicName } from "@/lib/utils";
+import { DynamicGreeting } from "@/components/dashboard/dynamic-greeting";
 import type { DailyMetricsResult } from "@/lib/daily-metrics";
 import type { AdvancedAnalyticsResult } from "@/lib/analytics-engine";
 import type { SmartRecommendation } from "@/lib/smart-recommendations";
@@ -113,12 +114,10 @@ export function DashboardClient({
   return (
     <>
       {/* Hero Header */}
-      <section className="mb-6 flex flex-wrap justify-between items-end gap-4">
-        <div>
-          <h2 suppressHydrationWarning className="text-[32px] md:text-display font-bold text-foreground mb-1 tracking-tight">
-            Good morning, {cleanProfileName}.
-          </h2>
-          <div className="flex items-center gap-2 text-muted-foreground text-body-md">
+      <section className="mb-6 flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+        <div className="min-w-0 flex-1">
+          <DynamicGreeting userName={cleanProfileName} />
+          <div className="mt-1.5 flex items-center gap-2 text-muted-foreground text-body-md">
             <span
               className="material-symbols-outlined text-primary text-xl"
               style={{ fontVariationSettings: "'FILL' 1" }}
@@ -140,7 +139,7 @@ export function DashboardClient({
         </div>
 
         {/* Streak & Consistency Badges */}
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 shrink-0">
           {analytics && (
             <div className="flex items-center gap-3 bg-card border border-border px-4 py-2.5 rounded-xl">
               <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center text-primary">
