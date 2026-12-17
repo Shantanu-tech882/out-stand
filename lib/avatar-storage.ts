@@ -118,6 +118,43 @@ const STORE_NAME = "avatars";
 const DB_VERSION = 1;
 const STORAGE_PREFIX = "smartstudy_avatar_";
 const AVATAR_EVENT = "smartstudy-avatar-updated";
+const ALLOWED_RASTER_DATA_URI_RE =
+  /^data:image\/(png|jpeg|jpg|webp|gif|avif);base64,[a-z0-9+/=]+$/i;
+const BLOCKED_IMAGE_EXTENSION_RE = /\.(svgz?|html?)([?#].*)?$/i;
+
+/**
+ * Validates that an avatar reference is a preset, a safe relative/HTTPS raster URL,
+ * or a raster base64 data URI (explicitly blocking SVG, HTML, and script schemes).
+ */
+export function isSafeAvatarImageSource(value: string | null | undefined): boolean {
+  if (typeof value !== "string") return false;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > 7_000_000) return false;
+
+  if (/^preset:[a-z0-9_-]+$/i.test(trimmed)) {
+    return true;
+  }
+
+  if (trimmed.startsWith("data:")) {
+    return ALLOWED_RASTER_DATA_URI_RE.test(trimmed);
+  }
+
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) {
+    return !BLOCKED_IMAGE_EXTENSION_RE.test(trimmed);
+  }
+
+  try {
+    const parsed = new URL(trimmed);
+    const isAllowedProtocol =
+      parsed.protocol === "https:" ||
+      (parsed.protocol === "http:" &&
+        (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1"));
+    if (!isAllowedProtocol) return false;
+    return !BLOCKED_IMAGE_EXTENSION_RE.test(parsed.pathname);
+  } catch {
+    return false;
+  }
+}
 
 function openDB(): Promise<IDBDatabase | null> {
   if (typeof window === "undefined" || !window.indexedDB) {
@@ -152,7 +189,8 @@ export function getStoredAvatarSync(userId?: string | null): string | null {
   if (typeof window === "undefined") return null;
   try {
     const key = STORAGE_PREFIX + resolveKey(userId);
-    return localStorage.getItem(key);
+    const stored = localStorage.getItem(key);
+    return stored && isSafeAvatarImageSource(stored) ? stored : null;
   } catch {
     return null;
   }
@@ -177,7 +215,7 @@ export async function getStoredAvatar(userId?: string | null): Promise<string | 
         req.onerror = () => resolve(null);
       });
 
-      if (result?.avatar) {
+      if (result?.avatar && isSafeAvatarImageSource(result.avatar)) {
         // Keep localStorage in sync if small enough
         if (result.avatar.length < 500_000) {
           try {
@@ -202,6 +240,9 @@ export async function saveStoredAvatar(
   userId?: string | null
 ): Promise<void> {
   if (typeof window === "undefined") return;
+  if (!isSafeAvatarImageSource(avatarData)) {
+    throw new Error("Unsupported or unsafe avatar image format.");
+  }
 
   const key = resolveKey(userId);
 

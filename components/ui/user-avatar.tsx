@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import Image from "next/image";
-import { AVATAR_PRESETS } from "@/lib/avatar-storage";
+import { AVATAR_PRESETS, isSafeAvatarImageSource } from "@/lib/avatar-storage";
 
 interface UserAvatarProps {
   avatar?: string | null;
@@ -46,8 +46,12 @@ export function UserAvatar({
     return AVATAR_PRESETS.find((p) => p.id === avatar) || AVATAR_PRESETS[0];
   }, [avatar]);
 
-  // 1. Custom uploaded image (Data URL or web image URL)
-  if (avatar && (avatar.startsWith("data:") || avatar.startsWith("http") || avatar.startsWith("/"))) {
+  // 1. Custom uploaded image (validated Data URL or safe image URL)
+  if (
+    avatar &&
+    !avatar.startsWith("preset:") &&
+    isSafeAvatarImageSource(avatar)
+  ) {
     return (
       <span
         suppressHydrationWarning

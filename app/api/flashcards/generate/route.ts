@@ -152,7 +152,7 @@ export async function POST(request: Request) {
     const cardsData = await provider.generateFlashcards({
       subjectName,
       topicName,
-      noteContent,
+      noteContent: noteContent ? noteContent.slice(0, 30_000) : noteContent,
       count,
     });
 

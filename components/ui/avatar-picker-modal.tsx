@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import {
   AVATAR_PRESETS,
+  isSafeAvatarImageSource,
   saveStoredAvatar,
   removeStoredAvatar,
   type AvatarPreset,
@@ -64,18 +65,29 @@ export function AvatarPickerModal({
       return;
     }
 
-    // 2. Validate renderable image content (strictly enforce image MIME type)
-    if (!file.type || !file.type.startsWith("image/")) {
-      setUploadError("Please select a valid image file (PNG, JPG, WEBP, GIF, SVG, AVIF).");
+    // 2. Validate renderable raster image content (explicitly block SVG/HTML uploads)
+    const normalizedType = (file.type || "").toLowerCase();
+    const allowedMimeTypes = new Set([
+      "image/png",
+      "image/jpeg",
+      "image/jpg",
+      "image/webp",
+      "image/gif",
+      "image/avif",
+    ]);
+    if (!allowedMimeTypes.has(normalizedType)) {
+      setUploadError("Please select a valid raster image file (PNG, JPG, WEBP, GIF, AVIF). SVG files are not permitted.");
       return;
     }
 
     const reader = new FileReader();
     reader.onload = (e) => {
       const result = e.target?.result as string;
-      if (result) {
+      if (result && isSafeAvatarImageSource(result)) {
         setSelectedAvatar(result);
         setActiveTab("upload");
+      } else {
+        setUploadError("Unsupported image encoding. Please choose PNG, JPG, WEBP, GIF, or AVIF.");
       }
     };
     reader.onerror = () => {
@@ -264,7 +276,7 @@ export function AvatarPickerModal({
               <input
                 ref={fileInputRef}
                 type="file"
-                accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/svg+xml"
+                accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
                 onChange={handleFileInputChange}
                 className="hidden"
               />
@@ -290,7 +302,7 @@ export function AvatarPickerModal({
                     Click to browse or drag & drop image
                   </p>
                   <p className="text-xs text-muted-foreground mt-0.5">
-                    Supports all standard image formats (PNG, JPG, WEBP, GIF, SVG, AVIF)
+                    Supports standard raster image formats (PNG, JPG, WEBP, GIF, AVIF)
                   </p>
                   <p className="text-[11px] font-semibold text-primary mt-1">
                     Maximum file size: 5MB

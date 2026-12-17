@@ -3,6 +3,7 @@ import { getAuthenticatedUser } from "@/lib/firebase/auth-helper";
 import { prisma } from "@/lib/prisma";
 import { triggerSpacedRepetitionOnCompletion } from "@/lib/spaced-repetition";
 import { addXpAndCheckAchievements } from "@/lib/gamification";
+import { validateSameOrigin } from "@/lib/security/csrf";
 import {
   checkRateLimit,
   createRateLimitResponse,
@@ -30,6 +31,11 @@ function parseSessionMinutes(
 
 export async function POST(request: Request) {
   try {
+    const csrf = validateSameOrigin(request);
+    if (!csrf.ok) {
+      return csrf.response;
+    }
+
     const { user } = await getAuthenticatedUser(request);
 
     if (!user) {
@@ -127,6 +133,7 @@ export async function POST(request: Request) {
     }
 
     let updatedTask = null;
+    let taskAlreadyRewarded = false;
 
     // 1. If taskId is provided, verify ownership and update task session
     if (cleanTaskId) {
@@ -143,6 +150,7 @@ export async function POST(request: Request) {
       }
 
       const wasAlreadyCompleted = task.completed;
+      taskAlreadyRewarded = wasAlreadyCompleted;
       const isCompleted = typeof completed === "boolean" ? completed : true;
       const completedAtValue = isCompleted
         ? wasAlreadyCompleted && task.completedAt
@@ -198,9 +206,27 @@ export async function POST(request: Request) {
     }
 
     // 2. Anti-farming XP guard:
-    // Do not award flat +75 XP if session duration is trivial (< 10 minutes).
-    // For sessions >= 10 minutes, scale XP proportionally (3 XP/min, capped at 75 XP).
-    const xpToAward = sessionMinutes >= 10 ? Math.min(75, Math.floor(sessionMinutes * 3)) : 0;
+    // - Never re-award XP for completing the same task twice
+    // - Never award XP if session duration is trivial (< 10 minutes)
+    // - Enforce a 5-minute cooldown between unlinked focus session XP rewards
+    // - Scale XP proportionally (3 XP/min, capped at 75 XP)
+    const FOCUS_XP_COOLDOWN_MS = 300_000;
+    let xpToAward =
+      sessionMinutes >= 10 && !taskAlreadyRewarded
+        ? Math.min(75, Math.floor(sessionMinutes * 3))
+        : 0;
+    let alreadyRewarded = taskAlreadyRewarded;
+
+    if (xpToAward > 0 && !cleanTaskId) {
+      const xpCooldown = await checkRateLimit(`user:${user.id}:focus_xp_cooldown`, {
+        limit: 1,
+        windowMs: FOCUS_XP_COOLDOWN_MS,
+      });
+      if (!xpCooldown.allowed) {
+        xpToAward = 0;
+        alreadyRewarded = true;
+      }
+    }
 
     let gamification = null;
     if (xpToAward > 0) {
@@ -221,6 +247,7 @@ export async function POST(request: Request) {
       subjectId: cleanSubjectId,
       task: updatedTask,
       xpAwarded: xpToAward,
+      alreadyRewarded,
       gamification,
     });
   } catch (error) {

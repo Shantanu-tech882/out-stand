@@ -25,6 +25,13 @@ import {
   getTutorGenerationConfig,
   type GenerationCallConfig,
 } from "../prompt-config";
+import {
+  buildDelimitedFeatureContext,
+  validateFlashcardsOutput,
+  validateNoteSummaryOutput,
+  validateQuizQuestionsOutput,
+  wrapUntrustedInput,
+} from "../output-validation";
 
 /**
  * Strips optional markdown fences (```json ... ``` or ``` ... ```) and extracts clean JSON text.
@@ -316,24 +323,20 @@ export class GeminiProvider implements AIProvider {
     });
     const callConfig = getTutorGenerationConfig(this.modelId, mode);
 
-    // Process and normalize messages
-    const systemParts: string[] = [];
+    // Process and normalize messages (ignore untrusted client-injected system roles)
     const rawItems: Array<{ role: "user" | "model"; text: string }> = [];
 
     for (const m of params.messages) {
       if (!m.content || !m.content.trim()) continue;
       const role = m.role as string;
-      if (role === "system") {
-        systemParts.push(m.content.trim());
-      } else if (role === "assistant" || role === "model") {
+      if (role === "assistant" || role === "model") {
         rawItems.push({ role: "model", text: m.content.trim() });
-      } else {
-        rawItems.push({ role: "user", text: m.content.trim() });
+      } else if (role === "user") {
+        rawItems.push({
+          role: "user",
+          text: wrapUntrustedInput("untrusted_student_message", m.content.trim()),
+        });
       }
-    }
-
-    if (systemParts.length > 0) {
-      systemPrompt += `\n\nAdditional Instructions:\n${systemParts.join("\n")}`;
     }
 
     // Merge consecutive messages of the same role so Gemini never rejects non-alternating turns
@@ -386,27 +389,27 @@ export class GeminiProvider implements AIProvider {
   async generateNoteSummary(noteContent: string): Promise<NoteSummaryResult> {
     const systemPrompt = buildNoteSummarySystemPrompt(this.modelId);
     const callConfig = getFeatureGenerationConfig(this.modelId, "summary");
+    const delimitedNote = wrapUntrustedInput(
+      "untrusted_student_note",
+      noteContent.trim().slice(0, 30_000)
+    );
 
     const raw = await this.callGeminiApi(
       systemPrompt,
-      `Note Content:\n${noteContent}`,
+      `Study Note:\n${delimitedNote}`,
       callConfig
     );
     const cleaned = extractJsonText(raw);
+    let parsed: unknown;
     try {
-      const parsed = JSON.parse(cleaned);
-      return {
-        summary: parsed.summary || "Summary unavailable.",
-        keyConcepts: Array.isArray(parsed.keyConcepts) ? parsed.keyConcepts : [],
-        definitions: Array.isArray(parsed.definitions) ? parsed.definitions : [],
-        examTips: Array.isArray(parsed.examTips) ? parsed.examTips : [],
-      };
+      parsed = JSON.parse(cleaned);
     } catch {
       throw new AIProviderError(
         "Failed to parse note summary response as JSON.",
         "JSON_PARSE_ERROR"
       );
     }
+    return validateNoteSummaryOutput(parsed);
   }
 
   async generateQuiz(params: {
@@ -416,13 +419,7 @@ export class GeminiProvider implements AIProvider {
     count?: number;
     difficulty?: string;
   }): Promise<GeneratedQuizQuestion[]> {
-    const contextStr = [
-      params.subjectName && `Subject: ${params.subjectName}`,
-      params.topicName && `Topic: ${params.topicName}`,
-      params.noteContent && `Note Text: ${params.noteContent}`,
-    ]
-      .filter(Boolean)
-      .join("\n");
+    const contextStr = buildDelimitedFeatureContext(params);
 
     const systemPrompt = buildQuizSystemPrompt({
       modelId: this.modelId,
@@ -433,26 +430,20 @@ export class GeminiProvider implements AIProvider {
 
     const raw = await this.callGeminiApi(
       systemPrompt,
-      `Context:\n${contextStr}`,
+      `Study Context:\n${contextStr}`,
       callConfig
     );
     const cleaned = extractJsonText(raw);
+    let parsed: unknown;
     try {
-      const parsed = JSON.parse(cleaned);
-      if (!Array.isArray(parsed)) throw new Error("Expected JSON array");
-      return parsed.map((q) => ({
-        question: q.question || "Question",
-        type: q.type || "MCQ",
-        options: Array.isArray(q.options) ? q.options : [],
-        answer: q.answer || "",
-        explanation: q.explanation || "",
-      }));
+      parsed = JSON.parse(cleaned);
     } catch {
       throw new AIProviderError(
         "Failed to parse quiz response as JSON.",
         "JSON_PARSE_ERROR"
       );
     }
+    return validateQuizQuestionsOutput(parsed);
   }
 
   async generateFlashcards(params: {
@@ -461,13 +452,7 @@ export class GeminiProvider implements AIProvider {
     noteContent?: string;
     count?: number;
   }): Promise<GeneratedFlashcard[]> {
-    const contextStr = [
-      params.subjectName && `Subject: ${params.subjectName}`,
-      params.topicName && `Topic: ${params.topicName}`,
-      params.noteContent && `Note Text: ${params.noteContent}`,
-    ]
-      .filter(Boolean)
-      .join("\n");
+    const contextStr = buildDelimitedFeatureContext(params);
 
     const systemPrompt = buildFlashcardsSystemPrompt({
       modelId: this.modelId,
@@ -477,23 +462,20 @@ export class GeminiProvider implements AIProvider {
 
     const raw = await this.callGeminiApi(
       systemPrompt,
-      `Context:\n${contextStr}`,
+      `Study Context:\n${contextStr}`,
       callConfig
     );
     const cleaned = extractJsonText(raw);
+    let parsed: unknown;
     try {
-      const parsed = JSON.parse(cleaned);
-      if (!Array.isArray(parsed)) throw new Error("Expected JSON array");
-      return parsed.map((c) => ({
-        front: c.front || "Front",
-        back: c.back || "Back",
-      }));
+      parsed = JSON.parse(cleaned);
     } catch {
       throw new AIProviderError(
         "Failed to parse flashcard response as JSON.",
         "JSON_PARSE_ERROR"
       );
     }
+    return validateFlashcardsOutput(parsed);
   }
 
   async generateStudyPlan(context: PlanningContextInput): Promise<AIPlanResponse> {

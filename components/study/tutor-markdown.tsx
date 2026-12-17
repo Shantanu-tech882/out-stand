@@ -74,6 +74,8 @@ export function TutorMarkdown({ content }: TutorMarkdownProps) {
               </a>
             );
           },
+          // Block arbitrary remote markdown image tracking beacons
+          img: () => null,
           pre: ({ children }) => (
             <pre className="my-2 overflow-x-auto rounded-xl border border-white/10 bg-[#0d1117] p-3 text-xs font-mono text-slate-200">
               {children}

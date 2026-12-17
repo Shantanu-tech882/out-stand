@@ -15,17 +15,34 @@ export const VALID_TOPIC_STATUSES = new Set<TopicStatusValue>([
   "COMPLETED",
 ]);
 
+export const MAX_JSON_BODY_BYTES = 256 * 1024;
+
 /**
  * Safely reads a JSON request body as a plain object.
- * Returns HTTP 400 on malformed JSON or non-object payloads.
+ * Returns HTTP 413 on oversized bodies and HTTP 400 on malformed JSON or non-object payloads.
  */
 export async function parseJsonObject(
   request: Request,
-  options?: { allowEmpty?: boolean }
+  options?: { allowEmpty?: boolean; maxBytes?: number }
 ): Promise<
   | { ok: true; data: Record<string, unknown> }
   | { ok: false; response: NextResponse }
 > {
+  const maxBytes = options?.maxBytes ?? MAX_JSON_BODY_BYTES;
+  const contentLengthRaw = request.headers.get("content-length");
+  if (contentLengthRaw) {
+    const declaredLength = Number(contentLengthRaw);
+    if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
+      return {
+        ok: false,
+        response: NextResponse.json(
+          { error: "Request payload too large." },
+          { status: 413 }
+        ),
+      };
+    }
+  }
+
   let rawText = "";
   try {
     rawText = await request.text();
@@ -35,6 +52,16 @@ export async function parseJsonObject(
       response: NextResponse.json(
         { error: "Invalid request body." },
         { status: 400 }
+      ),
+    };
+  }
+
+  if (Buffer.byteLength(rawText, "utf8") > maxBytes) {
+    return {
+      ok: false,
+      response: NextResponse.json(
+        { error: "Request payload too large." },
+        { status: 413 }
       ),
     };
   }

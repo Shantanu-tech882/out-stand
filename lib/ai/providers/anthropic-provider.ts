@@ -25,6 +25,13 @@ import {
   getTutorGenerationConfig,
 } from "../prompt-config";
 import { extractJsonText } from "./gemini-provider";
+import {
+  buildDelimitedFeatureContext,
+  validateFlashcardsOutput,
+  validateNoteSummaryOutput,
+  validateQuizQuestionsOutput,
+  wrapUntrustedInput,
+} from "../output-validation";
 
 export class AnthropicProvider implements AIProvider {
   public readonly modelId: CanonicalAIModelId;
@@ -119,10 +126,15 @@ export class AnthropicProvider implements AIProvider {
     });
     const callConfig = getTutorGenerationConfig(this.modelId, mode);
 
-    const apiMessages = params.messages.map((m) => ({
-      role: m.role,
-      content: m.content,
-    }));
+    const apiMessages = params.messages
+      .filter((m) => m.role === "user" || m.role === "assistant")
+      .map((m) => ({
+        role: m.role as "user" | "assistant",
+        content:
+          m.role === "user"
+            ? wrapUntrustedInput("untrusted_student_message", m.content)
+            : m.content,
+      }));
 
     return this.callMessagesApi(systemPrompt, apiMessages, {
       maxTokens: callConfig.maxOutputTokens,
@@ -134,10 +146,14 @@ export class AnthropicProvider implements AIProvider {
   async generateNoteSummary(noteContent: string): Promise<NoteSummaryResult> {
     const systemPrompt = buildNoteSummarySystemPrompt(this.modelId);
     const callConfig = getFeatureGenerationConfig(this.modelId, "summary");
+    const delimitedNote = wrapUntrustedInput(
+      "untrusted_student_note",
+      noteContent.trim().slice(0, 30_000)
+    );
 
     const raw = await this.callMessagesApi(
       systemPrompt,
-      [{ role: "user", content: `Study Note Content:\n\n${noteContent}` }],
+      [{ role: "user", content: `Study Note:\n${delimitedNote}` }],
       {
         maxTokens: callConfig.maxOutputTokens,
         temperature: callConfig.temperature,
@@ -146,20 +162,16 @@ export class AnthropicProvider implements AIProvider {
     );
 
     const cleaned = extractJsonText(raw);
+    let parsed: unknown;
     try {
-      const parsed = JSON.parse(cleaned);
-      return {
-        summary: parsed.summary || "Summary unavailable.",
-        keyConcepts: Array.isArray(parsed.keyConcepts) ? parsed.keyConcepts : [],
-        definitions: Array.isArray(parsed.definitions) ? parsed.definitions : [],
-        examTips: Array.isArray(parsed.examTips) ? parsed.examTips : [],
-      };
+      parsed = JSON.parse(cleaned);
     } catch {
       throw new AIProviderError(
         "Failed to parse note summary response as JSON.",
         "JSON_PARSE_ERROR"
       );
     }
+    return validateNoteSummaryOutput(parsed);
   }
 
   async generateQuiz(params: {
@@ -169,13 +181,7 @@ export class AnthropicProvider implements AIProvider {
     count?: number;
     difficulty?: string;
   }): Promise<GeneratedQuizQuestion[]> {
-    const contextStr = [
-      params.subjectName && `Subject: ${params.subjectName}`,
-      params.topicName && `Topic: ${params.topicName}`,
-      params.noteContent && `Note Text: ${params.noteContent}`,
-    ]
-      .filter(Boolean)
-      .join("\n");
+    const contextStr = buildDelimitedFeatureContext(params);
 
     const systemPrompt = buildQuizSystemPrompt({
       modelId: this.modelId,
@@ -186,7 +192,7 @@ export class AnthropicProvider implements AIProvider {
 
     const raw = await this.callMessagesApi(
       systemPrompt,
-      [{ role: "user", content: `Context:\n${contextStr}` }],
+      [{ role: "user", content: `Study Context:\n${contextStr}` }],
       {
         maxTokens: callConfig.maxOutputTokens,
         temperature: callConfig.temperature,
@@ -195,22 +201,16 @@ export class AnthropicProvider implements AIProvider {
     );
 
     const cleaned = extractJsonText(raw);
+    let parsed: unknown;
     try {
-      const parsed = JSON.parse(cleaned);
-      if (!Array.isArray(parsed)) throw new Error("Expected JSON array");
-      return parsed.map((q) => ({
-        question: q.question || "Question",
-        type: q.type || "MCQ",
-        options: Array.isArray(q.options) ? q.options : [],
-        answer: q.answer || "",
-        explanation: q.explanation || "",
-      }));
+      parsed = JSON.parse(cleaned);
     } catch {
       throw new AIProviderError(
         "Failed to parse quiz response as JSON.",
         "JSON_PARSE_ERROR"
       );
     }
+    return validateQuizQuestionsOutput(parsed);
   }
 
   async generateFlashcards(params: {
@@ -219,13 +219,7 @@ export class AnthropicProvider implements AIProvider {
     noteContent?: string;
     count?: number;
   }): Promise<GeneratedFlashcard[]> {
-    const contextStr = [
-      params.subjectName && `Subject: ${params.subjectName}`,
-      params.topicName && `Topic: ${params.topicName}`,
-      params.noteContent && `Note Text: ${params.noteContent}`,
-    ]
-      .filter(Boolean)
-      .join("\n");
+    const contextStr = buildDelimitedFeatureContext(params);
 
     const systemPrompt = buildFlashcardsSystemPrompt({
       modelId: this.modelId,
@@ -235,7 +229,7 @@ export class AnthropicProvider implements AIProvider {
 
     const raw = await this.callMessagesApi(
       systemPrompt,
-      [{ role: "user", content: `Context:\n${contextStr}` }],
+      [{ role: "user", content: `Study Context:\n${contextStr}` }],
       {
         maxTokens: callConfig.maxOutputTokens,
         temperature: callConfig.temperature,
@@ -244,19 +238,16 @@ export class AnthropicProvider implements AIProvider {
     );
 
     const cleaned = extractJsonText(raw);
+    let parsed: unknown;
     try {
-      const parsed = JSON.parse(cleaned);
-      if (!Array.isArray(parsed)) throw new Error("Expected JSON array");
-      return parsed.map((c) => ({
-        front: c.front || "Front",
-        back: c.back || "Back",
-      }));
+      parsed = JSON.parse(cleaned);
     } catch {
       throw new AIProviderError(
         "Failed to parse flashcard response as JSON.",
         "JSON_PARSE_ERROR"
       );
     }
+    return validateFlashcardsOutput(parsed);
   }
 
   async generateStudyPlan(context: PlanningContextInput): Promise<AIPlanResponse> {

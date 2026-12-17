@@ -50,6 +50,7 @@ export function getFirebaseAdminConfig(): FirebaseAdminConfig {
 
 let customTokenVerifier: ((token: string, checkRevoked?: boolean) => Promise<DecodedIdToken>) | null = null;
 let customCookieVerifier: ((cookie: string, checkRevoked?: boolean) => Promise<DecodedIdToken>) | null = null;
+let customRefreshTokenRevoker: ((uid: string) => Promise<void>) | null = null;
 
 export function __setTestTokenVerifier(fn: typeof customTokenVerifier) {
   customTokenVerifier = fn;
@@ -57,6 +58,10 @@ export function __setTestTokenVerifier(fn: typeof customTokenVerifier) {
 
 export function __setTestCookieVerifier(fn: typeof customCookieVerifier) {
   customCookieVerifier = fn;
+}
+
+export function __setTestRefreshTokenRevoker(fn: typeof customRefreshTokenRevoker) {
+  customRefreshTokenRevoker = fn;
 }
 
 /**
@@ -174,4 +179,16 @@ export async function getFirebaseUser(uid: string): Promise<UserRecord> {
 export async function getFirebaseUserByEmail(email: string): Promise<UserRecord> {
   const auth = getAdminAuth();
   return auth.getUserByEmail(email);
+}
+
+/**
+ * Revokes all Firebase refresh tokens for a user on logout so stolen session cookies
+ * fail subsequent checkRevoked=true verification immediately.
+ */
+export async function revokeRefreshTokens(uid: string): Promise<void> {
+  if (customRefreshTokenRevoker) {
+    return customRefreshTokenRevoker(uid);
+  }
+  const auth = getAdminAuth();
+  await auth.revokeRefreshTokens(uid);
 }

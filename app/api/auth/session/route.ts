@@ -21,8 +21,14 @@ import {
   isFirebaseAdminConfigured,
   verifyIdToken as defaultVerifyIdToken,
   createSessionCookie as defaultCreateSessionCookie,
+  revokeRefreshTokens as defaultRevokeRefreshTokens,
 } from "@/lib/firebase/admin";
-import { FIREBASE_SESSION_COOKIE_NAME } from "@/lib/firebase/auth-helper";
+import {
+  FIREBASE_SESSION_COOKIE_NAME,
+  getAuthenticatedUser,
+  type AuthHelperOptions,
+} from "@/lib/firebase/auth-helper";
+import { validateSameOrigin } from "@/lib/security/csrf";
 import {
   checkRateLimit,
   createRateLimitResponse,
@@ -42,6 +48,8 @@ export interface SessionRouteOptions {
   ) => Promise<{ uid: string; email?: string | null }>;
   createSessionCookie?: (idToken: string, expiresInMs?: number) => Promise<string>;
   getOnboardingStatus?: (userId: string) => Promise<boolean>;
+  revokeRefreshTokens?: (uid: string) => Promise<void>;
+  authOptions?: AuthHelperOptions;
 }
 
 function extractRequestHostname(request?: Request): string {
@@ -108,6 +116,11 @@ export function isSecureRequest(request?: Request): boolean {
  * Establishes a secure HttpOnly server session from a client Firebase ID token.
  */
 export async function POST(request: Request, options?: SessionRouteOptions) {
+  const csrfCheck = validateSameOrigin(request);
+  if (!csrfCheck.ok) {
+    return csrfCheck.response;
+  }
+
   // 0. Enforce rate limiting: 15 req/min per trusted client IP
   const clientIp = getClientIp(request);
   const rateLimit = await checkRateLimit(
@@ -249,9 +262,14 @@ export async function POST(request: Request, options?: SessionRouteOptions) {
 
 /**
  * DELETE /api/auth/session
- * Destroys the server session cookie on logout.
+ * Revokes Firebase refresh tokens for the active user and clears the server session cookie.
  */
-export async function DELETE(request: Request) {
+export async function DELETE(request: Request, options?: SessionRouteOptions) {
+  const csrfCheck = validateSameOrigin(request);
+  if (!csrfCheck.ok) {
+    return csrfCheck.response;
+  }
+
   const clientIp = getClientIp(request);
   const rateLimit = await checkRateLimit(
     `ip:${clientIp}:auth_delete`,
@@ -259,6 +277,17 @@ export async function DELETE(request: Request) {
   );
   if (!rateLimit.allowed) {
     return createRateLimitResponse(rateLimit);
+  }
+
+  // Revoke server-side refresh tokens when an authenticated user logs out
+  try {
+    const { user } = await getAuthenticatedUser(request, options?.authOptions);
+    if (user?.id && (options?.revokeRefreshTokens || isFirebaseAdminConfigured())) {
+      const revokeFn = options?.revokeRefreshTokens || defaultRevokeRefreshTokens;
+      await revokeFn(user.id);
+    }
+  } catch (err) {
+    console.warn("[DELETE /api/auth/session] Non-fatal token revocation failure:", err);
   }
 
   const response = NextResponse.json(

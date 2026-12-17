@@ -481,7 +481,7 @@ export async function reconcileHeldPayments(
 ) {
   const maxAgeMs = options?.maxAgeMs ?? 15 * 60 * 1000;
   const limit = options?.limit ?? 50;
-  const workerId = options?.workerId ?? "worker_" + Date.now() + "_" + Math.random().toString(36).slice(2, 8);
+  const workerId = options?.workerId ?? "worker_" + Date.now() + "_" + crypto.randomUUID();
   const cutoff = new Date(Date.now() - maxAgeMs);
   const now = new Date();
 

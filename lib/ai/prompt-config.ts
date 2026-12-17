@@ -6,6 +6,10 @@ import {
 } from "./model-registry";
 import { SYSTEM_PROMPT as BASE_PLAN_SYSTEM_PROMPT } from "./prompts";
 import { TUTOR_STRICT_SCOPE_DIRECTIVE } from "./tutor-guardrails";
+import {
+  UNTRUSTED_CONTENT_SECURITY_RULE,
+  wrapUntrustedInput,
+} from "./output-validation";
 
 export type AIFeaturePromptKind = "summary" | "quiz" | "flashcards" | "plan";
 
@@ -176,12 +180,17 @@ export function buildTutorSystemPrompt(params: {
 }): string {
   const canonicalId = resolveCanonicalModelId(params.modelId);
   const depth = normalizeExplanationDepth(params.mode);
-  const subjectContext = params.subjectName ? ` Subject: ${params.subjectName}.` : "";
-  const topicContext = params.topicName ? ` Topic: ${params.topicName}.` : "";
+  const subjectContext = params.subjectName?.trim()
+    ? `\nTarget Subject Context:\n${wrapUntrustedInput("untrusted_student_subject", params.subjectName.trim().slice(0, 200))}`
+    : "";
+  const topicContext = params.topicName?.trim()
+    ? `\nTarget Topic Context:\n${wrapUntrustedInput("untrusted_student_topic", params.topicName.trim().slice(0, 300))}`
+    : "";
 
   return [
     `You are the OUT-STAND AI Tutor, a dedicated university study assistant.${subjectContext}${topicContext}`,
     TUTOR_STRICT_SCOPE_DIRECTIVE,
+    UNTRUSTED_CONTENT_SECURITY_RULE,
     TUTOR_DEPTH_INSTRUCTIONS[depth],
     TUTOR_MODEL_QUALITY_DIRECTIVES[canonicalId],
     `Format responses cleanly in Markdown with clear headings and bullet points where helpful.`,
@@ -198,6 +207,7 @@ export function buildNoteSummarySystemPrompt(modelId?: string): string {
   const canonicalId = resolveCanonicalModelId(modelId);
   return `You are an expert academic study assistant. Summarize the user's study note into structured JSON.
 ${NOTE_SUMMARY_TIER_GUIDANCE[canonicalId]}
+${UNTRUSTED_CONTENT_SECURITY_RULE}
 
 Return ONLY valid raw JSON matching this exact structure (no markdown fences or commentary):
 {
@@ -225,6 +235,7 @@ export function buildQuizSystemPrompt(params: {
 
   return `Generate a ${count}-question study quiz (${difficulty} difficulty).
 ${QUIZ_TIER_GUIDANCE[canonicalId]}
+${UNTRUSTED_CONTENT_SECURITY_RULE}
 
 Return ONLY a valid raw JSON array (no markdown fences or extra text):
 [
@@ -253,6 +264,7 @@ export function buildFlashcardsSystemPrompt(params: {
 
   return `Generate ${count} revision flashcards.
 ${FLASHCARDS_TIER_GUIDANCE[canonicalId]}
+${UNTRUSTED_CONTENT_SECURITY_RULE}
 
 Return ONLY a valid raw JSON array (no markdown fences or extra text):
 [

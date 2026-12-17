@@ -7,7 +7,20 @@ import {
   GeneratedFlashcard,
 } from "./types";
 import type { PlanningContextInput } from "../prompts";
-import { buildTutorSystemPrompt } from "../prompt-config";
+import {
+  buildFlashcardsSystemPrompt,
+  buildNoteSummarySystemPrompt,
+  buildQuizSystemPrompt,
+  buildTutorSystemPrompt,
+} from "../prompt-config";
+import {
+  buildDelimitedFeatureContext,
+  validateFlashcardsOutput,
+  validateNoteSummaryOutput,
+  validateQuizQuestionsOutput,
+  wrapUntrustedInput,
+} from "../output-validation";
+import { extractJsonText } from "./gemini-provider";
 import type { AIPlanResponse } from "../../validations/ai-plan";
 import { getModelDefinition, type AIModelDefinition } from "@smartstudy/shared";
 
@@ -105,38 +118,41 @@ export class NvidiaNimProvider implements AIProvider {
       topicName: params.topicName,
     });
 
-    return this.callChatCompletions(systemPrompt, params.messages);
+    const sanitizedMessages = params.messages
+      .filter((m) => m.role === "user" || m.role === "assistant")
+      .map((m) => ({
+        role: m.role,
+        content:
+          m.role === "user"
+            ? wrapUntrustedInput("untrusted_student_message", m.content)
+            : m.content,
+      }));
+
+    return this.callChatCompletions(systemPrompt, sanitizedMessages);
   }
 
   async generateNoteSummary(noteContent: string): Promise<NoteSummaryResult> {
-    const systemPrompt = `You are an expert study assistant. Summarize the user's study note into structured JSON.
-Return ONLY valid JSON with no markdown tags matching this exact structure:
-{
-  "summary": "Concise 2-3 sentence overview.",
-  "keyConcepts": ["Concept 1", "Concept 2"],
-  "definitions": [{"term": "Term 1", "definition": "Definition 1"}],
-  "examTips": ["Important tip for exam"]
-}`;
+    const systemPrompt = buildNoteSummarySystemPrompt("fast");
+    const delimitedNote = wrapUntrustedInput(
+      "untrusted_student_note",
+      noteContent.trim().slice(0, 30_000)
+    );
 
     const raw = await this.callChatCompletions(systemPrompt, [
-      { role: "user", content: `Study Note Content:\n\n${noteContent}` },
+      { role: "user", content: `Study Note:\n${delimitedNote}` },
     ]);
 
-    const cleaned = raw.replace(/^```json\s*/, "").replace(/\s*```$/, "");
+    const cleaned = extractJsonText(raw);
+    let parsed: unknown;
     try {
-      const parsed = JSON.parse(cleaned);
-      return {
-        summary: parsed.summary || "Summary unavailable.",
-        keyConcepts: Array.isArray(parsed.keyConcepts) ? parsed.keyConcepts : [],
-        definitions: Array.isArray(parsed.definitions) ? parsed.definitions : [],
-        examTips: Array.isArray(parsed.examTips) ? parsed.examTips : [],
-      };
+      parsed = JSON.parse(cleaned);
     } catch {
       throw new AIProviderError(
         "Failed to parse note summary response as JSON.",
         "JSON_PARSE_ERROR"
       );
     }
+    return validateNoteSummaryOutput(parsed);
   }
 
   async generateQuiz(params: {
@@ -146,49 +162,28 @@ Return ONLY valid JSON with no markdown tags matching this exact structure:
     count?: number;
     difficulty?: string;
   }): Promise<GeneratedQuizQuestion[]> {
-    const count = params.count || 5;
-    const difficulty = params.difficulty || "MEDIUM";
-    const contextStr = [
-      params.subjectName && `Subject: ${params.subjectName}`,
-      params.topicName && `Topic: ${params.topicName}`,
-      params.noteContent && `Note Text: ${params.noteContent}`,
-    ]
-      .filter(Boolean)
-      .join("\n");
-
-    const systemPrompt = `Generate a ${count}-question study quiz (${difficulty} difficulty).
-Return ONLY valid JSON array with no extra markdown text:
-[
-  {
-    "question": "Question text?",
-    "type": "MCQ",
-    "options": ["Option A", "Option B", "Option C", "Option D"],
-    "answer": "Option A",
-    "explanation": "Explanation of why this is correct."
-  }
-]`;
+    const contextStr = buildDelimitedFeatureContext(params);
+    const systemPrompt = buildQuizSystemPrompt({
+      modelId: "fast",
+      count: params.count,
+      difficulty: params.difficulty,
+    });
 
     const raw = await this.callChatCompletions(systemPrompt, [
-      { role: "user", content: `Context:\n${contextStr}` },
+      { role: "user", content: `Study Context:\n${contextStr}` },
     ]);
 
-    const cleaned = raw.replace(/^```json\s*/, "").replace(/\s*```$/, "");
+    const cleaned = extractJsonText(raw);
+    let parsed: unknown;
     try {
-      const parsed = JSON.parse(cleaned);
-      if (!Array.isArray(parsed)) throw new Error("Expected JSON array");
-      return parsed.map((q) => ({
-        question: q.question || "Question",
-        type: q.type || "MCQ",
-        options: Array.isArray(q.options) ? q.options : [],
-        answer: q.answer || "",
-        explanation: q.explanation || "",
-      }));
+      parsed = JSON.parse(cleaned);
     } catch {
       throw new AIProviderError(
         "Failed to parse quiz response as JSON.",
         "JSON_PARSE_ERROR"
       );
     }
+    return validateQuizQuestionsOutput(parsed);
   }
 
   async generateFlashcards(params: {
@@ -197,39 +192,27 @@ Return ONLY valid JSON array with no extra markdown text:
     noteContent?: string;
     count?: number;
   }): Promise<GeneratedFlashcard[]> {
-    const count = params.count || 5;
-    const contextStr = [
-      params.subjectName && `Subject: ${params.subjectName}`,
-      params.topicName && `Topic: ${params.topicName}`,
-      params.noteContent && `Note Text: ${params.noteContent}`,
-    ]
-      .filter(Boolean)
-      .join("\n");
-
-    const systemPrompt = `Generate ${count} revision flashcards (front prompt/question, back concise answer).
-Return ONLY valid JSON array with no extra text:
-[
-  { "front": "Concept/Question", "back": "Clear concise answer" }
-]`;
+    const contextStr = buildDelimitedFeatureContext(params);
+    const systemPrompt = buildFlashcardsSystemPrompt({
+      modelId: "fast",
+      count: params.count,
+    });
 
     const raw = await this.callChatCompletions(systemPrompt, [
-      { role: "user", content: `Context:\n${contextStr}` },
+      { role: "user", content: `Study Context:\n${contextStr}` },
     ]);
 
-    const cleaned = raw.replace(/^```json\s*/, "").replace(/\s*```$/, "");
+    const cleaned = extractJsonText(raw);
+    let parsed: unknown;
     try {
-      const parsed = JSON.parse(cleaned);
-      if (!Array.isArray(parsed)) throw new Error("Expected JSON array");
-      return parsed.map((c) => ({
-        front: c.front || "Front",
-        back: c.back || "Back",
-      }));
+      parsed = JSON.parse(cleaned);
     } catch {
       throw new AIProviderError(
         "Failed to parse flashcard response as JSON.",
         "JSON_PARSE_ERROR"
       );
     }
+    return validateFlashcardsOutput(parsed);
   }
 
   async generateStudyPlan(context: PlanningContextInput): Promise<AIPlanResponse> {

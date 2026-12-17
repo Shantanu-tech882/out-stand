@@ -126,7 +126,7 @@ export async function POST(request: Request) {
     const questionsData = await provider.generateQuiz({
       subjectName,
       topicName,
-      noteContent,
+      noteContent: noteContent ? noteContent.slice(0, 30_000) : noteContent,
       count,
       difficulty,
     });

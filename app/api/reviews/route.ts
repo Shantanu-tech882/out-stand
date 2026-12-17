@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
+import { REVIEW_IDEMPOTENCY_WINDOW_MS } from "@smartstudy/shared";
 import { getAuthenticatedUser } from "@/lib/firebase/auth-helper";
 import { prisma } from "@/lib/prisma";
 import { calculateNextReviewDate } from "@/lib/spaced-repetition";
+import { validateSameOrigin } from "@/lib/security/csrf";
 import { getFirebaseDataConnectContext } from "@/lib/firebase/data-connect";
 import {
   getFirebaseReviewsForApi,
@@ -77,6 +79,11 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
+    const csrf = validateSameOrigin(request);
+    if (!csrf.ok) {
+      return csrf.response;
+    }
+
     const { user } = await getAuthenticatedUser(request);
 
     if (!user) {
@@ -132,11 +139,25 @@ export async function POST(request: Request) {
     }
 
     const now = new Date();
+    if (
+      topic.lastReviewedAt &&
+      now.getTime() - topic.lastReviewedAt.getTime() < REVIEW_IDEMPOTENCY_WINDOW_MS
+    ) {
+      return NextResponse.json({
+        success: true,
+        topic,
+        idempotent: true,
+      });
+    }
+
     const nextStage = Math.min(5, (topic.reviewStage || 0) + 1);
     const nextReviewAt = calculateNextReviewDate(now, nextStage);
 
-    const updatedTopic = await prisma.topic.update({
-      where: { id: topic.id },
+    const updated = await prisma.topic.updateMany({
+      where: {
+        id: topic.id,
+        updatedAt: topic.updatedAt,
+      },
       data: {
         reviewStage: nextStage,
         lastReviewedAt: now,
@@ -145,7 +166,32 @@ export async function POST(request: Request) {
       },
     });
 
-    return NextResponse.json({ success: true, topic: updatedTopic });
+    if (updated.count === 0) {
+      const latestTopic = await prisma.topic.findUnique({
+        where: { id: topic.id },
+      });
+      return NextResponse.json({
+        success: true,
+        topic: latestTopic || topic,
+        idempotent: true,
+      });
+    }
+
+    const updatedTopic = await prisma.topic.findUnique({
+      where: { id: topic.id },
+    });
+
+    return NextResponse.json({
+      success: true,
+      topic:
+        updatedTopic || {
+          ...topic,
+          reviewStage: nextStage,
+          lastReviewedAt: now,
+          nextReviewAt,
+          status: nextStage >= 4 ? "COMPLETED" : topic.status,
+        },
+    });
   } catch (error) {
     console.error("Error updating review:", error);
     return NextResponse.json(

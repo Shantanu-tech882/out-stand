@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAuthenticatedUser } from "@/lib/firebase/auth-helper";
 import { verifyAndProcessPayment } from "@/lib/billing/payment-service";
+import { validateSameOrigin } from "@/lib/security/csrf";
 import {
   isPaymentsEnabled,
   PAYMENTS_UNAVAILABLE_CODE,
@@ -16,6 +17,11 @@ export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   try {
+    const csrf = validateSameOrigin(request);
+    if (!csrf.ok) {
+      return csrf.response;
+    }
+
     const { user } = await getAuthenticatedUser(request);
 
     if (!user) {

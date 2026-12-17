@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { FIREBASE_SESSION_COOKIE_NAME } from "./auth-constants";
+import { validateSameOrigin } from "@/lib/security/csrf";
 
 /**
  * Firebase-only Next.js middleware session guard.
@@ -36,6 +37,13 @@ export async function updateSession(request: NextRequest) {
     request.cookies.get(FIREBASE_SESSION_COOKIE_NAME)?.value
   );
   const { pathname } = request.nextUrl;
+
+  if (isPathMatchingPrefix(pathname, "/api")) {
+    const csrfCheck = validateSameOrigin(request);
+    if (!csrfCheck.ok) {
+      return csrfCheck.response;
+    }
+  }
 
   const isProtectedAppRoute = PROTECTED_APP_ROUTES.some((route) =>
     isPathMatchingPrefix(pathname, route)

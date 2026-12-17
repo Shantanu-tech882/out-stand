@@ -289,12 +289,16 @@ export function getClientIp(request: Request): string {
     if (sanitized) return sanitized;
   }
 
-  // 4. Standard X-Forwarded-For header (take leftmost IP in proxy chain)
+  // 4. Standard X-Forwarded-For header (take rightmost valid IP appended by proxy)
   const forwardedFor = headers.get("x-forwarded-for");
   if (forwardedFor) {
-    const firstIp = forwardedFor.split(",")[0].trim();
-    const sanitized = sanitizeIp(firstIp);
-    if (sanitized) return sanitized;
+    const parts = forwardedFor.split(",");
+    for (let i = parts.length - 1; i >= 0; i -= 1) {
+      const candidate = parts[i]?.trim();
+      if (!candidate) continue;
+      const sanitized = sanitizeIp(candidate);
+      if (sanitized) return sanitized;
+    }
   }
 
   // Safe fallback
