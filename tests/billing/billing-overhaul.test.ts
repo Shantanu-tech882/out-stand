@@ -17,15 +17,6 @@ import {
   CREDIT_PACKS,
   SubscriptionTier,
 } from "@smartstudy/shared";
-import {
-  addOneMonth,
-  subtractOneMonth,
-  getBillingCycleBoundaries,
-  getUserSubscription,
-  setUserSubscriptionTier,
-  addPurchasedCredits,
-} from "@/lib/ai/subscription-engine";
-import { createPaymentOrder } from "@/lib/billing/payment-service";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // In-Memory Mock Database for ACID Serializable Emulation
@@ -223,12 +214,10 @@ const mockDb: any = {
       }
       return null;
     },
+    findFirst: async () => null,
   },
   $transaction: async (cb: any) => cb(mockDb),
 };
-
-// Set in-memory mock before importing services
-(globalThis as any).prisma = mockDb;
 
 // Test helper
 let testsPassed = 0;
@@ -246,6 +235,20 @@ async function test(title: string, fn: () => Promise<void>) {
 }
 
 async function runAll() {
+  const prevPrisma = (globalThis as any).prisma;
+  (globalThis as any).prisma = mockDb;
+
+  const {
+    addOneMonth,
+    subtractOneMonth,
+    getBillingCycleBoundaries,
+    getUserSubscription,
+    setUserSubscriptionTier,
+    addPurchasedCredits,
+  } = await import("@/lib/ai/subscription-engine");
+  const { createPaymentOrder } = await import("@/lib/billing/payment-service");
+
+  try {
   console.log("================================================================================");
   console.log("SMARTSTUDY AI — BILLING & SUBSCRIPTION OVERHAUL TEST SUITE");
   console.log("================================================================================");
@@ -532,6 +535,10 @@ async function runAll() {
   });
 
   await test("5.3 Razorpay Order Creation: Exact paise calculation for plans and top-up packs", async () => {
+    const prevKeyId = process.env.RAZORPAY_KEY_ID;
+    const prevKeySecret = process.env.RAZORPAY_KEY_SECRET;
+    const prevFetch = global.fetch;
+
     process.env.RAZORPAY_KEY_ID = "rzp_test_valid_key";
     process.env.RAZORPAY_KEY_SECRET = "rzp_test_valid_secret";
 
@@ -549,46 +556,54 @@ async function runAll() {
       return { ok: false } as Response;
     }) as any;
 
-    // 1. PRO Subscription Order
-    const proOrder = await createPaymentOrder({
-      userId: "order_user_pro",
-      type: "SUBSCRIPTION",
-      tier: "PRO",
-    });
-    assert.equal(proOrder.amount, 399);
-    assert.equal(proOrder.credits, 500);
-    const lastProRzp = capturedRzpOrders[capturedRzpOrders.length - 1];
-    assert.equal(lastProRzp.amount, 39900, "PRO order must send exactly 39,900 paise to Razorpay");
-
-    // 2. ULTRA Subscription Order
-    const ultraOrder = await createPaymentOrder({
-      userId: "order_user_ultra",
-      type: "SUBSCRIPTION",
-      tier: "ULTRA",
-    });
-    assert.equal(ultraOrder.amount, 899);
-    assert.equal(ultraOrder.credits, 1000);
-    const lastUltraRzp = capturedRzpOrders[capturedRzpOrders.length - 1];
-    assert.equal(lastUltraRzp.amount, 89900, "ULTRA order must send exactly 89,900 paise to Razorpay");
-
-    // 3. Quick Top-Up Packs (all 4 packs)
-    const packExpected = [
-      { id: "pack-50", priceInr: 100, paise: 10000, credits: 50 },
-      { id: "pack-100", priceInr: 200, paise: 20000, credits: 100 },
-      { id: "pack-200", priceInr: 350, paise: 35000, credits: 200 },
-      { id: "pack-500", priceInr: 800, paise: 80000, credits: 500 },
-    ];
-
-    for (const p of packExpected) {
-      const order = await createPaymentOrder({
-        userId: "order_user_pack",
-        type: "CREDIT_PACK",
-        creditPackId: p.id,
+    try {
+      // 1. PRO Subscription Order
+      const proOrder = await createPaymentOrder({
+        userId: "order_user_pro",
+        type: "SUBSCRIPTION",
+        tier: "PRO",
       });
-      assert.equal(order.amount, p.priceInr);
-      assert.equal(order.credits, p.credits);
-      const lastPackRzp = capturedRzpOrders[capturedRzpOrders.length - 1];
-      assert.equal(lastPackRzp.amount, p.paise, `${p.id} must send exactly ${p.paise} paise to Razorpay`);
+      assert.equal(proOrder.amount, 399);
+      assert.equal(proOrder.credits, 500);
+      const lastProRzp = capturedRzpOrders[capturedRzpOrders.length - 1];
+      assert.equal(lastProRzp.amount, 39900, "PRO order must send exactly 39,900 paise to Razorpay");
+
+      // 2. ULTRA Subscription Order
+      const ultraOrder = await createPaymentOrder({
+        userId: "order_user_ultra",
+        type: "SUBSCRIPTION",
+        tier: "ULTRA",
+      });
+      assert.equal(ultraOrder.amount, 899);
+      assert.equal(ultraOrder.credits, 1000);
+      const lastUltraRzp = capturedRzpOrders[capturedRzpOrders.length - 1];
+      assert.equal(lastUltraRzp.amount, 89900, "ULTRA order must send exactly 89,900 paise to Razorpay");
+
+      // 3. Quick Top-Up Packs (all 4 packs)
+      const packExpected = [
+        { id: "pack-50", priceInr: 100, paise: 10000, credits: 50 },
+        { id: "pack-100", priceInr: 200, paise: 20000, credits: 100 },
+        { id: "pack-200", priceInr: 350, paise: 35000, credits: 200 },
+        { id: "pack-500", priceInr: 800, paise: 80000, credits: 500 },
+      ];
+
+      for (const p of packExpected) {
+        const order = await createPaymentOrder({
+          userId: "order_user_pack",
+          type: "CREDIT_PACK",
+          creditPackId: p.id,
+        });
+        assert.equal(order.amount, p.priceInr);
+        assert.equal(order.credits, p.credits);
+        const lastPackRzp = capturedRzpOrders[capturedRzpOrders.length - 1];
+        assert.equal(lastPackRzp.amount, p.paise, `${p.id} must send exactly ${p.paise} paise to Razorpay`);
+      }
+    } finally {
+      global.fetch = prevFetch;
+      if (prevKeyId === undefined) delete process.env.RAZORPAY_KEY_ID;
+      else process.env.RAZORPAY_KEY_ID = prevKeyId;
+      if (prevKeySecret === undefined) delete process.env.RAZORPAY_KEY_SECRET;
+      else process.env.RAZORPAY_KEY_SECRET = prevKeySecret;
     }
   });
 
@@ -596,6 +611,9 @@ async function runAll() {
   console.log("================================================================================");
   console.log(`ALL ${testsPassed} BILLING & SUBSCRIPTION OVERHAUL TESTS PASSED SUCCESSFULLY!`);
   console.log("================================================================================");
+  } finally {
+    (globalThis as any).prisma = prevPrisma;
+  }
 }
 
 runAll().catch((err) => {

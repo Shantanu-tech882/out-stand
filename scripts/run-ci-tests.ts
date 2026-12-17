@@ -96,8 +96,18 @@ function main(): void {
     } else {
       failedSuites.push({ path: suite.relativePath, status: result.status });
       console.error(`  FAIL (${elapsedSec}s, exit=${result.status ?? "signal"}): ${suite.relativePath}`);
-      if (result.stdout) console.error(result.stdout.trimEnd());
-      if (result.stderr) console.error(result.stderr.trimEnd());
+      if (result.error) {
+        console.error(`  --- spawn error (${suite.relativePath}) ---`);
+        console.error(result.error);
+      }
+      if (result.stdout && result.stdout.trim()) {
+        console.error(`  --- stdout (${suite.relativePath}) ---`);
+        console.error(result.stdout.trimEnd());
+      }
+      if (result.stderr && result.stderr.trim()) {
+        console.error(`  --- stderr (${suite.relativePath}) ---`);
+        console.error(result.stderr.trimEnd());
+      }
     }
   }
 
