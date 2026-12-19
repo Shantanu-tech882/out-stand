@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import { ThemeProvider } from "@/components/providers/theme-provider";
 import { PwaProvider } from "@/components/providers/pwa-provider";
+import { Analytics } from "@vercel/analytics/next";
+import { SpeedInsights } from "@vercel/speed-insights/next";
 import "./globals.css";
 import "material-symbols/outlined.css";
 import "katex/dist/katex.min.css";
@@ -21,6 +23,9 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
+  metadataBase: new URL(
+    process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://out-stand.vercel.app"
+  ),
   title: {
     default: "OUT-STAND — Personalized Study Planner",
     template: "%s | OUT-STAND",
@@ -29,6 +34,7 @@ export const metadata: Metadata = {
   description:
     "AI-powered personalized study planner for college and university students. Organize subjects, track progress, and optimize your study schedule.",
   openGraph: {
+    url: "/",
     title: "OUT-STAND — Personalized Study Planner",
     description:
       "AI-powered personalized study planner for college and university students. Organize subjects, track progress, and optimize your study schedule.",
@@ -71,6 +77,8 @@ export default function RootLayout({
         >
           <PwaProvider>{children}</PwaProvider>
         </ThemeProvider>
+        <Analytics />
+        <SpeedInsights />
       </body>
     </html>
   );
