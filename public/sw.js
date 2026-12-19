@@ -1,70 +1,129 @@
-const CACHE_NAME = "outstand-v3";
-const STATIC_ASSETS = ["/", "/offline", "/icon.svg"];
+const CACHE_NAME = "outstand-v4";
+
+const STATIC_PRECACHE_ASSETS = [
+  "/offline",
+  "/icon.svg",
+  "/manifest.webmanifest",
+  "/apple-touch-icon.png",
+  "/icon-192.png",
+  "/icon-512.png",
+  "/icon-maskable-512.png",
+];
+
+const BYPASS_ROUTE_PREFIXES = [
+  "/api",
+  "/__/auth",
+  "/login",
+  "/signup",
+  "/forgot-password",
+  "/reset-password",
+  "/onboarding",
+];
+
+function matchesPrefix(pathname, prefix) {
+  return pathname === prefix || pathname.startsWith(`${prefix}/`);
+}
+
+function isStaticAssetRequest(pathname) {
+  // Never cache webpack runtime chunks — they change on every compilation.
+  if (pathname.startsWith("/_next/static/") && pathname.includes("webpack")) {
+    return false;
+  }
+
+  if (pathname.startsWith("/_next/static/")) {
+    return true;
+  }
+
+  return (
+    pathname === "/offline" ||
+    pathname === "/manifest.webmanifest" ||
+    pathname === "/icon.svg" ||
+    pathname === "/favicon.ico" ||
+    pathname === "/apple-touch-icon.png" ||
+    pathname === "/icon-192.png" ||
+    pathname === "/icon-512.png" ||
+    pathname === "/icon-maskable-512.png"
+  );
+}
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(STATIC_ASSETS);
-    })
+    caches
+      .open(CACHE_NAME)
+      .then((cache) => cache.addAll(STATIC_PRECACHE_ASSETS))
+      .then(() => self.skipWaiting())
   );
-  self.skipWaiting();
 });
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
-    caches.keys().then((keys) => {
-      return Promise.all(
-        keys
-          .filter((key) => key !== CACHE_NAME)
-          .map((key) => caches.delete(key))
-      );
-    })
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter((key) => key !== CACHE_NAME)
+            .map((key) => caches.delete(key))
+        )
+      )
+      .then(() => self.clients.claim())
   );
-  self.clients.claim();
 });
 
 self.addEventListener("fetch", (event) => {
   const { request } = event;
-  const url = new URL(request.url);
 
-  // CRITICAL SECURITY RULE: NEVER CACHE API REQUESTS OR NON-GET REQUESTS
-  if (url.pathname.startsWith("/api/") || request.method !== "GET") {
+  // 1. Bypass all non-GET requests
+  if (request.method !== "GET") {
     return;
   }
 
-  // Network-First for HTML navigation requests
+  let url;
+  try {
+    url = new URL(request.url);
+  } catch {
+    return;
+  }
+
+  // 2. Bypass all cross-origin requests (Google OAuth, Firebase Identity/Token endpoints, etc.)
+  if (url.origin !== self.location.origin) {
+    return;
+  }
+
+  // 3. Bypass /api/*, /__/auth/*, and auth/account routes
+  if (BYPASS_ROUTE_PREFIXES.some((prefix) => matchesPrefix(url.pathname, prefix))) {
+    return;
+  }
+
+  // 4. Network-first for document navigations; never cache dynamic HTML pages
   if (request.mode === "navigate") {
     event.respondWith(
-      fetch(request).catch(() => {
-        return caches.match("/offline") || caches.match("/");
+      fetch(request).catch(async () => {
+        const offlineFallback = await caches.match("/offline");
+        return offlineFallback || Response.error();
       })
     );
     return;
   }
 
-  // Cache-First for static assets (scripts, styles, images, fonts)
-  // Never cache webpack runtime chunks — they change on every recompilation
-  // and a stale webpack.js causes "Cannot read properties of undefined (reading 'call')"
-  if (url.pathname.startsWith("/_next/static/") && url.pathname.includes("webpack")) {
-    return; // let the network handle webpack runtime chunks directly
-  }
-  if (
-    url.pathname.startsWith("/_next/static/") ||
-    url.pathname.endsWith(".png") ||
-    url.pathname.endsWith(".ico") ||
-    url.pathname.endsWith(".css") ||
-    url.hostname.includes("googleapis.com") ||
-    url.hostname.includes("gstatic.com")
-  ) {
+  // 5. Cache-first strictly for same-origin static assets (/_next/static/*, /offline, icons, manifest)
+  if (isStaticAssetRequest(url.pathname)) {
     event.respondWith(
       caches.match(request).then((cachedResponse) => {
-        if (cachedResponse) return cachedResponse;
+        if (cachedResponse) {
+          return cachedResponse;
+        }
         return fetch(request).then((networkResponse) => {
-          if (networkResponse && networkResponse.status === 200) {
+          if (
+            networkResponse &&
+            networkResponse.status === 200 &&
+            networkResponse.type === "basic"
+          ) {
             const responseToCache = networkResponse.clone();
-            caches.open(CACHE_NAME).then((cache) => {
-              cache.put(request, responseToCache);
-            });
+            caches
+              .open(CACHE_NAME)
+              .then((cache) => cache.put(request, responseToCache))
+              .catch(() => {});
           }
           return networkResponse;
         });
