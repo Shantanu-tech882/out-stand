@@ -72,6 +72,9 @@
     "typescript": "^5"
   },
   "overrides": {
-    "katex": "0.19.1"
+    "katex": "0.19.1",
+    "jwks-rsa": {
+      "jose": "5.10.0"
+    }
   }
 }
