@@ -18,6 +18,7 @@ import { AvatarPickerModal } from "@/components/ui/avatar-picker-modal";
 import { clearNotificationCache } from "@/components/layout/notification-center";
 import { clearUserDataCache } from "@/components/providers/user-data-provider";
 import { isPaymentsEnabled } from "@/lib/billing/payments-config";
+import { performClientLogout } from "@/lib/auth/client-logout";
 import {
   getStoredAvatar,
   getStoredAvatarSync,
@@ -36,6 +37,7 @@ export default function SettingsPage() {
   const [avatar, setAvatar] = useState<string | null>(null);
   const [isAvatarModalOpen, setIsAvatarModalOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [logoutError, setLogoutError] = useState<string | null>(null);
   const [isScheduleModalOpen, setIsScheduleModalOpen] = useState(false);
 
   useEffect(() => {
@@ -86,22 +88,27 @@ export default function SettingsPage() {
   }, [userId]);
 
   const handleSignOut = async () => {
+    setLogoutError(null);
     setLoggingOut(true);
-    clearNotificationCache();
-    clearUserDataCache();
 
-    // 1. Destroy server session cookie (__session)
-    try {
-      await fetch("/api/auth/session", { method: "DELETE" });
-    } catch {}
+    const result = await performClientLogout({
+      clearCaches: () => {
+        clearNotificationCache();
+        clearUserDataCache();
+      },
+      signOutFirebase: async () => {
+        if (isFirebaseClientConfigured()) {
+          const auth = getFirebaseAuth();
+          await firebaseSignOut(auth);
+        }
+      },
+    });
 
-    // 2. Sign out Firebase client if configured
-    try {
-      if (isFirebaseClientConfigured()) {
-        const auth = getFirebaseAuth();
-        await firebaseSignOut(auth);
-      }
-    } catch {}
+    if (!result.ok) {
+      setLogoutError(result.error);
+      setLoggingOut(false);
+      return;
+    }
 
     router.push("/login");
     router.refresh();
@@ -282,6 +289,14 @@ export default function SettingsPage() {
               {loggingOut ? "Signing out..." : "Sign Out"}
             </Button>
           </div>
+          {logoutError && (
+            <p
+              role="alert"
+              className="mt-3 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-400"
+            >
+              {logoutError}
+            </p>
+          )}
         </Card>
       </div>
 

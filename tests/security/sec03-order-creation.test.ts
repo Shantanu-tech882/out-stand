@@ -261,7 +261,7 @@ async function main() {
             }),
           } as Response;
         }
-        return context.originalFetch(url, init);
+        throw new Error(`Unmocked external fetch blocked in test: ${urlStr}`);
       }) as typeof global.fetch;
 
       const result = await createPaymentOrder({
@@ -328,7 +328,7 @@ async function main() {
             }),
           } as Response;
         }
-        return context.originalFetch(url, init);
+        throw new Error(`Unmocked external fetch blocked in test: ${urlStr}`);
       }) as typeof global.fetch;
 
       const ultraUserId = createTestUserId("ultra_order");
@@ -378,7 +378,7 @@ async function main() {
               }),
             } as Response;
           }
-          return context.originalFetch(url, init);
+          throw new Error(`Unmocked external fetch blocked in test: ${urlStr}`);
         }) as typeof global.fetch;
 
         const result = await createPaymentOrder({
@@ -451,7 +451,7 @@ async function main() {
             }),
           } as Response;
         }
-        return context.originalFetch(url);
+        throw new Error(`Unmocked external fetch blocked in test: ${urlStr}`);
       }) as typeof global.fetch;
 
       await assert.rejects(
@@ -489,7 +489,7 @@ async function main() {
           abortErr.name = "AbortError";
           throw abortErr;
         }
-        return context.originalFetch(url);
+        throw new Error(`Unmocked external fetch blocked in test: ${urlStr}`);
       }) as typeof global.fetch;
 
       await assert.rejects(
@@ -529,7 +529,7 @@ async function main() {
             json: async () => ({ id: "invalid_id_format" }), // missing "order_" prefix
           } as Response;
         }
-        return context.originalFetch(url);
+        throw new Error(`Unmocked external fetch blocked in test: ${urlStr}`);
       }) as typeof global.fetch;
 
       await assert.rejects(

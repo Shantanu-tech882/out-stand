@@ -97,7 +97,7 @@ function mockRazorpayAPI(response: any) {
         json: async () => response.data,
       } as Response;
     }
-    return context.originalFetch(url);
+    throw new Error(`Unmocked external fetch blocked in test: ${urlString}`);
   }) as typeof global.fetch;
 }
 
@@ -120,7 +120,7 @@ function mockRazorpayAPIError(errorType: "network" | "timeout" | "http_500") {
         } as Response;
       }
     }
-    return context.originalFetch(url);
+    throw new Error(`Unmocked external fetch blocked in test: ${urlString}`);
   }) as typeof global.fetch;
 }
 

@@ -39,7 +39,7 @@ export async function POST(request: Request) {
     }
 
     const rateLimit = await checkRateLimit(
-      `user:${user.id}`,
+      `user:${user.id}:billing_verify_payment`,
       RATE_LIMIT_POLICIES.BILLING_VERIFY_PAYMENT
     );
     if (!rateLimit.allowed) {

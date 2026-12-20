@@ -40,7 +40,7 @@ export async function POST(request: Request) {
     }
 
     const rateLimit = await checkRateLimit(
-      `user:${user.id}`,
+      `user:${user.id}:billing_create_order`,
       RATE_LIMIT_POLICIES.BILLING_CREATE_ORDER
     );
     if (!rateLimit.allowed) {

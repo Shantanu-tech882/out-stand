@@ -87,7 +87,7 @@ function mockRazorpayPaymentAPI(
         }),
       } as Response;
     }
-    return context.originalFetch(url);
+    throw new Error(`Unmocked external fetch blocked in test: ${urlString}`);
   }) as typeof global.fetch;
 }
 

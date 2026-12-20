@@ -124,7 +124,7 @@ export async function POST(request: Request, options?: SessionRouteOptions) {
   // 0. Enforce rate limiting: 15 req/min per trusted client IP
   const clientIp = getClientIp(request);
   const rateLimit = await checkRateLimit(
-    `ip:${clientIp}`,
+    `ip:${clientIp}:auth_session`,
     RATE_LIMIT_POLICIES.AUTH_SESSION
   );
   if (!rateLimit.allowed) {

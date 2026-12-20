@@ -333,7 +333,8 @@ async function run() {
   {
     const rootPage = fs.readFileSync(path.join(ROOT, "app/page.tsx"), "utf8");
     assert.ok(rootPage.includes("FIREBASE_SESSION_COOKIE_NAME"), "app/page.tsx must inspect session cookie");
-    assert.ok(rootPage.includes('hasSessionCookie ? "/dashboard" : "/login"'), "app/page.tsx must redirect in 1 hop");
+    assert.ok(rootPage.includes("getAuthenticatedUser"), "app/page.tsx must verify session cookie server-side");
+    assert.ok(rootPage.includes('redirect(user ? "/dashboard" : "/login?session_expired=1")'), "app/page.tsx must redirect in 1 hop and clear stale cookies");
 
     const globalError = fs.readFileSync(path.join(ROOT, "app/global-error.tsx"), "utf8");
     assert.ok(globalError.includes("#0d1117"), "app/global-error.tsx must match dark theme");

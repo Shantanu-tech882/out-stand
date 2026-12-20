@@ -63,6 +63,31 @@ export async function updateSession(request: NextRequest) {
   }
 
   if (isAuthenticated && isAuthRoute) {
+    // Prevent /login <-> /dashboard redirect loops when the server rejected a stale/revoked cookie.
+    if (request.nextUrl.searchParams.get("session_expired") === "1") {
+      const forwardedProto = request.headers
+        .get("x-forwarded-proto")
+        ?.split(",")[0]
+        ?.trim()
+        .toLowerCase();
+      const isSecure =
+        forwardedProto === "https" ||
+        request.nextUrl.protocol === "https:" ||
+        (process.env.NODE_ENV === "production" &&
+          request.nextUrl.hostname !== "localhost" &&
+          request.nextUrl.hostname !== "127.0.0.1");
+      response.cookies.set({
+        name: FIREBASE_SESSION_COOKIE_NAME,
+        value: "",
+        httpOnly: true,
+        secure: isSecure,
+        sameSite: "lax",
+        maxAge: 0,
+        path: "/",
+      });
+      return response;
+    }
+
     const url = request.nextUrl.clone();
     url.pathname = "/dashboard";
     return NextResponse.redirect(url);

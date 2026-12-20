@@ -172,23 +172,37 @@ const TUTOR_MODEL_QUALITY_DIRECTIVES: Record<CanonicalAIModelId, string> = {
 - Provide exhaustive, publication/honors-exam precision with zero fluff, anticipating follow-up questions and subtle counterexamples.`,
 };
 
-export function buildTutorSystemPrompt(params: {
-  modelId?: string;
-  mode?: ExplanationDepth | string;
+/**
+ * Builds structurally delimited untrusted subject/topic metadata for placement
+ * inside user messages — never inside system instructions (AI-01).
+ */
+export function buildTutorMetadataContext(params: {
   subjectName?: string;
   topicName?: string;
 }): string {
+  const parts: string[] = [];
+  if (params.subjectName?.trim()) {
+    parts.push(
+      `Subject Context:\n${wrapUntrustedInput("untrusted_student_subject", params.subjectName.trim().slice(0, 200))}`
+    );
+  }
+  if (params.topicName?.trim()) {
+    parts.push(
+      `Topic Context:\n${wrapUntrustedInput("untrusted_student_topic", params.topicName.trim().slice(0, 300))}`
+    );
+  }
+  return parts.join("\n\n");
+}
+
+export function buildTutorSystemPrompt(params: {
+  modelId?: string;
+  mode?: ExplanationDepth | string;
+}): string {
   const canonicalId = resolveCanonicalModelId(params.modelId);
   const depth = normalizeExplanationDepth(params.mode);
-  const subjectContext = params.subjectName?.trim()
-    ? `\nTarget Subject Context:\n${wrapUntrustedInput("untrusted_student_subject", params.subjectName.trim().slice(0, 200))}`
-    : "";
-  const topicContext = params.topicName?.trim()
-    ? `\nTarget Topic Context:\n${wrapUntrustedInput("untrusted_student_topic", params.topicName.trim().slice(0, 300))}`
-    : "";
 
   return [
-    `You are the OUT-STAND AI Tutor, a dedicated university study assistant.${subjectContext}${topicContext}`,
+    `You are the OUT-STAND AI Tutor, a dedicated university study assistant.`,
     TUTOR_STRICT_SCOPE_DIRECTIVE,
     UNTRUSTED_CONTENT_SECURITY_RULE,
     TUTOR_DEPTH_INSTRUCTIONS[depth],

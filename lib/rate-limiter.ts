@@ -177,9 +177,9 @@ export class UpstashRedisRateLimiterStore implements RateLimiterStore {
       controller.abort(new Error(`Upstash Redis request timed out after ${this.timeoutMs}ms`));
     }, this.timeoutMs);
 
-    let response: Response;
+    let results: Array<{ result?: unknown; error?: string }>;
     try {
-      response = await fetch(pipelineUrl, {
+      const response = await fetch(pipelineUrl, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${this.restToken}`,
@@ -192,34 +192,43 @@ export class UpstashRedisRateLimiterStore implements RateLimiterStore {
         ]),
         signal: controller.signal,
       });
-    } catch (fetchErr) {
+
+      if (!response.ok) {
+        throw new Error(`Upstash Redis pipeline failed with status ${response.status}`);
+      }
+
+      results = (await response.json()) as Array<{ result?: unknown; error?: string }>;
+    } finally {
       clearTimeout(timeoutId);
-      throw fetchErr;
     }
-    clearTimeout(timeoutId);
-
-    if (!response.ok) {
-      throw new Error(`Upstash Redis pipeline failed with status ${response.status}`);
-    }
-
-    const results = (await response.json()) as Array<{ result?: any; error?: string }>;
 
     if (!Array.isArray(results) || results.length < 3) {
       throw new Error("Invalid pipeline response format from Redis.");
     }
 
     // Check all pipeline command outputs for errors (INCR, PEXPIRE, PTTL)
-    if (results[0].error || results[1]?.error || results[2].error) {
+    if (results[0]?.error || results[1]?.error || results[2]?.error) {
       throw new Error(
-        results[0].error || results[1]?.error || results[2].error || "Redis command execution error."
+        results[0]?.error || results[1]?.error || results[2]?.error || "Redis command execution error."
       );
     }
 
-    const count = Number(results[0].result) || 1;
-    let ttlMs = Number(results[2].result);
+    // Strictly validate INCR counter value — never coerce null/""/NaN/strings/arrays to 0.
+    const rawCount = results[0]?.result;
+    if (
+      typeof rawCount !== "number" ||
+      !Number.isSafeInteger(rawCount) ||
+      rawCount < 0
+    ) {
+      throw new Error("Invalid counter value returned from Redis.");
+    }
+    const count = rawCount;
 
-    // If PTTL returned -1 (no expire), -2 (not found), or NaN, fall back safely to windowMs
-    if (isNaN(ttlMs) || ttlMs <= 0) {
+    const rawTtl = results[2]?.result;
+    let ttlMs = typeof rawTtl === "number" ? rawTtl : Number.NaN;
+
+    // If PTTL returned -1 (no expire), -2 (not found), or non-finite/non-positive, fall back safely to windowMs
+    if (!Number.isFinite(ttlMs) || ttlMs <= 0) {
       ttlMs = windowMs;
     }
 

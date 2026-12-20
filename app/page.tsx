@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { getAuthenticatedUser } from "@/lib/firebase/auth-helper";
 import { FIREBASE_SESSION_COOKIE_NAME } from "@/lib/firebase/auth-constants";
 
 export default async function Home() {
@@ -7,5 +8,11 @@ export default async function Home() {
   const hasSessionCookie = Boolean(
     cookieStore.get(FIREBASE_SESSION_COOKIE_NAME)?.value
   );
-  redirect(hasSessionCookie ? "/dashboard" : "/login");
+
+  if (!hasSessionCookie) {
+    redirect("/login");
+  }
+
+  const { user } = await getAuthenticatedUser();
+  redirect(user ? "/dashboard" : "/login?session_expired=1");
 }

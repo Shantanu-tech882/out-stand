@@ -11,6 +11,7 @@ import {
   buildFlashcardsSystemPrompt,
   buildNoteSummarySystemPrompt,
   buildQuizSystemPrompt,
+  buildTutorMetadataContext,
   buildTutorSystemPrompt,
 } from "../prompt-config";
 import {
@@ -114,6 +115,8 @@ export class NvidiaNimProvider implements AIProvider {
     const systemPrompt = buildTutorSystemPrompt({
       modelId: "fast",
       mode,
+    });
+    const metadataContext = buildTutorMetadataContext({
       subjectName: params.subjectName,
       topicName: params.topicName,
     });
@@ -127,6 +130,15 @@ export class NvidiaNimProvider implements AIProvider {
             ? wrapUntrustedInput("untrusted_student_message", m.content)
             : m.content,
       }));
+
+    if (metadataContext) {
+      const firstUserIdx = sanitizedMessages.findIndex((m) => m.role === "user");
+      if (firstUserIdx >= 0) {
+        sanitizedMessages[firstUserIdx].content = `${metadataContext}\n\n${sanitizedMessages[firstUserIdx].content}`;
+      } else {
+        sanitizedMessages.unshift({ role: "user", content: metadataContext });
+      }
+    }
 
     return this.callChatCompletions(systemPrompt, sanitizedMessages);
   }

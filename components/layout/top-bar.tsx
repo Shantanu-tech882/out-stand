@@ -18,6 +18,7 @@ import {
   clearUserDataCache,
   useUserData,
 } from "@/components/providers/user-data-provider";
+import { performClientLogout } from "@/lib/auth/client-logout";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { AvatarPickerModal } from "@/components/ui/avatar-picker-modal";
 import { BrandLogo } from "@/components/ui/brand-logo";
@@ -44,6 +45,8 @@ export function TopBar() {
   const [avatar, setAvatar] = useState<string | null>(null);
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [userId, setUserId] = useState<string | null>(null);
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [logoutError, setLogoutError] = useState<string | null>(null);
 
   const profileRef = useRef<HTMLDivElement>(null);
   const userName = profile?.name || null;
@@ -113,21 +116,27 @@ export function TopBar() {
   }, [showProfileMenu]);
 
   const handleSignOut = async () => {
-    clearNotificationCache();
-    clearUserDataCache();
+    setLogoutError(null);
+    setLoggingOut(true);
 
-    // 1. Destroy server session cookie (__session)
-    try {
-      await fetch("/api/auth/session", { method: "DELETE" });
-    } catch { }
+    const result = await performClientLogout({
+      clearCaches: () => {
+        clearNotificationCache();
+        clearUserDataCache();
+      },
+      signOutFirebase: async () => {
+        if (isFirebaseClientConfigured()) {
+          const auth = getFirebaseAuth();
+          await firebaseSignOut(auth);
+        }
+      },
+    });
 
-    // 2. Sign out Firebase client if configured
-    try {
-      if (isFirebaseClientConfigured()) {
-        const auth = getFirebaseAuth();
-        await firebaseSignOut(auth);
-      }
-    } catch { }
+    if (!result.ok) {
+      setLogoutError(result.error);
+      setLoggingOut(false);
+      return;
+    }
 
     router.push("/login");
     router.refresh();
@@ -330,18 +339,27 @@ export function TopBar() {
                   </span>
                   Settings & Preferences
                 </Link>
-                <div className="pt-2 border-t border-border">
+                <div className="pt-2 border-t border-border space-y-2">
                   <Button
                     variant="destructive"
                     size="sm"
                     onClick={handleSignOut}
+                    disabled={loggingOut}
                     className="w-full justify-start gap-2 !bg-[#DC2626] hover:!bg-[#B91C1C] !text-white font-semibold transition-colors shadow-sm"
                   >
                     <span className="material-symbols-outlined text-lg !text-white">
                       logout
                     </span>
-                    Sign Out
+                    {loggingOut ? "Signing out..." : "Sign Out"}
                   </Button>
+                  {logoutError && (
+                    <p
+                      role="alert"
+                      className="rounded-lg border border-red-500/30 bg-red-500/10 px-2.5 py-2 text-[11px] leading-snug text-red-400"
+                    >
+                      {logoutError}
+                    </p>
+                  )}
                 </div>
               </Card>
             )}

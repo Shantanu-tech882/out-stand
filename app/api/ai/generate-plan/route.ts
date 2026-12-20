@@ -45,7 +45,7 @@ export async function POST(request: Request) {
     }
 
     const rateLimit = await checkRateLimit(
-      `user:${user.id}`,
+      `user:${user.id}:ai_generation`,
       RATE_LIMIT_POLICIES.AI_GENERATION
     );
     if (!rateLimit.allowed) {

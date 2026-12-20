@@ -240,7 +240,6 @@ async function run() {
     const systemPrompt = buildTutorSystemPrompt({
       modelId: "fast",
       mode: "intermediate",
-      subjectName: "Computer Science",
     });
     assert.ok(systemPrompt.includes("OUT-STAND AI Tutor"));
     assert.ok(systemPrompt.includes("EDUCATION-ONLY SCOPE"));

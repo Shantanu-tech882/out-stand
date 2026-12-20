@@ -19,6 +19,7 @@ import {
   buildNoteSummarySystemPrompt,
   buildQuizSystemPrompt,
   buildStudyPlanSystemPrompt,
+  buildTutorMetadataContext,
   buildTutorSystemPrompt,
   getFeatureGenerationConfig,
   getModelExecutionProfile,
@@ -121,6 +122,8 @@ export class AnthropicProvider implements AIProvider {
     const systemPrompt = buildTutorSystemPrompt({
       modelId: this.modelId,
       mode,
+    });
+    const metadataContext = buildTutorMetadataContext({
       subjectName: params.subjectName,
       topicName: params.topicName,
     });
@@ -135,6 +138,15 @@ export class AnthropicProvider implements AIProvider {
             ? wrapUntrustedInput("untrusted_student_message", m.content)
             : m.content,
       }));
+
+    if (metadataContext) {
+      const firstUserIdx = apiMessages.findIndex((m) => m.role === "user");
+      if (firstUserIdx >= 0) {
+        apiMessages[firstUserIdx].content = `${metadataContext}\n\n${apiMessages[firstUserIdx].content}`;
+      } else {
+        apiMessages.unshift({ role: "user", content: metadataContext });
+      }
+    }
 
     return this.callMessagesApi(systemPrompt, apiMessages, {
       maxTokens: callConfig.maxOutputTokens,

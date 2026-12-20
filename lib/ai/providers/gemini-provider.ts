@@ -19,6 +19,7 @@ import {
   buildNoteSummarySystemPrompt,
   buildQuizSystemPrompt,
   buildStudyPlanSystemPrompt,
+  buildTutorMetadataContext,
   buildTutorSystemPrompt,
   getFeatureGenerationConfig,
   getModelExecutionProfile,
@@ -315,9 +316,11 @@ export class GeminiProvider implements AIProvider {
     mode?: "beginner" | "intermediate" | "advanced";
   }): Promise<string> {
     const mode = params.mode || "intermediate";
-    let systemPrompt = buildTutorSystemPrompt({
+    const systemPrompt = buildTutorSystemPrompt({
       modelId: this.modelId,
       mode,
+    });
+    const metadataContext = buildTutorMetadataContext({
       subjectName: params.subjectName,
       topicName: params.topicName,
     });
@@ -374,6 +377,10 @@ export class GeminiProvider implements AIProvider {
         role: "user",
         parts: [{ text: "Hello! How can you help me study?" }],
       });
+    }
+
+    if (metadataContext) {
+      contents[0].parts[0].text = `${metadataContext}\n\n${contents[0].parts[0].text}`;
     }
 
     return this.callGemini(systemPrompt, contents, {

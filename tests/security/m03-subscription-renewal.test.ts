@@ -396,7 +396,7 @@ async function main() {
         }),
       } as any;
     }
-    return defaultFetch(url, init);
+    throw new Error(`Unmocked external fetch blocked in test: ${urlStr}`);
   }) as any;
 
   // -------------------------------------------------------------------------
@@ -1309,7 +1309,7 @@ async function main() {
       if (urlStr.includes("/refund")) {
         return { ok: true, json: async () => ({ id: "rfnd_mock_24", status: "processed" }) } as any;
       }
-      return origFetch(url, init);
+      throw new Error(`Unmocked external fetch blocked in test: ${urlStr}`);
     }) as any;
 
     try {
@@ -1606,7 +1606,7 @@ async function main() {
           }),
         } as any;
       }
-      return origFetch(url, init);
+      throw new Error(`Unmocked external fetch blocked in test: ${urlStr}`);
     }) as any;
 
     const secret = process.env.RAZORPAY_KEY_SECRET!;

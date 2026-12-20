@@ -337,14 +337,18 @@ async function runAllTests() {
       });
 
       assert.strictEqual(res, "Tutor response text");
-      assert.ok(capturedSystemInstruction.includes("Physics"));
-      assert.ok(capturedSystemInstruction.includes("Quantum Mechanics"));
+      assert.strictEqual(capturedSystemInstruction.includes("Physics"), false, "AI-01: subjectName must stay out of systemInstruction");
+      assert.strictEqual(capturedSystemInstruction.includes("Quantum Mechanics"), false, "AI-01: topicName must stay out of systemInstruction");
       assert.ok(capturedSystemInstruction.includes("BEGINNER"));
       assert.ok(capturedSystemInstruction.includes("analogy"));
       assert.ok(capturedSystemInstruction.includes("QUALITY TIER (Advance)"));
       assert.strictEqual(capturedOptions.maxOutputTokens, getTutorGenerationConfig("advance", "beginner").maxOutputTokens);
 
       assert.strictEqual(capturedContents[0].role, "user", "Contents must start with user role");
+      assert.ok(capturedContents[0].parts[0].text.includes("<untrusted_student_subject>"));
+      assert.ok(capturedContents[0].parts[0].text.includes("Physics"));
+      assert.ok(capturedContents[0].parts[0].text.includes("<untrusted_student_topic>"));
+      assert.ok(capturedContents[0].parts[0].text.includes("Quantum Mechanics"));
       for (let i = 1; i < capturedContents.length; i++) {
         assert.notStrictEqual(capturedContents[i].role, capturedContents[i - 1].role);
       }
