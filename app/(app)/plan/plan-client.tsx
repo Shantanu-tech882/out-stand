@@ -241,7 +241,7 @@ export function PlanClient({
 
       {/* AI Model Configuration Bar */}
       <Card className="p-3.5 mb-6 bg-card border-border/80 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex-1 min-w-[260px]">
+        <div className="flex-1 min-w-0 w-full sm:min-w-[260px]">
           <AIModelSelector
             selectedModelId={modelId}
             onModelChange={setModelId}
@@ -268,14 +268,14 @@ export function PlanClient({
 
       {/* Plan Strategy Summary or Error Notification */}
       {genError && (
-        <Card className="p-4 mb-6 border-destructive/30 bg-destructive-container/20 text-destructive text-body-sm flex justify-between items-center">
-          <div className="flex items-center gap-2">
-            <span className="material-symbols-outlined text-lg">warning</span>
-            <span>{genError}</span>
+        <Card className="p-4 mb-6 border-destructive/30 bg-destructive-container/20 text-destructive text-body-sm flex flex-wrap justify-between items-center gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="material-symbols-outlined text-lg shrink-0">warning</span>
+            <span className="break-words">{genError}</span>
           </div>
           <button
             onClick={() => setGenError(null)}
-            className="text-xs underline hover:no-underline ml-4"
+            className="text-xs underline hover:no-underline shrink-0"
           >
             Dismiss
           </button>
@@ -335,7 +335,7 @@ export function PlanClient({
           </div>
         </Card>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-4 gap-lg">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-lg">
           {DAYS_OF_WEEK.map((day) => {
             const dayTasks = groupedTasks[day] || [];
 

@@ -163,7 +163,7 @@ export function BillingClient({
       )}
 
       {/* Main Billing Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Active Plan Card */}
         <Card className="p-6 bg-card border-border flex flex-col justify-between">
           <div>
@@ -343,31 +343,31 @@ export function BillingClient({
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-body-sm">
+            <table className="w-full min-w-[560px] text-left text-body-sm">
               <thead>
                 <tr className="border-b border-border text-muted-foreground text-label-sm">
-                  <th className="pb-3 font-semibold">Date</th>
-                  <th className="pb-3 font-semibold">Description</th>
-                  <th className="pb-3 font-semibold">Amount</th>
-                  <th className="pb-3 font-semibold">Status</th>
-                  <th className="pb-3 font-semibold">Order ID</th>
+                  <th className="pb-3 pr-4 font-semibold whitespace-nowrap">Date</th>
+                  <th className="pb-3 pr-4 font-semibold whitespace-nowrap">Description</th>
+                  <th className="pb-3 pr-4 font-semibold whitespace-nowrap">Amount</th>
+                  <th className="pb-3 pr-4 font-semibold whitespace-nowrap">Status</th>
+                  <th className="pb-3 font-semibold whitespace-nowrap">Order ID</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/40">
                 {paymentHistory.map((p) => (
                   <tr key={p.id} className="text-foreground">
-                    <td suppressHydrationWarning className="py-3 text-xs text-muted-foreground">
+                    <td suppressHydrationWarning className="py-3 pr-4 text-xs text-muted-foreground whitespace-nowrap">
                       {new Date(p.createdAt).toLocaleDateString()}
                     </td>
-                    <td className="py-3 font-medium">
+                    <td className="py-3 pr-4 font-medium whitespace-nowrap">
                       {p.type === "SUBSCRIPTION"
                         ? `${p.tier} Plan Subscription`
                         : `${p.creditsPurchased} AI Credits Pack`}
                     </td>
-                    <td className="py-3 font-bold">₹{p.amount}</td>
-                    <td className="py-3">
+                    <td className="py-3 pr-4 font-bold whitespace-nowrap">₹{p.amount}</td>
+                    <td className="py-3 pr-4 whitespace-nowrap">
                       <span
-                        className={`text-[10px] font-bold px-2 py-0.5 rounded uppercase ${
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded uppercase whitespace-nowrap ${
                           p.status === "PAID"
                             ? "bg-success/10 text-success"
                             : p.status === "PENDING"
@@ -378,7 +378,7 @@ export function BillingClient({
                         {p.status}
                       </span>
                     </td>
-                    <td className="py-3 text-xs font-mono text-muted-foreground">
+                    <td className="py-3 text-xs font-mono text-muted-foreground whitespace-nowrap">
                       {p.providerOrderId || p.id.slice(0, 8)}
                     </td>
                   </tr>

@@ -1,10 +1,10 @@
 export default function TutorLoading() {
   return (
-    <div className="flex flex-col h-[calc(100vh-6rem)] animate-pulse space-y-4">
+    <div className="flex flex-col min-h-[calc(100dvh-6rem)] lg:h-[calc(100dvh-6rem)] animate-pulse space-y-4">
       {/* Header Skeleton */}
       <div className="space-y-2">
-        <div className="h-8 w-44 bg-card border border-border/50 rounded-lg" />
-        <div className="h-4 w-96 bg-card/60 border border-border/30 rounded" />
+        <div className="h-8 w-44 max-w-full bg-card border border-border/50 rounded-lg" />
+        <div className="h-4 w-96 max-w-full bg-card/60 border border-border/30 rounded" />
       </div>
 
       {/* Control Bar Skeleton */}

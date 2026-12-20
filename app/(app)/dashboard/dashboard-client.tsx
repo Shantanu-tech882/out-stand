@@ -137,7 +137,7 @@ export function DashboardClient({
         </div>
 
         {/* Streak & Consistency Badges */}
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex flex-wrap items-center gap-3 shrink-0">
           {analytics && (
             <div className="flex items-center gap-3 bg-card border border-border px-4 py-2.5 rounded-xl">
               <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center text-primary">
@@ -171,7 +171,7 @@ export function DashboardClient({
       </section>
 
       {/* Quick Action Shortcuts */}
-      <section className="mb-6 grid grid-cols-2 md:grid-cols-4 gap-3">
+      <section className="mb-6 grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Link
           href="/focus"
           className="p-3 bg-card border border-border hover:border-primary/50 rounded-xl flex items-center gap-3 transition-colors group"

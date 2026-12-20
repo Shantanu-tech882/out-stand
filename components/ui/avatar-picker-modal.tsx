@@ -150,7 +150,7 @@ export function AvatarPickerModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-fade-in">
-      <Card className="w-full max-w-lg bg-card border-border shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+      <Card className="w-full max-w-lg bg-card border-border shadow-2xl overflow-hidden flex flex-col max-h-[90dvh]">
         {/* Modal Header */}
         <div className="p-5 border-b border-border flex justify-between items-center bg-surface-1">
           <div className="flex items-center gap-2.5">

@@ -650,7 +650,7 @@ export function TutorClient({
   };
 
   return (
-    <div className="flex flex-col min-h-[calc(100dvh-6rem)] lg:h-[calc(100vh-6rem)]">
+    <div className="flex flex-col min-h-[calc(100dvh-6rem)] lg:h-[calc(100dvh-6rem)]">
       <PageHeader
         title="AI Study Tutor"
         description="Interactive context-aware academic assistant tailored to your explanation depth."
@@ -687,7 +687,7 @@ export function TutorClient({
       <Card className="p-4 mb-4 flex flex-wrap gap-4 items-center justify-between bg-card border-border">
         <div className="flex flex-wrap gap-4 items-center flex-1">
           {/* AI Model Selector */}
-          <div ref={modelDropdownRef} className="min-w-[180px] relative">
+          <div ref={modelDropdownRef} className="w-full sm:w-auto sm:min-w-[180px] relative">
             <label className="text-label-sm text-muted-foreground block mb-1 font-semibold">
               AI MODEL
             </label>
@@ -708,7 +708,7 @@ export function TutorClient({
               <div
                 role="listbox"
                 aria-label="AI Model"
-                className="absolute left-0 right-0 z-50 mt-1 bg-card border border-border rounded-lg shadow-xl py-1 overflow-hidden min-w-[200px]"
+                className="absolute left-0 right-0 z-50 mt-1 bg-card border border-border rounded-lg shadow-xl py-1 overflow-hidden w-full sm:min-w-[200px]"
               >
                 {availableModels.map((m) => {
                   const isAuth =
@@ -1002,12 +1002,12 @@ export function TutorClient({
               : "Ask your study question or request an explanation..."
           }
           disabled={!isModelAuthorized || isCreditExhausted}
-          className="flex-1 bg-card border border-border rounded-xl px-4 py-3 text-body-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary disabled:opacity-50"
+          className="flex-1 min-w-0 bg-card border border-border rounded-xl px-4 py-3 text-body-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary disabled:opacity-50"
         />
         <Button
           type="submit"
           disabled={!input.trim() || loading || !isModelAuthorized || isCreditExhausted}
-          className="px-6 gap-2"
+          className="px-4 sm:px-6 gap-2 shrink-0"
         >
           <span>Send</span>
           <span className="material-symbols-outlined text-sm">send</span>
@@ -1028,8 +1028,11 @@ export function TutorClient({
             role="dialog"
             aria-label="Tutor Chat History"
             className="relative z-10 w-full max-w-sm h-full bg-[#0d1117] border-l border-border shadow-2xl flex flex-col"
+            style={{
+              paddingRight: "env(safe-area-inset-right, 0px)",
+            }}
           >
-            <div className="p-4 border-b border-border flex items-center justify-between gap-2 shrink-0">
+            <div className="px-4 pb-4 safe-drawer-top border-b border-border flex items-center justify-between gap-2 shrink-0">
               <div className="flex items-center gap-2">
                 <History className="w-4 h-4 text-primary" />
                 <h3 className="text-label-md font-bold text-foreground">Chat History</h3>
@@ -1059,7 +1062,7 @@ export function TutorClient({
               </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-3 space-y-2">
+            <div className="flex-1 overflow-y-auto p-3 safe-drawer-bottom space-y-2">
               {sessions.length === 0 ? (
                 <div className="py-12 px-4 text-center space-y-2">
                   <MessageSquare className="w-8 h-8 text-muted-foreground mx-auto opacity-60" />

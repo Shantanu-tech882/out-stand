@@ -244,15 +244,15 @@ export function QuizzesClient({
       </PageHeader>
 
       {deleteError && (
-        <Card className="p-3 mb-6 border-destructive/30 bg-destructive/10 text-destructive text-body-sm flex justify-between items-center gap-3">
-          <div className="flex items-center gap-2">
-            <span className="material-symbols-outlined text-base">warning</span>
-            <span>{deleteError}</span>
+        <Card className="p-3 mb-6 border-destructive/30 bg-destructive/10 text-destructive text-body-sm flex flex-wrap justify-between items-center gap-3">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="material-symbols-outlined text-base shrink-0">warning</span>
+            <span className="break-words">{deleteError}</span>
           </div>
           <button
             type="button"
             onClick={() => setDeleteError(null)}
-            className="text-xs underline hover:no-underline"
+            className="text-xs underline hover:no-underline shrink-0"
           >
             Dismiss
           </button>
@@ -262,15 +262,15 @@ export function QuizzesClient({
       {/* Active Quiz Taking Modal */}
       {activeQuiz && (
         <Card className="p-6 mb-8 bg-card border-primary/30 shadow-xl">
-          <div className="flex justify-between items-center pb-4 border-b border-border mb-6">
-            <div>
+          <div className="flex flex-wrap justify-between items-center gap-3 pb-4 border-b border-border mb-6">
+            <div className="min-w-0">
               <span className="text-label-sm text-primary font-bold uppercase tracking-wider block">
                 Practice Session
               </span>
-              <h2 className="text-xl font-bold text-foreground">{activeQuiz.title}</h2>
+              <h2 className="text-xl font-bold text-foreground break-words">{activeQuiz.title}</h2>
             </div>
 
-            <Button variant="secondary" size="sm" onClick={() => setActiveQuiz(null)}>
+            <Button variant="secondary" size="sm" onClick={() => setActiveQuiz(null)} className="shrink-0">
               Exit Quiz
             </Button>
           </div>
@@ -334,14 +334,14 @@ export function QuizzesClient({
                           type="button"
                           onClick={() => handleSelectOption(opt)}
                           disabled={submitted}
-                          className={`w-full text-left p-3.5 rounded-xl border transition-all text-body-sm flex justify-between items-center ${btnStyle}`}
+                          className={`w-full text-left p-3.5 rounded-xl border transition-all text-body-sm flex justify-between items-center gap-3 ${btnStyle}`}
                         >
-                          <span>{opt}</span>
+                          <span className="min-w-0 break-words">{opt}</span>
                           {submitted && isCorrect && (
-                            <span className="material-symbols-outlined text-emerald-400 text-lg">check_circle</span>
+                            <span className="material-symbols-outlined text-emerald-400 text-lg shrink-0">check_circle</span>
                           )}
                           {submitted && isSelected && !isCorrect && (
-                            <span className="material-symbols-outlined text-destructive text-lg">cancel</span>
+                            <span className="material-symbols-outlined text-destructive text-lg shrink-0">cancel</span>
                           )}
                         </button>
                       );
@@ -352,10 +352,10 @@ export function QuizzesClient({
 
               {/* Explanation (Shown when submitted) */}
               {attemptError && (
-                <Card className="p-3 border-amber-500/30 bg-amber-500/10 text-amber-300 text-body-sm flex justify-between items-center gap-3">
-                  <div className="flex items-center gap-2">
-                    <span className="material-symbols-outlined text-base">warning</span>
-                    <span>{attemptError}</span>
+                <Card className="p-3 border-amber-500/30 bg-amber-500/10 text-amber-300 text-body-sm flex flex-wrap justify-between items-center gap-3">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="material-symbols-outlined text-base shrink-0">warning</span>
+                    <span className="break-words">{attemptError}</span>
                   </div>
                   <button
                     type="button"
@@ -375,7 +375,7 @@ export function QuizzesClient({
               )}
 
               {/* Navigation Controls */}
-              <div className="flex justify-between items-center pt-4 border-t border-border">
+              <div className="flex flex-wrap justify-between items-center gap-3 pt-4 border-t border-border">
                 <Button
                   type="button"
                   variant="secondary"
@@ -458,7 +458,7 @@ export function QuizzesClient({
                   </p>
                 </div>
 
-                <div className="pt-3 border-t border-border flex justify-between items-center text-xs">
+                <div className="pt-3 border-t border-border flex flex-wrap justify-between items-center gap-2 text-xs">
                   {lastAttempt ? (
                     <span className="text-emerald-400 font-semibold">
                       Best: {lastAttempt.score}/{lastAttempt.totalQuestions}

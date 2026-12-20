@@ -162,7 +162,7 @@ export function OnboardingClient({
   };
 
   return (
-    <div className="min-h-screen bg-background px-margin-mobile py-xl flex flex-col items-center justify-center">
+    <div className="min-h-dvh bg-background px-margin-mobile py-xl flex flex-col items-center justify-center">
       <div className="w-full max-w-2xl space-y-6">
         <div className="flex items-center justify-center gap-2.5">
           <BrandLogo size={20} boxed />

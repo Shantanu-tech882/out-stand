@@ -5,7 +5,7 @@ export default function PricingLoading() {
         <div className="h-9 w-72 mx-auto bg-card border border-border/50 rounded-xl" />
         <div className="h-5 w-96 max-w-full mx-auto bg-card/60 border border-border/30 rounded-lg" />
       </div>
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 lg:gap-6 pt-3">
         {[1, 2, 3].map((i) => (
           <div key={i} className="h-96 bg-card border border-border/50 rounded-2xl p-6 space-y-4">
             <div className="h-6 w-32 bg-secondary/40 rounded-lg" />

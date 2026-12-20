@@ -271,7 +271,7 @@ export function NotesClient({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search notes..."
-            className="bg-card border border-border rounded-lg px-3.5 py-2 text-body-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary min-w-[240px]"
+            className="bg-card border border-border rounded-lg px-3.5 py-2 text-body-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary min-w-0 w-full sm:w-auto sm:min-w-[240px]"
           />
 
           <select

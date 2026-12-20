@@ -161,7 +161,7 @@ export default function LoginPage() {
         </div>
 
         <div className="space-y-1">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <label htmlFor="password" className={AUTH_LABEL_CLASS}>
               Password
             </label>

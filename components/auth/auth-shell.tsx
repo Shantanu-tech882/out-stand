@@ -22,7 +22,7 @@ export const AUTH_LINK_CLASS =
  */
 export function AuthPageShell({ children }: { children: ReactNode }) {
   return (
-    <div className="relative min-h-screen w-full flex flex-col justify-center items-center px-margin-mobile py-xl">
+    <div className="relative min-h-dvh w-full flex flex-col justify-center items-center px-margin-mobile py-xl">
       <div className="relative z-10 w-full max-w-md space-y-6">
         {/* Brand Header */}
         <div className="text-center space-y-2">

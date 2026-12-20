@@ -46,13 +46,13 @@ export default async function AIUsagePage() {
       </PageHeader>
 
       {/* Summary KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         <Card className="p-5 bg-card border-border">
           <span className="text-label-sm text-muted-foreground uppercase font-bold tracking-wider block mb-1">
             Credits Remaining
           </span>
-          <div className="flex items-baseline gap-2">
-            <span className="text-display font-bold text-primary">
+          <div className="flex flex-wrap items-baseline gap-2">
+            <span className="text-3xl sm:text-display font-bold text-primary">
               {subscription.creditsRemaining.toLocaleString()}
             </span>
             <span className="text-body-sm text-muted-foreground">
@@ -68,7 +68,7 @@ export default async function AIUsagePage() {
           <span className="text-label-sm text-muted-foreground uppercase font-bold tracking-wider block mb-1">
             Total Credits Consumed
           </span>
-          <div className="text-display font-bold text-foreground">
+          <div className="text-3xl sm:text-display font-bold text-foreground">
             {totalCreditsConsumed.toLocaleString()}
           </div>
           <span className="text-xs text-muted-foreground mt-2 block">
@@ -82,7 +82,7 @@ export default async function AIUsagePage() {
           <span className="text-label-sm text-muted-foreground uppercase font-bold tracking-wider block mb-1">
             Persistent Extra Credits
           </span>
-          <div className="text-display font-bold text-foreground">
+          <div className="text-3xl sm:text-display font-bold text-foreground">
             +{subscription.extraCredits.toLocaleString()}
           </div>
           <span className="text-xs text-muted-foreground mt-2 block">

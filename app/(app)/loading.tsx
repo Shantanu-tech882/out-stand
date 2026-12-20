@@ -5,7 +5,7 @@ export default function AppLoading() {
     <div
       role="status"
       aria-label="Loading OUT-STAND"
-      className="min-h-[65vh] bg-[#0d1117]/60 rounded-2xl flex flex-col items-center justify-center p-6 gap-5"
+      className="min-h-[65dvh] bg-[#0d1117]/60 rounded-2xl flex flex-col items-center justify-center p-6 gap-5"
     >
       <BrandLogo size={64} animated glow />
       <span className="text-xs font-semibold tracking-[0.28em] text-slate-400 uppercase">

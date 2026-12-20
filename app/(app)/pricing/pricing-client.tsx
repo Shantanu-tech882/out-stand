@@ -266,7 +266,7 @@ export function PricingClient({
           </Card>
         )}
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 lg:gap-6 pt-3">
           {(["FREE", "PRO", "ULTRA"] as SubscriptionTier[]).map((tier) => {
             const plan = entitlements[tier];
             const isCurrent = activeTier === tier;

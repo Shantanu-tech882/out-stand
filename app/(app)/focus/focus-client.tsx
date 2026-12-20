@@ -266,17 +266,17 @@ export function FocusClient({
 
       {sessionStatus && (
         <Card
-          className={`p-4 text-body-sm flex items-center justify-between gap-3 animate-in fade-in duration-200 ${
+          className={`p-4 text-body-sm flex flex-wrap items-center justify-between gap-3 animate-in fade-in duration-200 ${
             sessionStatus.type === "error"
               ? "bg-destructive/10 border-destructive/30 text-destructive"
               : "bg-emerald-500/10 border-emerald-500/30 text-emerald-400"
           }`}
         >
-          <div className="flex items-center gap-2">
-            <span className="material-symbols-outlined text-lg">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="material-symbols-outlined text-lg shrink-0">
               {sessionStatus.type === "error" ? "warning" : "check_circle"}
             </span>
-            <span className="font-semibold">{sessionStatus.text}</span>
+            <span className="font-semibold break-words">{sessionStatus.text}</span>
           </div>
           <button
             type="button"
@@ -289,10 +289,10 @@ export function FocusClient({
       )}
 
       {breakCompleteMessage && (
-        <Card className="p-4 bg-emerald-500/10 border-emerald-500/30 text-emerald-400 text-body-sm flex items-center justify-between animate-in fade-in duration-200">
-          <div className="flex items-center gap-2">
-            <span className="material-symbols-outlined text-lg">self_improvement</span>
-            <span className="font-semibold">{breakCompleteMessage}</span>
+        <Card className="p-4 bg-emerald-500/10 border-emerald-500/30 text-emerald-400 text-body-sm flex flex-wrap items-center justify-between gap-3 animate-in fade-in duration-200">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="material-symbols-outlined text-lg shrink-0">self_improvement</span>
+            <span className="font-semibold break-words">{breakCompleteMessage}</span>
           </div>
           <Button
             size="sm"

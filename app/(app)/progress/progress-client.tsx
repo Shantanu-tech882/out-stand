@@ -55,7 +55,7 @@ export function ProgressClient({ analytics }: ProgressClientProps) {
       />
 
       {/* 1. Study Overview Bento */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-6">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-6 mb-6">
         {/* Streak */}
         <Card className="p-5 border-border bg-card flex items-center gap-4">
           <div className="w-12 h-12 rounded-xl bg-warning/10 text-warning flex items-center justify-center shrink-0">
@@ -344,7 +344,7 @@ export function ProgressClient({ analytics }: ProgressClientProps) {
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {analytics.upcomingReviews.map((rev) => (
               <div
                 key={rev.topicId}

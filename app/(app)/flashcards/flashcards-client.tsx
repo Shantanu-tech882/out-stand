@@ -259,22 +259,22 @@ export function FlashcardsClient({
 
       {statusMessage && (
         <Card
-          className={`p-3 mb-6 text-body-sm flex justify-between items-center gap-3 ${
+          className={`p-3 mb-6 text-body-sm flex flex-wrap justify-between items-center gap-3 ${
             statusMessage.type === "error"
               ? "border-destructive/30 bg-destructive/10 text-destructive"
               : "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
           }`}
         >
-          <div className="flex items-center gap-2">
-            <span className="material-symbols-outlined text-base">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="material-symbols-outlined text-base shrink-0">
               {statusMessage.type === "error" ? "warning" : "check_circle"}
             </span>
-            <span>{statusMessage.text}</span>
+            <span className="break-words">{statusMessage.text}</span>
           </div>
           <button
             type="button"
             onClick={() => setStatusMessage(null)}
-            className="text-xs underline hover:no-underline"
+            className="text-xs underline hover:no-underline shrink-0"
           >
             Dismiss
           </button>
@@ -284,7 +284,7 @@ export function FlashcardsClient({
       {/* Active Deck Study View */}
       {activeDeck && (
         <Card className="p-6 mb-8 bg-card border-primary/30 shadow-xl max-w-xl mx-auto">
-          <div className="flex justify-between items-center gap-2 pb-3 border-b border-border mb-4">
+          <div className="flex flex-wrap justify-between items-center gap-2 pb-3 border-b border-border mb-4">
             <div className="min-w-0">
               <span className="text-label-sm text-primary font-bold uppercase tracking-wider block">
                 {activeDeck.cards?.length
@@ -378,7 +378,7 @@ export function FlashcardsClient({
                   <span className="text-xs text-muted-foreground font-semibold block text-center mb-1">
                     Rate Recall Ease (SuperMemo-2 Spacing):
                   </span>
-                  <div className="grid grid-cols-4 gap-2">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     <Button
                       onClick={() => handleRating(1)}
                       disabled={reviewing}
@@ -465,7 +465,7 @@ export function FlashcardsClient({
                 </p>
               </div>
 
-              <div className="pt-3 border-t border-border flex justify-between items-center">
+              <div className="pt-3 border-t border-border flex flex-wrap justify-between items-center gap-2">
                 <span className="text-xs text-muted-foreground">SuperMemo-2 Spaced</span>
                 <Button size="sm" onClick={() => startDeckStudy(deck)}>
                   Study Deck

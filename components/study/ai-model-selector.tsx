@@ -156,8 +156,8 @@ export function AIModelSelector({
 
       {/* Upgrade prompt when a locked model is clicked */}
       {lockedPromptModel && (
-        <div className="p-2.5 rounded-lg border border-amber-500/30 bg-amber-500/10 text-xs flex items-center justify-between gap-2">
-          <span className="text-foreground">
+        <div className="p-2.5 rounded-lg border border-amber-500/30 bg-amber-500/10 text-xs flex flex-wrap items-center justify-between gap-2">
+          <span className="text-foreground min-w-0">
             <strong>{lockedPromptModel.displayName}</strong> requires the{" "}
             {TIER_BADGE_LABELS[lockedPromptModel.requiredTier]} plan.
           </span>
