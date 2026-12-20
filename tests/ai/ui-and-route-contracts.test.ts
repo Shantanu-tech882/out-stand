@@ -99,8 +99,7 @@ test("5. All 5 AI API routes validate canonical/legacy model IDs and settle exac
 
   for (const relPath of routes) {
     const content = fs.readFileSync(path.join(ROOT, relPath), "utf8");
-    assert.ok(content.includes("isKnownOrLegacyModelId"), `${relPath} must validate incoming modelId`);
-    assert.ok(content.includes("resolveCanonicalModelId"), `${relPath} must resolve legacy model IDs`);
+    assert.ok(content.includes("validateRequestedAIModel"), `${relPath} must validate incoming modelId via server-side allowlist`);
     assert.ok(content.includes("creditCheck.creditsRequired"), `${relPath} must settle deterministic creditsRequired`);
     assert.ok(!content.includes("smartstudy-fast"), `${relPath} must not hardcode legacy smartstudy-fast`);
   }

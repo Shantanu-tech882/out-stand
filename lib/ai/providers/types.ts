@@ -34,7 +34,9 @@ export class AIProviderError extends Error {
       | "GEMINI_API_KEY_MISSING"
       | "API_REQUEST_FAILED"
       | "JSON_PARSE_ERROR"
-      | "SCHEMA_VALIDATION_FAILED",
+      | "SCHEMA_VALIDATION_FAILED"
+      | "INVALID_MODEL"
+      | "MODEL_DISABLED",
     status?: number
   ) {
     super(message);

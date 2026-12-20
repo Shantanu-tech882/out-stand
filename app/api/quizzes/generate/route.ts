@@ -8,10 +8,7 @@ import {
   settleCreditReservation,
   releaseCreditReservation,
 } from "@/lib/ai/credit-engine";
-import {
-  isKnownOrLegacyModelId,
-  resolveCanonicalModelId,
-} from "@/lib/ai/model-registry";
+import { validateRequestedAIModel } from "@/lib/ai/model-registry";
 import { SubscriptionDatabaseError } from "@/lib/ai/subscription-engine";
 import {
   checkRateLimit,
@@ -78,15 +75,14 @@ export async function POST(request: Request) {
     }
     const difficulty = difficultyResult.difficulty;
 
-    if (requestedModelId !== undefined && requestedModelId !== null && requestedModelId !== "") {
-      if (typeof requestedModelId !== "string" || !isKnownOrLegacyModelId(requestedModelId)) {
-        return NextResponse.json(
-          { error: "Invalid AI model selected.", code: "INVALID_MODEL" },
-          { status: 400 }
-        );
-      }
-      modelId = resolveCanonicalModelId(requestedModelId);
+    const modelValidation = await validateRequestedAIModel(requestedModelId);
+    if (!modelValidation.ok) {
+      return NextResponse.json(
+        { error: modelValidation.error, code: modelValidation.code },
+        { status: modelValidation.status }
+      );
     }
+    modelId = modelValidation.modelId;
 
     const refs = await verifyOwnedStudyRefs(prisma, user.id, {
       subjectId,

@@ -9,10 +9,7 @@ import {
   settleCreditReservation,
   releaseCreditReservation,
 } from "@/lib/ai/credit-engine";
-import {
-  isKnownOrLegacyModelId,
-  resolveCanonicalModelId,
-} from "@/lib/ai/model-registry";
+import { validateRequestedAIModel } from "@/lib/ai/model-registry";
 import { SubscriptionDatabaseError } from "@/lib/ai/subscription-engine";
 import type {
   PlanningContextInput,
@@ -58,15 +55,14 @@ export async function POST(request: Request) {
       return parsedBody.response;
     }
     const body = parsedBody.data;
-    if (body?.modelId !== undefined && body?.modelId !== null && body?.modelId !== "") {
-      if (typeof body.modelId !== "string" || !isKnownOrLegacyModelId(body.modelId)) {
-        return NextResponse.json(
-          { error: "Invalid AI model selected.", code: "INVALID_MODEL" },
-          { status: 400 }
-        );
-      }
-      modelId = resolveCanonicalModelId(body.modelId);
+    const modelValidation = await validateRequestedAIModel(body?.modelId);
+    if (!modelValidation.ok) {
+      return NextResponse.json(
+        { error: modelValidation.error, code: modelValidation.code },
+        { status: modelValidation.status }
+      );
     }
+    modelId = modelValidation.modelId;
 
     // Fetch authenticated student profile and subjects BEFORE reserving credits
     const [profile, dbSubjects] = await Promise.all([

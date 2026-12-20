@@ -9,7 +9,12 @@ import {
 import { AnthropicProvider } from "./anthropic-provider";
 import { NvidiaNimProvider } from "./nvidia-provider";
 import { GeminiProvider } from "./gemini-provider";
-import { getModelDefinition, type AIModelDefinition } from "../model-registry";
+import {
+  getModelDefinition,
+  isKnownOrLegacyModelId,
+  isModelEnabledByEnv,
+  type AIModelDefinition,
+} from "../model-registry";
 import type { PlanningContextInput } from "../prompts";
 import type { AIPlanResponse } from "../../validations/ai-plan";
 
@@ -199,7 +204,24 @@ export class ResilientAIProvider implements AIProvider {
 }
 
 export function getAIProvider(modelId?: string): AIProvider {
+  if (modelId !== undefined && modelId !== null && modelId !== "") {
+    if (typeof modelId !== "string" || !isKnownOrLegacyModelId(modelId)) {
+      throw new AIProviderError(
+        "Invalid AI model selected.",
+        "INVALID_MODEL",
+        400
+      );
+    }
+  }
+
   const modelDef = getModelDefinition(modelId);
+  if (!isModelEnabledByEnv(modelDef.id)) {
+    throw new AIProviderError(
+      "Selected AI model is currently disabled.",
+      "MODEL_DISABLED",
+      403
+    );
+  }
 
   const hasGemini = isKeyConfigured(process.env.GEMINI_API_KEY);
   const hasNvidia =

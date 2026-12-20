@@ -10,10 +10,7 @@ import {
   computeTutorContextLength,
   normalizeExplanationDepth,
 } from "@/lib/ai/credit-engine";
-import {
-  isKnownOrLegacyModelId,
-  resolveCanonicalModelId,
-} from "@/lib/ai/model-registry";
+import { validateRequestedAIModel } from "@/lib/ai/model-registry";
 import {
   MAX_TUTOR_MESSAGE_CHARS,
   TUTOR_GUARDRAIL_REDIRECT,
@@ -92,22 +89,14 @@ export async function POST(request: Request) {
       modelId: requestedModelId,
     } = body as Record<string, any>;
 
-    if (
-      requestedModelId !== undefined &&
-      requestedModelId !== null &&
-      requestedModelId !== ""
-    ) {
-      if (
-        typeof requestedModelId !== "string" ||
-        !isKnownOrLegacyModelId(requestedModelId)
-      ) {
-        return NextResponse.json(
-          { error: "Invalid AI model selected.", code: "INVALID_MODEL" },
-          { status: 400 }
-        );
-      }
-      modelId = resolveCanonicalModelId(requestedModelId);
+    const modelValidation = await validateRequestedAIModel(requestedModelId);
+    if (!modelValidation.ok) {
+      return NextResponse.json(
+        { error: modelValidation.error, code: modelValidation.code },
+        { status: modelValidation.status }
+      );
     }
+    modelId = modelValidation.modelId;
 
     if (!Array.isArray(messages) || messages.length === 0) {
       return NextResponse.json(
