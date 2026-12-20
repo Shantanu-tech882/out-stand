@@ -16,6 +16,7 @@ import {
   getUserSubscription,
   setUserSubscriptionTier,
 } from "../../lib/ai/subscription-engine";
+import { SUBSCRIPTION_ENTITLEMENTS } from "../../packages/shared/types/ai-models";
 import * as subscriptionRoute from "../../app/api/user/subscription/route";
 
 interface TestContext {
@@ -178,8 +179,8 @@ async function main() {
         const initialSub = await getUserSubscription(userId);
         assert(initialSub.tier === "FREE", "Initial tier must be FREE");
         assert(
-          initialSub.monthlyCredits === 100,
-          "FREE tier must have 100 monthly credits"
+          initialSub.monthlyCredits === SUBSCRIPTION_ENTITLEMENTS.FREE.monthlyCredits,
+          `FREE tier must have ${SUBSCRIPTION_ENTITLEMENTS.FREE.monthlyCredits} monthly credits`
         );
         assert(
           initialSub.extraCredits === 0,

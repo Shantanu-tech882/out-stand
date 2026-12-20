@@ -13,7 +13,7 @@ import { PrismaClient } from "@prisma/client";
 import {
   getUserSubscription,
   setUserSubscriptionTier,
-  getBillingCycleBoundaries,
+  addOneMonth,
   SUBSCRIPTION_ERROR_CODES,
 } from "../../lib/ai/subscription-engine";
 import { getSafeTestDbUrlOrSkip } from "../helpers/test-db-guard";
@@ -51,18 +51,29 @@ async function main() {
     await testPrisma.userSubscription.deleteMany({ where: { userId } });
 
     // 1. Initial creation race test under PostgreSQL
+    // Note: PostgreSQL may log an expected P2002 unique-constraint error for the losing
+    // concurrent insert; setUserSubscriptionTier catches it, retries, and rejects with
+    // ACTIVE_SUBSCRIPTION_EXISTS rather than leaking P2002 or creating a duplicate row.
     console.log("TEST [PG-1. Initial subscription creation race handles concurrent inserts safely] ... ");
     const results = await Promise.allSettled([
       setUserSubscriptionTier(userId, "PRO", { now: t0, dbClient: testPrisma }),
       setUserSubscriptionTier(userId, "PRO", { now: t0, dbClient: testPrisma }),
     ]);
     const fulfilled = results.filter((r) => r.status === "fulfilled");
-    assert.ok(fulfilled.length >= 1, "At least one initial creation must succeed");
+    const rejected = results.filter(
+      (r): r is PromiseRejectedResult => r.status === "rejected"
+    );
+    assert.equal(fulfilled.length, 1, "Exactly one initial creation must succeed");
+    assert.equal(rejected.length, 1, "Exactly one concurrent creation must be rejected");
+    assert.equal(
+      rejected[0].reason?.code,
+      SUBSCRIPTION_ERROR_CODES.ACTIVE_SUBSCRIPTION_EXISTS
+    );
     const count = await testPrisma.userSubscription.count({ where: { userId } });
     assert.equal(count, 1);
     const subRecord = await testPrisma.userSubscription.findUnique({ where: { userId } });
     assert.equal(subRecord?.tier, "PRO");
-    const expectedExpiry = new Date(t0.getTime() + 30 * 24 * 60 * 60 * 1000);
+    const expectedExpiry = addOneMonth(t0);
     assert.equal(subRecord?.renewsAt.getTime(), expectedExpiry.getTime());
     console.log("PASSED");
 
@@ -83,7 +94,7 @@ async function main() {
     }
 
     const subAfter = await getUserSubscription(userId, null, { now: t0, dbClient: testPrisma });
-    // Duration remains strictly 30 days (t0 + 30d), NOT 60 or 90 days!
+    // Duration remains strictly 1 calendar month from t0 (addOneMonth), NOT 2 or 3 months!
     assert.equal(subAfter.renewsAt.getTime(), expectedExpiry.getTime());
     assert.equal(subAfter.tier, "PRO");
     console.log("PASSED");

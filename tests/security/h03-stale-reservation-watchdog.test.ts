@@ -2,6 +2,10 @@ import { enforceSafeTestDatabase } from "../helpers/test-db-guard";
 import { prisma } from "../../lib/prisma";
 import { reconcileStaleReservations, validateAndReserveCredit, settleCreditReservation, releaseCreditReservation } from "../../lib/ai/credit-engine";
 import { getUserSubscription, setUserSubscriptionTier } from "../../lib/ai/subscription-engine";
+import { SUBSCRIPTION_ENTITLEMENTS } from "../../packages/shared/types/ai-models";
+
+const PRO_MONTHLY_CREDITS = SUBSCRIPTION_ENTITLEMENTS.PRO.monthlyCredits;
+const EXPIRED_FAILURE_REASON = "Reservation expired after timeout window";
 
 interface TestContext {
   userIds: string[];
@@ -21,6 +25,7 @@ async function cleanupTestData() {
     await prisma.aICreditReservation.deleteMany({ where: { id: { in: context.reservationIds } } });
   }
   if (context.userIds.length > 0) {
+    await prisma.aIUsageSummary.deleteMany({ where: { userId: { in: context.userIds } } });
     await prisma.userSubscription.deleteMany({ where: { userId: { in: context.userIds } } });
   }
 }
@@ -58,8 +63,8 @@ async function main() {
     // 1. stale reservation gets reclaimed
     await runTest("1. Stale reservation gets reclaimed safely", async () => {
       const userId = createTestUserId("reclaim");
-      await setUserSubscriptionTier(userId, "PRO"); // 1000 credits
-      const res = await validateAndReserveCredit(userId, "gpt-4"); // 10 credits
+      await setUserSubscriptionTier(userId, "PRO");
+      const res = await validateAndReserveCredit(userId, "advance");
       context.reservationIds.push(res.reservationId!);
 
       await forceReservationDate(res.reservationId!, 25 * 60 * 60 * 1000); // 25 hours ago
@@ -68,22 +73,35 @@ async function main() {
       assert(result.expired >= 1, "Expected at least 1 expired reservation");
 
       const sub = await getUserSubscription(userId);
-      assert(sub.pendingCredits === 0, "Pending credits should be returning to 0");
-      assert(sub.creditsRemaining === 1000, "Should have 1000 credits remaining");
+      assert(sub.pendingCredits === 0, "Pending credits should return to 0");
+      assert(
+        sub.creditsRemaining === PRO_MONTHLY_CREDITS,
+        `Should have ${PRO_MONTHLY_CREDITS} credits remaining, got ${sub.creditsRemaining}`
+      );
 
       const dbRes = await prisma.aICreditReservation.findUnique({ where: { id: res.reservationId } });
       assert(dbRes?.status === "EXPIRED", "Reservation should be EXPIRED");
+      assert(
+        dbRes?.failureReason === EXPIRED_FAILURE_REASON,
+        `Expected failureReason '${EXPIRED_FAILURE_REASON}', got '${dbRes?.failureReason}'`
+      );
+      assert(
+        Boolean(dbRes?.updatedAt && dbRes.updatedAt >= dbRes.createdAt),
+        "Reservation updatedAt timestamp must be populated and >= createdAt"
+      );
 
+      // Expiration intentionally does not write per-event AIUsageLog or bill AIUsageSummary
       const usage = await prisma.aIUsageLog.findUnique({ where: { reservationId: res.reservationId! } });
-      assert(usage?.status === "FAILED", "Usage log should be FAILED");
-      assert(usage?.creditsUsed === 0, "Usage log should have 0 credits used");
+      assert(usage === null, "Expired reservation must not write AIUsageLog");
+      const summaryCount = await prisma.aIUsageSummary.count({ where: { userId } });
+      assert(summaryCount === 0, `Expired reservation must not record AIUsageSummary, got ${summaryCount}`);
     });
 
     // 2. fresh reservation is untouched
     await runTest("2. Fresh reservation is untouched", async () => {
       const userId = createTestUserId("fresh");
       await setUserSubscriptionTier(userId, "PRO");
-      const res = await validateAndReserveCredit(userId, "gpt-4");
+      const res = await validateAndReserveCredit(userId, "advance");
       context.reservationIds.push(res.reservationId!);
 
       const result = await reconcileStaleReservations();
@@ -97,7 +115,7 @@ async function main() {
     await runTest("3. Already-settled reservation is untouched", async () => {
       const userId = createTestUserId("settled");
       await setUserSubscriptionTier(userId, "PRO");
-      const res = await validateAndReserveCredit(userId, "gpt-4");
+      const res = await validateAndReserveCredit(userId, "advance");
       context.reservationIds.push(res.reservationId!);
       await settleCreditReservation({ reservationId: res.reservationId! });
 
@@ -112,7 +130,7 @@ async function main() {
     await runTest("4. Already-released reservation is untouched", async () => {
       const userId = createTestUserId("released");
       await setUserSubscriptionTier(userId, "PRO");
-      const res = await validateAndReserveCredit(userId, "gpt-4");
+      const res = await validateAndReserveCredit(userId, "advance");
       context.reservationIds.push(res.reservationId!);
       await releaseCreditReservation({ reservationId: res.reservationId! });
 
@@ -126,12 +144,12 @@ async function main() {
     // 5. two concurrent watchdog runs cannot reclaim the same reservation twice
     await runTest("5. Concurrent watchdogs strictly process exactly once", async () => {
       const userId = createTestUserId("concurrent");
-      await setUserSubscriptionTier(userId, "PRO"); // 1000
+      await setUserSubscriptionTier(userId, "PRO");
 
       // Make 3 reservations and expire all of them
-      const resA = await validateAndReserveCredit(userId, "gpt-4");
-      const resB = await validateAndReserveCredit(userId, "gpt-4");
-      const resC = await validateAndReserveCredit(userId, "gpt-4");
+      const resA = await validateAndReserveCredit(userId, "advance");
+      const resB = await validateAndReserveCredit(userId, "advance");
+      const resC = await validateAndReserveCredit(userId, "advance");
       context.reservationIds.push(resA.reservationId!, resB.reservationId!, resC.reservationId!);
 
       const t25 = 25 * 60 * 60 * 1000;
@@ -151,23 +169,37 @@ async function main() {
       const dbRes = await prisma.aICreditReservation.findMany({
         where: { id: { in: [resA.reservationId!, resB.reservationId!, resC.reservationId!] } }
       });
-      assert(dbRes.every(r => r.status === "EXPIRED"), "All three should be EXPIRED");
+      assert(
+        dbRes.every(
+          (r) =>
+            r.status === "EXPIRED" &&
+            r.failureReason === EXPIRED_FAILURE_REASON &&
+            r.updatedAt >= r.createdAt
+        ),
+        "All three should be EXPIRED with failureReason and valid timestamps"
+      );
 
       const usageCount = await prisma.aIUsageLog.count({
         where: { reservationId: { in: [resA.reservationId!, resB.reservationId!, resC.reservationId!] } }
       });
-      assert(usageCount === 3, `Expected exactly 3 usage logs, got ${usageCount}`);
+      assert(usageCount === 0, `Expected 0 AIUsageLog rows on expiration, got ${usageCount}`);
+
+      const summaryCount = await prisma.aIUsageSummary.count({ where: { userId } });
+      assert(summaryCount === 0, `Expected 0 AIUsageSummary rows on expiration, got ${summaryCount}`);
 
       const sub = await getUserSubscription(userId);
       assert(sub.pendingCredits === 0, "No pending credits left");
-      assert(sub.creditsRemaining === 1000, "1000 credits remaining");
+      assert(
+        sub.creditsRemaining === PRO_MONTHLY_CREDITS,
+        `Expected ${PRO_MONTHLY_CREDITS} credits remaining, got ${sub.creditsRemaining}`
+      );
     });
 
     // 6. failed cleanup does not inflate credits
     await runTest("6. Failed transaction does not double-release credits", async () => {
       const userId = createTestUserId("failtx");
       await setUserSubscriptionTier(userId, "PRO");
-      const res = await validateAndReserveCredit(userId, "gpt-4");
+      const res = await validateAndReserveCredit(userId, "advance");
       context.reservationIds.push(res.reservationId!);
 
       await forceReservationDate(res.reservationId!, 25 * 60 * 60 * 1000); // 25 hours
@@ -197,14 +229,17 @@ async function main() {
       assert(dbRes?.status === "PENDING" || dbRes?.status === "STALE_UNKNOWN", "Reservation did not expire");
 
       const sub = await getUserSubscription(userId);
-      assert(sub.pendingCredits === res.modelDef.creditCost, `Credits are still pending, got ${sub.pendingCredits} instead of ${res.modelDef.creditCost}`);
+      assert(
+        sub.pendingCredits === res.creditsRequired,
+        `Credits are still pending, got ${sub.pendingCredits} instead of ${res.creditsRequired}`
+      );
     });
 
     // 7. watchdog can safely be retried
     await runTest("7. Watchdog is strictly idempotent (safe to retry)", async () => {
       const userId = createTestUserId("retry");
       await setUserSubscriptionTier(userId, "PRO");
-      const res = await validateAndReserveCredit(userId, "gpt-4");
+      const res = await validateAndReserveCredit(userId, "advance");
       context.reservationIds.push(res.reservationId!);
 
       await forceReservationDate(res.reservationId!, 25 * 60 * 60 * 1000); // 25 hr ago
@@ -223,11 +258,11 @@ async function main() {
     // 8. bounded batch behavior
     await runTest("8. Batching correctly bounds execution limits", async () => {
       const userId = createTestUserId("batch");
-      await setUserSubscriptionTier(userId, "PRO"); // 1000 credits
+      await setUserSubscriptionTier(userId, "PRO");
 
-      // Create 6 reservations
+      // Create 6 reservations using canonical fast model (2 credits each by default)
       for (let i = 0; i < 6; i++) {
-        const res = await validateAndReserveCredit(userId, "gpt-3.5-turbo"); // 2 credits
+        const res = await validateAndReserveCredit(userId, "fast");
         context.reservationIds.push(res.reservationId!);
         await forceReservationDate(res.reservationId!, 25 * 60 * 60 * 1000);
       }

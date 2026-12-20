@@ -22,6 +22,7 @@ import {
   removePurchasedCredits,
   downgradeSubscriptionToFree,
 } from "../../lib/ai/subscription-engine";
+import { SUBSCRIPTION_ENTITLEMENTS } from "../../packages/shared/types/ai-models";
 
 interface TestContext {
   userIds: string[];
@@ -557,7 +558,10 @@ async function main() {
 
       const postSub = await getUserSubscription(userId);
       assert(postSub.tier === "FREE", `Expected FREE tier after downgrade, got ${postSub.tier}`);
-      assert(postSub.monthlyCredits === 100, `Expected 100 monthlyCredits for FREE tier, got ${postSub.monthlyCredits}`);
+      assert(
+        postSub.monthlyCredits === SUBSCRIPTION_ENTITLEMENTS.FREE.monthlyCredits,
+        `Expected ${SUBSCRIPTION_ENTITLEMENTS.FREE.monthlyCredits} monthlyCredits for FREE tier, got ${postSub.monthlyCredits}`
+      );
     });
 
     // ---------------------------------------------------------------
