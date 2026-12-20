@@ -8,6 +8,8 @@ import {
   createRateLimitResponse,
   RATE_LIMIT_POLICIES,
 } from "@/lib/rate-limiter";
+import { parseJsonObject } from "@/lib/validations/api-requests";
+import { logRouteError } from "@/lib/logging/safe-error";
 
 const MAX_SESSION_MINUTES = 1440;
 
@@ -49,23 +51,13 @@ export async function POST(request: Request) {
       return createRateLimitResponse(rateLimit);
     }
 
-    let body: Record<string, unknown>;
-    try {
-      body = (await request.json()) as Record<string, unknown>;
-      if (!body || typeof body !== "object" || Array.isArray(body)) {
-        return NextResponse.json(
-          { error: "Invalid request payload" },
-          { status: 400 }
-        );
-      }
-    } catch {
-      return NextResponse.json(
-        { error: "Invalid JSON payload" },
-        { status: 400 }
-      );
+    const parsedBody = await parseJsonObject(request);
+    if (!parsedBody.ok) {
+      return parsedBody.response;
     }
 
-    const { taskId, actualMinutes, durationMinutes, completed, subjectId, topicId } = body;
+    const { taskId, actualMinutes, durationMinutes, completed, subjectId, topicId } =
+      parsedBody.data;
 
     const sessionMinutes = parseSessionMinutes(actualMinutes, durationMinutes);
     if (sessionMinutes === null) {
@@ -195,7 +187,7 @@ export async function POST(request: Request) {
               userId: user.id,
               taskId: task.id,
             }).catch((srErr) => {
-              console.error("Failed to trigger spaced repetition:", srErr);
+              logRouteError("POST /api/tasks/session spacedRepetition", srErr);
             });
           }
         }
@@ -210,7 +202,7 @@ export async function POST(request: Request) {
       task: updatedTask,
     });
   } catch (error) {
-    console.error("Error recording study session:", error);
+    logRouteError("POST /api/tasks/session", error);
     return NextResponse.json(
       { error: "Failed to record study session" },
       { status: 500 }

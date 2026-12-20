@@ -97,7 +97,7 @@ export class AnthropicProvider implements AIProvider {
 
       const data = await res.json();
       const text = data.content?.[0]?.text;
-      if (!text) {
+      if (typeof text !== "string" || !text.trim()) {
         throw new Error("Empty text content returned from Anthropic API.");
       }
       return text.trim();

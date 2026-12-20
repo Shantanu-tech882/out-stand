@@ -27,6 +27,11 @@ import {
   createRateLimitResponse,
   RATE_LIMIT_POLICIES,
 } from "@/lib/rate-limiter";
+import { parseJsonObject } from "@/lib/validations/api-requests";
+import { logRouteError, redactSensitiveText } from "@/lib/logging/safe-error";
+
+const MAX_TUTOR_MESSAGES_PER_REQUEST = 50;
+const MAX_TUTOR_METADATA_NAME_CHARS = 200;
 
 function normalizeIncomingMessages(messages: unknown[]): TutorChatMessage[] {
   const normalized: TutorChatMessage[] = [];
@@ -63,21 +68,9 @@ export async function POST(request: Request) {
     }
 
     userId = user.id;
-    let body: unknown;
-    try {
-      body = await request.json();
-    } catch {
-      return NextResponse.json(
-        { error: "Invalid request body." },
-        { status: 400 }
-      );
-    }
-
-    if (!body || typeof body !== "object" || Array.isArray(body)) {
-      return NextResponse.json(
-        { error: "Invalid request body." },
-        { status: 400 }
-      );
+    const parsedBody = await parseJsonObject(request);
+    if (!parsedBody.ok) {
+      return parsedBody.response;
     }
 
     const {
@@ -85,11 +78,38 @@ export async function POST(request: Request) {
       sessionId: requestedSessionId,
       subjectId: requestedSubjectId,
       topicId: requestedTopicId,
-      subjectName,
-      topicName,
+      subjectName: rawSubjectName,
+      topicName: rawTopicName,
       mode,
       modelId: requestedModelId,
-    } = body as Record<string, any>;
+    } = parsedBody.data as Record<string, any>;
+
+    if (
+      rawSubjectName !== undefined &&
+      rawSubjectName !== null &&
+      (typeof rawSubjectName !== "string" ||
+        rawSubjectName.trim().length > MAX_TUTOR_METADATA_NAME_CHARS)
+    ) {
+      return NextResponse.json(
+        { error: "Subject name must be a string up to 200 characters." },
+        { status: 400 }
+      );
+    }
+    if (
+      rawTopicName !== undefined &&
+      rawTopicName !== null &&
+      (typeof rawTopicName !== "string" ||
+        rawTopicName.trim().length > MAX_TUTOR_METADATA_NAME_CHARS)
+    ) {
+      return NextResponse.json(
+        { error: "Topic name must be a string up to 200 characters." },
+        { status: 400 }
+      );
+    }
+    const subjectName =
+      typeof rawSubjectName === "string" ? rawSubjectName.trim() : undefined;
+    const topicName =
+      typeof rawTopicName === "string" ? rawTopicName.trim() : undefined;
 
     const modelValidation = await validateRequestedAIModel(requestedModelId);
     if (!modelValidation.ok) {
@@ -103,6 +123,12 @@ export async function POST(request: Request) {
     if (!Array.isArray(messages) || messages.length === 0) {
       return NextResponse.json(
         { error: "Messages array is required." },
+        { status: 400 }
+      );
+    }
+    if (messages.length > MAX_TUTOR_MESSAGES_PER_REQUEST) {
+      return NextResponse.json(
+        { error: `Messages array must not exceed ${MAX_TUTOR_MESSAGES_PER_REQUEST} items.` },
         { status: 400 }
       );
     }
@@ -247,6 +273,14 @@ export async function POST(request: Request) {
       mode: explanationDepth,
     });
 
+    if (typeof rawReply !== "string" || !rawReply.trim()) {
+      throw new AIProviderError(
+        "AI tutor returned an empty response.",
+        "SCHEMA_VALIDATION_FAILED",
+        502
+      );
+    }
+
     // Layer 3: Self-referential output sanitizer (before saving or returning)
     const sanitized = sanitizeTutorOutput(rawReply);
     const reply = sanitized.text;
@@ -376,7 +410,7 @@ export async function POST(request: Request) {
       creditsCharged: actualCredits,
     });
   } catch (error) {
-    console.error("Error in AI Tutor route:", error);
+    logRouteError("POST /api/ai/tutor", error);
 
     if (reservationId) {
       if (
@@ -386,9 +420,11 @@ export async function POST(request: Request) {
         await releaseCreditReservation({
           reservationId,
           failureReason:
-            error instanceof Error ? error.message : "Provider error",
+            error instanceof Error
+              ? redactSensitiveText(error.message, 200)
+              : "Provider error",
         }).catch((releaseErr) => {
-          console.error("Failed to release credit reservation:", releaseErr);
+          logRouteError("POST /api/ai/tutor releaseCreditReservation", releaseErr);
         });
 
         const isMissingKey =
@@ -412,7 +448,7 @@ export async function POST(request: Request) {
         reservationId,
         failureReason: "Unexpected error",
       }).catch((releaseErr) => {
-        console.error("Failed to release credit reservation:", releaseErr);
+        logRouteError("POST /api/ai/tutor releaseCreditReservation", releaseErr);
       });
 
       return NextResponse.json(

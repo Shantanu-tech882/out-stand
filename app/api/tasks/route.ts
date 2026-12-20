@@ -11,6 +11,8 @@ import {
   createRateLimitResponse,
   RATE_LIMIT_POLICIES,
 } from "@/lib/rate-limiter";
+import { parseJsonObject } from "@/lib/validations/api-requests";
+import { logRouteError } from "@/lib/logging/safe-error";
 
 export async function GET(request: Request) {
   try {
@@ -96,7 +98,7 @@ export async function GET(request: Request) {
       },
     });
   } catch (error) {
-    console.error("Error fetching study tasks:", error);
+    logRouteError("GET /api/tasks", error);
 
     return NextResponse.json(
       { error: "Failed to fetch study tasks" },
@@ -121,20 +123,15 @@ export async function PATCH(request: Request) {
       return createRateLimitResponse(rateLimit);
     }
 
-    let body: unknown;
-    try {
-      body = await request.json();
-    } catch {
-      return NextResponse.json(
-        { error: "Invalid request body" },
-        { status: 400 }
-      );
+    const parsedBody = await parseJsonObject(request);
+    if (!parsedBody.ok) {
+      return parsedBody.response;
     }
 
-    const { id, completed } =
-      body && typeof body === "object"
-        ? (body as { id?: unknown; completed?: unknown })
-        : {};
+    const { id, completed } = parsedBody.data as {
+      id?: unknown;
+      completed?: unknown;
+    };
 
     if (!id || typeof id !== "string" || !id.trim() || typeof completed !== "boolean") {
       return NextResponse.json(
@@ -209,7 +206,7 @@ export async function PATCH(request: Request) {
 
     return NextResponse.json(updatedTask);
   } catch (error) {
-    console.error("Error updating study task completion:", error);
+    logRouteError("PATCH /api/tasks", error);
 
     return NextResponse.json(
       { error: "Failed to update study task" },

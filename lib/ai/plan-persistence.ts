@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { withSerializableRetry } from "@/lib/ai/credit-engine";
 import { normalizeSubjectName } from "@/lib/study/study-task-cleanup";
 import type { AIPlanResponse, PriorityLevel } from "@smartstudy/shared";
 
@@ -124,5 +125,5 @@ export async function persistValidatedStudyPlan(
     return await writePlan(options.tx);
   }
 
-  return await prisma.$transaction(writePlan);
+  return await withSerializableRetry(writePlan);
 }

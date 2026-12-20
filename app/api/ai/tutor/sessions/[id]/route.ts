@@ -8,6 +8,13 @@ import {
   renameUserTutorSession,
   sanitizeTutorSessionTitle,
 } from "@/lib/ai/tutor-sessions";
+import {
+  checkRateLimit,
+  createRateLimitResponse,
+  RATE_LIMIT_POLICIES,
+} from "@/lib/rate-limiter";
+import { parseJsonObject } from "@/lib/validations/api-requests";
+import { logRouteError } from "@/lib/logging/safe-error";
 
 export const dynamic = "force-dynamic";
 
@@ -38,7 +45,7 @@ export async function GET(
 
     return NextResponse.json({ session });
   } catch (error) {
-    console.error("Error fetching tutor session:", error);
+    logRouteError("GET /api/ai/tutor/sessions/[id]", error);
     return NextResponse.json(
       { error: "Failed to load tutor session." },
       { status: 500 }
@@ -56,6 +63,14 @@ export async function DELETE(
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const rateLimit = await checkRateLimit(
+      `user:${user.id}:study_write`,
+      RATE_LIMIT_POLICIES.STUDY_WRITE
+    );
+    if (!rateLimit.allowed) {
+      return createRateLimitResponse(rateLimit);
+    }
+
     const { id } = await params;
     const sessionId = id?.trim();
     if (!sessionId) {
@@ -69,7 +84,7 @@ export async function DELETE(
 
     return NextResponse.json({ success: true });
   } catch (error) {
-    console.error("Error deleting tutor session:", error);
+    logRouteError("DELETE /api/ai/tutor/sessions/[id]", error);
     return NextResponse.json(
       { error: "Failed to delete tutor session." },
       { status: 500 }
@@ -87,23 +102,26 @@ export async function PATCH(
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const rateLimit = await checkRateLimit(
+      `user:${user.id}:study_write`,
+      RATE_LIMIT_POLICIES.STUDY_WRITE
+    );
+    if (!rateLimit.allowed) {
+      return createRateLimitResponse(rateLimit);
+    }
+
     const { id } = await params;
     const sessionId = id?.trim();
     if (!sessionId) {
       return NextResponse.json({ error: "Invalid session ID." }, { status: 400 });
     }
 
-    let body: unknown;
-    try {
-      body = await request.json();
-    } catch {
-      return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
+    const parsedBody = await parseJsonObject(request);
+    if (!parsedBody.ok) {
+      return parsedBody.response;
     }
 
-    const rawTitle =
-      body && typeof body === "object"
-        ? (body as { title?: unknown }).title
-        : undefined;
+    const rawTitle = parsedBody.data.title;
     const validated = sanitizeTutorSessionTitle(rawTitle);
     if (!validated.ok) {
       return NextResponse.json({ error: validated.error }, { status: 400 });
@@ -123,7 +141,7 @@ export async function PATCH(
     if (error instanceof TutorSessionValidationError) {
       return NextResponse.json({ error: error.message }, { status: 400 });
     }
-    console.error("Error renaming tutor session:", error);
+    logRouteError("PATCH /api/ai/tutor/sessions/[id]", error);
     return NextResponse.json(
       { error: "Unable to rename chat right now. Please try again." },
       { status: 500 }

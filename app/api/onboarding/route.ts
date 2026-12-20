@@ -13,6 +13,8 @@ import {
   createRateLimitResponse,
   RATE_LIMIT_POLICIES,
 } from "@/lib/rate-limiter";
+import { parseJsonObject } from "@/lib/validations/api-requests";
+import { logRouteError } from "@/lib/logging/safe-error";
 
 export async function GET(request: Request) {
   try {
@@ -79,7 +81,7 @@ export async function GET(request: Request) {
         : null,
     });
   } catch (error) {
-    console.error("Error fetching onboarding data:", error);
+    logRouteError("GET /api/onboarding", error);
     return NextResponse.json(
       { error: "Failed to fetch onboarding data." },
       { status: 500 }
@@ -103,13 +105,11 @@ export async function POST(request: Request) {
       return createRateLimitResponse(rateLimit);
     }
 
-    let body: any;
-    try {
-      body = await request.json();
-    } catch {
-      return NextResponse.json({ error: "Invalid JSON payload." }, { status: 400 });
+    const parsedBody = await parseJsonObject(request);
+    if (!parsedBody.ok) {
+      return parsedBody.response;
     }
-    const { profile, subjects, topics, schedule } = body || {};
+    const { profile, subjects, topics, schedule } = parsedBody.data as Record<string, any>;
 
     // Validate payloads against the shared onboarding schemas
     const profileResult = profileStepSchema.safeParse(profile);
@@ -247,7 +247,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ success: true });
   } catch (error) {
-    console.error("Error saving onboarding data:", error);
+    logRouteError("POST /api/onboarding", error);
     return NextResponse.json(
       { error: "Failed to save onboarding data." },
       { status: 500 }

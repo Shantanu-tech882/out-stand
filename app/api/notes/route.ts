@@ -6,9 +6,13 @@ import {
   createRateLimitResponse,
   RATE_LIMIT_POLICIES,
 } from "@/lib/rate-limiter";
-import { parseJsonObject } from "@/lib/validations/api-requests";
+import { parseJsonObject, parseOptionalId } from "@/lib/validations/api-requests";
+import { logRouteError } from "@/lib/logging/safe-error";
 
 export const dynamic = "force-dynamic";
+
+const MAX_NOTE_TITLE_CHARS = 200;
+const MAX_NOTE_CONTENT_CHARS = 100_000;
 
 interface NotesRouteContext {
   params?: Promise<Record<string, never>>;
@@ -34,7 +38,7 @@ export async function GET(request: Request, options?: NotesRouteContext) {
     });
     return NextResponse.json(notes);
   } catch (error) {
-    console.error("Error fetching notes:", error);
+    logRouteError("GET /api/notes", error);
     return NextResponse.json({ error: "Failed to fetch notes" }, { status: 500 });
   }
 }
@@ -59,10 +63,43 @@ export async function POST(request: Request, options?: NotesRouteContext) {
       return parsedBody.response;
     }
 
-    const { title, content, subjectId, topicId } = parsedBody.data as Record<string, any>;
+    const { title, content, subjectId: rawSubjectId, topicId: rawTopicId } =
+      parsedBody.data;
     if (!title || typeof title !== "string" || !title.trim()) {
       return NextResponse.json({ error: "Note title is required" }, { status: 400 });
     }
+    const trimmedTitle = title.trim();
+    if (trimmedTitle.length > MAX_NOTE_TITLE_CHARS) {
+      return NextResponse.json(
+        { error: `Note title must be at most ${MAX_NOTE_TITLE_CHARS} characters` },
+        { status: 400 }
+      );
+    }
+
+    if (content !== undefined && content !== null && typeof content !== "string") {
+      return NextResponse.json(
+        { error: "Note content must be a string" },
+        { status: 400 }
+      );
+    }
+    const normalizedContent = typeof content === "string" ? content : "";
+    if (normalizedContent.length > MAX_NOTE_CONTENT_CHARS) {
+      return NextResponse.json(
+        { error: `Note content must be at most ${MAX_NOTE_CONTENT_CHARS.toLocaleString()} characters` },
+        { status: 400 }
+      );
+    }
+
+    const parsedSubjectId = parseOptionalId(rawSubjectId);
+    if (!parsedSubjectId.ok) {
+      return NextResponse.json({ error: "Invalid subjectId" }, { status: 400 });
+    }
+    const parsedTopicId = parseOptionalId(rawTopicId);
+    if (!parsedTopicId.ok) {
+      return NextResponse.json({ error: "Invalid topicId" }, { status: 400 });
+    }
+    const subjectId = parsedSubjectId.id;
+    const topicId = parsedTopicId.id;
 
     // Prisma backend ownership validation
     if (subjectId) {
@@ -98,15 +135,15 @@ export async function POST(request: Request, options?: NotesRouteContext) {
     const note = await prisma.note.create({
       data: {
         userId: user.id,
-        title: title.trim(),
-        content: content || "",
+        title: trimmedTitle,
+        content: normalizedContent,
         subjectId: subjectId || null,
         topicId: topicId || null,
       },
     });
     return NextResponse.json(note);
   } catch (error) {
-    console.error("Error creating note:", error);
+    logRouteError("POST /api/notes", error);
     return NextResponse.json({ error: "Failed to create note" }, { status: 500 });
   }
 }

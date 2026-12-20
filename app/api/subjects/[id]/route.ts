@@ -11,6 +11,9 @@ import {
   parseJsonObject,
   parseValidDateInput,
 } from "@/lib/validations/api-requests";
+import { logRouteError } from "@/lib/logging/safe-error";
+
+const MAX_SUBJECT_NAME_CHARS = 200;
 
 export async function GET(
   request: Request,
@@ -44,7 +47,7 @@ export async function GET(
 
     return NextResponse.json(subject);
   } catch (error) {
-    console.error("Error fetching subject:", error);
+    logRouteError("GET /api/subjects/[id]", error);
     return NextResponse.json(
       { error: "Failed to fetch subject" },
       { status: 500 }
@@ -87,6 +90,12 @@ export async function PATCH(
           { status: 400 }
         );
       }
+      if (name.trim().length > MAX_SUBJECT_NAME_CHARS) {
+        return NextResponse.json(
+          { error: `Subject name must be at most ${MAX_SUBJECT_NAME_CHARS} characters` },
+          { status: 400 }
+        );
+      }
       updateData.name = name.trim();
     }
     if (examDate !== undefined && examDate !== null && examDate !== "") {
@@ -116,7 +125,7 @@ export async function PATCH(
 
     return NextResponse.json(updated);
   } catch (error) {
-    console.error("Error updating subject:", error);
+    logRouteError("PATCH /api/subjects/[id]", error);
     return NextResponse.json(
       { error: "Failed to update subject" },
       { status: 500 }
@@ -191,7 +200,7 @@ export async function DELETE(
 
     return NextResponse.json({ success: true });
   } catch (error) {
-    console.error("Error deleting subject:", error);
+    logRouteError("DELETE /api/subjects/[id]", error);
     return NextResponse.json(
       { error: "Failed to delete subject" },
       { status: 500 }

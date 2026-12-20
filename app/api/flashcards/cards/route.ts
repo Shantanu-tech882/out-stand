@@ -2,12 +2,13 @@ import { NextResponse } from "next/server";
 import { getAuthenticatedUser } from "@/lib/firebase/auth-helper";
 import { deleteUserFlashcardCard } from "@/lib/study/content-deletion";
 import { prisma } from "@/lib/prisma";
-import { parseOptionalId } from "@/lib/validations/api-requests";
+import { parseJsonObject, parseOptionalId } from "@/lib/validations/api-requests";
 import {
   checkRateLimit,
   createRateLimitResponse,
   RATE_LIMIT_POLICIES,
 } from "@/lib/rate-limiter";
+import { logRouteError } from "@/lib/logging/safe-error";
 
 export const dynamic = "force-dynamic";
 
@@ -38,15 +39,12 @@ export async function POST(request: Request) {
       return createRateLimitResponse(rateLimit);
     }
 
-    const body = await request.json().catch(() => null);
-    if (!body || typeof body !== "object") {
-      return NextResponse.json(
-        { error: "Invalid JSON request body." },
-        { status: 400 }
-      );
+    const parsedBody = await parseJsonObject(request);
+    if (!parsedBody.ok) {
+      return parsedBody.response;
     }
 
-    const { deckId, front, back, topicId } = body;
+    const { deckId, front, back, topicId } = parsedBody.data;
 
     if (!deckId || typeof deckId !== "string" || !deckId.trim()) {
       return NextResponse.json(
@@ -140,7 +138,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ success: true, card }, { status: 201 });
   } catch (error) {
-    console.error("Error creating flashcard:", error);
+    logRouteError("POST /api/flashcards/cards", error);
     return NextResponse.json(
       { error: "Failed to create flashcard." },
       { status: 500 }
@@ -190,7 +188,7 @@ export async function DELETE(request: Request) {
 
     return NextResponse.json({ success: true });
   } catch (error) {
-    console.error("Error deleting flashcard:", error);
+    logRouteError("DELETE /api/flashcards/cards", error);
     return NextResponse.json(
       { error: "Unable to delete flashcard right now. Please try again." },
       { status: 500 }

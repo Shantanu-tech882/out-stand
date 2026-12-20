@@ -24,6 +24,7 @@ import {
 import { extractJsonText } from "./gemini-provider";
 import type { AIPlanResponse } from "../../validations/ai-plan";
 import { getModelDefinition, type AIModelDefinition } from "@smartstudy/shared";
+import { redactSensitiveText, serializeSafeError } from "@/lib/logging/safe-error";
 
 export class NvidiaNimProvider implements AIProvider {
   private modelName: string;
@@ -79,9 +80,10 @@ export class NvidiaNimProvider implements AIProvider {
 
       if (!res.ok) {
         const errText = await res.text();
-        console.error(`[NVIDIA NIM Error] HTTP ${res.status}: ${errText}`);
+        const safeErrText = redactSensitiveText(errText, 200);
+        console.error(`[NVIDIA NIM Error] HTTP ${res.status}:`, safeErrText);
         throw new AIProviderError(
-          `[NVIDIA NIM Error] HTTP ${res.status}: ${errText}`,
+          `[NVIDIA NIM Error] HTTP ${res.status}: ${safeErrText}`,
           "API_REQUEST_FAILED",
           res.status
         );
@@ -89,13 +91,13 @@ export class NvidiaNimProvider implements AIProvider {
 
       const data = await res.json();
       const text = data.choices?.[0]?.message?.content;
-      if (!text) {
+      if (typeof text !== "string" || !text.trim()) {
         throw new Error("Empty text returned from NVIDIA NIM API.");
       }
       return text.trim();
     } catch (err: unknown) {
       if (err instanceof AIProviderError) throw err;
-      console.error("[NVIDIA NIM Exception]", err);
+      console.error("[NVIDIA NIM Exception]", serializeSafeError(err));
       throw new AIProviderError(
         "We are under heavy usage. Please try again shortly or upgrade for priority access.",
         "API_REQUEST_FAILED"

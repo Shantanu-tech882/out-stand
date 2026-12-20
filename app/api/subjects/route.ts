@@ -10,6 +10,9 @@ import {
   parseJsonObject,
   parseValidDateInput,
 } from "@/lib/validations/api-requests";
+import { logRouteError } from "@/lib/logging/safe-error";
+
+const MAX_SUBJECT_NAME_CHARS = 200;
 
 export async function GET(request: Request) {
   try {
@@ -27,7 +30,7 @@ export async function GET(request: Request) {
 
     return NextResponse.json(subjects);
   } catch (error) {
-    console.error("Error fetching subjects:", error);
+    logRouteError("GET /api/subjects", error);
     return NextResponse.json(
       { error: "Failed to fetch subjects" },
       { status: 500 }
@@ -64,6 +67,13 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
+    const trimmedName = name.trim();
+    if (trimmedName.length > MAX_SUBJECT_NAME_CHARS) {
+      return NextResponse.json(
+        { error: `Subject name must be at most ${MAX_SUBJECT_NAME_CHARS} characters` },
+        { status: 400 }
+      );
+    }
 
     const parsedExamDate = parseValidDateInput(examDate);
     if (!parsedExamDate) {
@@ -76,7 +86,7 @@ export async function POST(request: Request) {
     const subject = await prisma.subject.create({
       data: {
         userId: user.id,
-        name: name.trim(),
+        name: trimmedName,
         examDate: parsedExamDate,
       },
       include: { topics: true },
@@ -84,7 +94,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json(subject);
   } catch (error) {
-    console.error("Error creating subject:", error);
+    logRouteError("POST /api/subjects", error);
     return NextResponse.json(
       { error: "Failed to create subject" },
       { status: 500 }

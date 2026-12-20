@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import crypto from "crypto";
 import { reconcileHeldPayments } from "@/lib/billing/payment-service";
+import { logRouteError } from "@/lib/logging/safe-error";
 
 export const dynamic = "force-dynamic";
 
@@ -49,8 +50,8 @@ export async function POST(request: Request) {
       reconciledCount: results.length,
       details: results,
     });
-  } catch (error: any) {
-    console.error("[Cron Billing] Reconciliation error:", error?.message || error);
+  } catch (error: unknown) {
+    logRouteError("POST /api/cron/billing", error);
     return NextResponse.json(
       { error: "Internal reconciliation failure." },
       { status: 500 }

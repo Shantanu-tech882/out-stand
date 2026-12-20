@@ -6,7 +6,12 @@ import {
   createRateLimitResponse,
   RATE_LIMIT_POLICIES,
 } from "@/lib/rate-limiter";
-import { parseJsonObject } from "@/lib/validations/api-requests";
+import { parseJsonObject, parseOptionalId } from "@/lib/validations/api-requests";
+import { logRouteError } from "@/lib/logging/safe-error";
+
+const MAX_NOTE_TITLE_CHARS = 200;
+const MAX_NOTE_CONTENT_CHARS = 100_000;
+const MAX_NOTE_METADATA_CHARS = 20_000;
 
 export async function GET(
   request: Request,
@@ -27,7 +32,7 @@ export async function GET(
     if (!note) return NextResponse.json({ error: "Note not found" }, { status: 404 });
     return NextResponse.json(note);
   } catch (error) {
-    console.error("Error fetching note:", error);
+    logRouteError("GET /api/notes/[id]", error);
     return NextResponse.json({ error: "Failed to fetch note" }, { status: 500 });
   }
 }
@@ -59,9 +64,67 @@ export async function PATCH(
     }
 
     const { title, content, subjectId: rawSubjectId, topicId: rawTopicId, summary, keyConcepts } =
-      parsedBody.data as Record<string, any>;
-    const subjectId = rawSubjectId === "" ? null : rawSubjectId;
-    const topicId = rawTopicId === "" ? null : rawTopicId;
+      parsedBody.data;
+
+    let subjectId: string | null | undefined = undefined;
+    if (rawSubjectId !== undefined) {
+      const parsedSubject = parseOptionalId(rawSubjectId);
+      if (!parsedSubject.ok) {
+        return NextResponse.json({ error: "Invalid subjectId" }, { status: 400 });
+      }
+      subjectId = parsedSubject.id;
+    }
+
+    let topicId: string | null | undefined = undefined;
+    if (rawTopicId !== undefined) {
+      const parsedTopic = parseOptionalId(rawTopicId);
+      if (!parsedTopic.ok) {
+        return NextResponse.json({ error: "Invalid topicId" }, { status: 400 });
+      }
+      topicId = parsedTopic.id;
+    }
+
+    if (title !== undefined) {
+      if (typeof title !== "string" || !title.trim()) {
+        return NextResponse.json({ error: "Note title cannot be empty" }, { status: 400 });
+      }
+      if (title.trim().length > MAX_NOTE_TITLE_CHARS) {
+        return NextResponse.json(
+          { error: `Note title must be at most ${MAX_NOTE_TITLE_CHARS} characters` },
+          { status: 400 }
+        );
+      }
+    }
+
+    if (content !== undefined) {
+      if (typeof content !== "string") {
+        return NextResponse.json({ error: "Note content must be a string" }, { status: 400 });
+      }
+      if (content.length > MAX_NOTE_CONTENT_CHARS) {
+        return NextResponse.json(
+          { error: `Note content must be at most ${MAX_NOTE_CONTENT_CHARS.toLocaleString()} characters` },
+          { status: 400 }
+        );
+      }
+    }
+
+    if (summary !== undefined && summary !== null) {
+      if (typeof summary !== "string" || summary.length > MAX_NOTE_METADATA_CHARS) {
+        return NextResponse.json(
+          { error: `Summary must be a string up to ${MAX_NOTE_METADATA_CHARS.toLocaleString()} characters` },
+          { status: 400 }
+        );
+      }
+    }
+
+    if (keyConcepts !== undefined && keyConcepts !== null) {
+      if (typeof keyConcepts !== "string" || keyConcepts.length > MAX_NOTE_METADATA_CHARS) {
+        return NextResponse.json(
+          { error: `Key concepts must be a string up to ${MAX_NOTE_METADATA_CHARS.toLocaleString()} characters` },
+          { status: 400 }
+        );
+      }
+    }
 
     const existing = await prisma.note.findFirst({
       where: { id: noteId, userId: user.id },
@@ -71,7 +134,7 @@ export async function PATCH(
     const targetSubjectId = subjectId !== undefined ? (subjectId || null) : (existing.subjectId || null);
     const targetTopicId = topicId !== undefined ? (topicId || null) : (existing.topicId || null);
 
-    if (subjectId !== undefined && subjectId !== null && subjectId !== "") {
+    if (subjectId) {
       const subject = await prisma.subject.findFirst({
         where: { id: subjectId, userId: user.id },
       });
@@ -83,7 +146,7 @@ export async function PATCH(
       }
     }
 
-    if (topicId !== undefined && topicId !== null && topicId !== "") {
+    if (topicId) {
       const topic = await prisma.topic.findFirst({
         where: { id: topicId, subject: { userId: user.id } },
       });
@@ -108,7 +171,7 @@ export async function PATCH(
     }
 
     const updateData: Record<string, unknown> = {};
-    if (typeof title === "string" && title.trim()) updateData.title = title.trim();
+    if (typeof title === "string") updateData.title = title.trim();
     if (typeof content === "string") updateData.content = content;
     if (rawSubjectId !== undefined) updateData.subjectId = subjectId ?? null;
     if (rawTopicId !== undefined) updateData.topicId = topicId ?? null;
@@ -121,7 +184,7 @@ export async function PATCH(
     });
     return NextResponse.json(updated);
   } catch (error) {
-    console.error("Error updating note:", error);
+    logRouteError("PATCH /api/notes/[id]", error);
     return NextResponse.json({ error: "Failed to update note" }, { status: 500 });
   }
 }
@@ -155,7 +218,7 @@ export async function DELETE(
     await prisma.note.delete({ where: { id: noteId } });
     return NextResponse.json({ success: true });
   } catch (error) {
-    console.error("Error deleting note:", error);
+    logRouteError("DELETE /api/notes/[id]", error);
     return NextResponse.json({ error: "Failed to delete note" }, { status: 500 });
   }
 }

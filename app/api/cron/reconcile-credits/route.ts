@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import crypto from "crypto";
 import { reconcileStaleReservations } from "@/lib/ai/credit-engine";
+import { parseJsonObject } from "@/lib/validations/api-requests";
+import { logRouteError } from "@/lib/logging/safe-error";
 
 export const dynamic = "force-dynamic";
 
@@ -53,13 +55,23 @@ export async function POST(request: Request) {
 
     // Read optional batchSize from body (or default to 50 in engine)
     let batchSize: number | undefined;
-    try {
-      const body = await request.json();
-      if (typeof body?.batchSize === "number" && body.batchSize > 0) {
-        batchSize = Math.min(body.batchSize, 500); // capped limit
+    const parsedBody = await parseJsonObject(request, { allowEmpty: true });
+    if (!parsedBody.ok) {
+      return parsedBody.response;
+    }
+    const rawBatchSize = parsedBody.data.batchSize;
+    if (rawBatchSize !== undefined) {
+      if (
+        typeof rawBatchSize !== "number" ||
+        !Number.isFinite(rawBatchSize) ||
+        rawBatchSize <= 0
+      ) {
+        return NextResponse.json(
+          { error: "Invalid batchSize parameter." },
+          { status: 400 }
+        );
       }
-    } catch {
-      // Body is not JSON or doesn't exist, ignore
+      batchSize = Math.min(Math.floor(rawBatchSize), 500);
     }
 
     // Reconcile stale reservations
@@ -70,8 +82,8 @@ export async function POST(request: Request) {
       markedStale: result.markedStale,
       expired: result.expired,
     });
-  } catch (error: any) {
-    console.error("Cron /reconcile-credits error:", error);
+  } catch (error: unknown) {
+    logRouteError("POST /api/cron/reconcile-credits", error);
     return NextResponse.json(
       { error: "Internal Server Error" },
       { status: 500 }
