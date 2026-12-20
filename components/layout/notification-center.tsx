@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatAcademicName } from "@/lib/utils";
+import { AppIcon } from "@/components/ui/app-icon";
 import type {
   NotificationCenterPayload,
   NotificationItem,
@@ -297,9 +298,7 @@ export function NotificationCenter({
             : "w-11 h-11 md:w-10 md:h-10 rounded-full border border-border flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent transition-colors relative"
         }
       >
-        <span className="material-symbols-outlined text-2xl sm:text-[22px]">
-          notifications
-        </span>
+        <AppIcon name="notifications" className="text-2xl sm:text-[22px]" />
         {unreadCount > 0 && (
           <span
             data-testid="unread-notifications-badge"
@@ -363,9 +362,7 @@ export function NotificationCenter({
               </div>
             ) : items.length === 0 ? (
               <div className="py-8 text-center text-body-sm text-muted-foreground">
-                <span className="material-symbols-outlined text-3xl mb-2 text-muted-foreground/60">
-                  notifications_off
-                </span>
+                <AppIcon name="notifications_off" className="text-3xl mb-2 text-muted-foreground/60" />
                 <p className="font-medium text-foreground">No notifications</p>
                 <p className="text-xs text-muted-foreground mt-1">
                   Exam reminders and progress updates will appear here.
@@ -392,9 +389,7 @@ export function NotificationCenter({
                       <div
                         className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${styles.iconBg}`}
                       >
-                        <span className="material-symbols-outlined text-lg">
-                          {iconName}
-                        </span>
+                        <AppIcon name={iconName} className="text-lg" />
                       </div>
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center justify-between gap-2">
@@ -433,9 +428,7 @@ export function NotificationCenter({
                         <div
                           className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${styles.iconBg}`}
                         >
-                          <span className="material-symbols-outlined text-lg">
-                            {iconName}
-                          </span>
+                          <AppIcon name={iconName} className="text-lg" />
                         </div>
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center justify-between gap-2">
@@ -492,9 +485,7 @@ export function NotificationCenter({
                     <div
                       className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${styles.iconBg}`}
                     >
-                      <span className="material-symbols-outlined text-lg">
-                        {iconName}
-                      </span>
+                      <AppIcon name={iconName} className="text-lg" />
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center justify-between gap-2">
@@ -531,9 +522,7 @@ export function NotificationCenter({
                   }
                   className="w-full py-2 px-3 rounded-lg bg-primary text-primary-foreground text-xs font-bold hover:opacity-90 transition-opacity flex items-center justify-center gap-1.5"
                 >
-                  <span className="material-symbols-outlined text-sm">
-                    workspace_premium
-                  </span>
+                  <AppIcon name="workspace_premium" className="text-sm" />
                   <span>
                     {sub.nextPlan.tier === "PRO"
                       ? "Upgrade to Pro"
@@ -551,9 +540,7 @@ export function NotificationCenter({
                   }
                   className="w-full py-2 px-3 rounded-lg bg-amber-500 text-white text-xs font-bold hover:opacity-90 transition-opacity flex items-center justify-center gap-1.5"
                 >
-                  <span className="material-symbols-outlined text-sm">
-                    add_card
-                  </span>
+                  <AppIcon name="add_card" className="text-sm" />
                   <span>Buy Top-Up Credits</span>
                 </button>
               )}

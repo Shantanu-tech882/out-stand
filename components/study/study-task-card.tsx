@@ -4,6 +4,7 @@ import { cn, formatAcademicName } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import type { StudyTask, Priority } from "@smartstudy/shared";
+import { AppIcon } from "@/components/ui/app-icon";
 
 interface StudyTaskCardProps {
   task: StudyTask;
@@ -60,16 +61,12 @@ export function StudyTaskCard({
         <div className="flex flex-wrap items-center justify-between gap-2 mt-2">
           <div className="flex items-center gap-3 text-label-sm text-muted-foreground">
             <span className="flex items-center gap-1 font-medium text-foreground/90">
-              <span className="material-symbols-outlined text-[14px]">
-                {task.subjectIcon || "book"}
-              </span>
+              <AppIcon name={task.subjectIcon || "book"} className="text-[14px]" />
               {formatAcademicName(task.subject)}
             </span>
             <span className="w-1 h-1 rounded-full bg-border" />
             <span className="flex items-center gap-1">
-              <span className="material-symbols-outlined text-[14px]">
-                schedule
-              </span>
+              <AppIcon name="schedule" className="text-[14px]" />
               {task.duration}
             </span>
           </div>
@@ -81,7 +78,7 @@ export function StudyTaskCard({
                 className="text-xs text-primary hover:underline font-semibold flex items-center gap-0.5 bg-primary/10 hover:bg-primary/20 px-2.5 py-1 rounded transition-colors"
                 title="Start Study Session"
               >
-                <span className="material-symbols-outlined text-sm">play_arrow</span>
+                <AppIcon name="play_arrow" className="text-sm" />
                 Start
               </button>
             )}
@@ -92,7 +89,7 @@ export function StudyTaskCard({
                 className="text-xs text-muted-foreground hover:text-foreground font-medium flex items-center gap-0.5 px-2 py-1 rounded hover:bg-accent transition-colors"
                 title="Reschedule Task"
               >
-                <span className="material-symbols-outlined text-sm">edit_calendar</span>
+                <AppIcon name="edit_calendar" className="text-sm" />
                 Move
               </button>
             )}

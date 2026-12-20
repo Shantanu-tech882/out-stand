@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import type { AdvancedAnalyticsResult } from "@/lib/analytics-engine";
+import { AppIcon } from "@/components/ui/app-icon";
 
 interface ProgressClientProps {
   analytics: AdvancedAnalyticsResult;
@@ -59,7 +60,7 @@ export function ProgressClient({ analytics }: ProgressClientProps) {
         {/* Streak */}
         <Card className="p-5 border-border bg-card flex items-center gap-4">
           <div className="w-12 h-12 rounded-xl bg-warning/10 text-warning flex items-center justify-center shrink-0">
-            <span className="material-symbols-outlined text-3xl">local_fire_department</span>
+            <AppIcon name="local_fire_department" className="text-3xl" />
           </div>
           <div>
             <div className="text-display-sm font-bold text-foreground">
@@ -74,7 +75,7 @@ export function ProgressClient({ analytics }: ProgressClientProps) {
         {/* Consistency Score */}
         <Card className="p-5 border-border bg-card flex items-center gap-4">
           <div className="w-12 h-12 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
-            <span className="material-symbols-outlined text-3xl">verified</span>
+            <AppIcon name="verified" className="text-3xl" />
           </div>
           <div>
             <div className="text-display-sm font-bold text-primary">
@@ -89,7 +90,7 @@ export function ProgressClient({ analytics }: ProgressClientProps) {
         {/* 7-Day Focus Time */}
         <Card className="p-5 border-border bg-card flex items-center gap-4">
           <div className="w-12 h-12 rounded-xl bg-surface-2 text-foreground flex items-center justify-center shrink-0 border border-border">
-            <span className="material-symbols-outlined text-3xl">schedule</span>
+            <AppIcon name="schedule" className="text-3xl" />
           </div>
           <div>
             <div className="text-display-sm font-bold text-foreground">
@@ -104,7 +105,7 @@ export function ProgressClient({ analytics }: ProgressClientProps) {
         {/* 30-Day Focus Time */}
         <Card className="p-5 border-border bg-card flex items-center gap-4">
           <div className="w-12 h-12 rounded-xl bg-surface-2 text-foreground flex items-center justify-center shrink-0 border border-border">
-            <span className="material-symbols-outlined text-3xl">calendar_month</span>
+            <AppIcon name="calendar_month" className="text-3xl" />
           </div>
           <div>
             <div className="text-display-sm font-bold text-foreground">
@@ -205,9 +206,7 @@ export function ProgressClient({ analytics }: ProgressClientProps) {
 
           {analytics.weakTopics.length === 0 ? (
             <div className="py-12 text-center text-muted-foreground space-y-2 my-auto">
-              <span className="material-symbols-outlined text-4xl text-success">
-                task_alt
-              </span>
+              <AppIcon name="task_alt" className="text-4xl text-success" />
               <p className="text-body-md font-bold text-foreground">
                 No weak topics identified!
               </p>
@@ -223,7 +222,7 @@ export function ProgressClient({ analytics }: ProgressClientProps) {
                   className="p-4 rounded-xl border border-border bg-accent/30 hover:bg-accent/60 transition-colors flex items-start gap-3"
                 >
                   <div className="w-9 h-9 rounded-lg bg-warning/10 text-warning flex items-center justify-center shrink-0 mt-0.5">
-                    <span className="material-symbols-outlined text-xl">warning</span>
+                    <AppIcon name="warning" className="text-xl" />
                   </div>
                   <div className="flex-1">
                     <div className="flex justify-between items-start mb-1 gap-2">
@@ -245,7 +244,7 @@ export function ProgressClient({ analytics }: ProgressClientProps) {
                       disabled={loadingReview === wt.topicId}
                       className="text-xs h-8"
                     >
-                      <span className="material-symbols-outlined text-sm">edit_calendar</span>
+                      <AppIcon name="edit_calendar" className="text-sm" />
                       {loadingReview === wt.topicId ? "Scheduling..." : "Schedule Review"}
                     </Button>
                   </div>
@@ -261,16 +260,12 @@ export function ProgressClient({ analytics }: ProgressClientProps) {
             <h3 className="text-headline-sm font-bold text-foreground">
               Subject Mastery & Progress
             </h3>
-            <span className="material-symbols-outlined text-muted-foreground">
-              leaderboard
-            </span>
+            <AppIcon name="leaderboard" className="text-muted-foreground" />
           </div>
 
           {analytics.subjectAnalytics.length === 0 ? (
             <div className="py-12 text-center text-muted-foreground space-y-2 my-auto">
-              <span className="material-symbols-outlined text-4xl text-muted-foreground/60">
-                book
-              </span>
+              <AppIcon name="book" className="text-4xl text-muted-foreground/60" />
               <p className="text-body-md font-bold text-foreground">
                 No subjects added yet
               </p>
@@ -333,9 +328,7 @@ export function ProgressClient({ analytics }: ProgressClientProps) {
 
         {analytics.upcomingReviews.length === 0 ? (
           <div className="py-10 text-center text-muted-foreground space-y-2">
-            <span className="material-symbols-outlined text-4xl text-primary/60">
-              history_edu
-            </span>
+            <AppIcon name="history_edu" className="text-4xl text-primary/60" />
             <p className="text-body-md font-bold text-foreground">
               No reviews scheduled yet
             </p>
@@ -373,7 +366,7 @@ export function ProgressClient({ analytics }: ProgressClientProps) {
                   disabled={loadingReview === rev.topicId}
                   className="w-full text-xs h-8"
                 >
-                  <span className="material-symbols-outlined text-sm">rotate_right</span>
+                  <AppIcon name="rotate_right" className="text-sm" />
                   {loadingReview === rev.topicId ? "Updating..." : "Advance Review Stage"}
                 </Button>
               </div>

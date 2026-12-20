@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { EditSubjectModal } from "@/components/study/edit-subject-modal";
 import { ConfirmDeleteModal } from "@/components/study/confirm-delete-modal";
+import { AppIcon } from "@/components/ui/app-icon";
 
 interface TopicItem {
   id: string;
@@ -200,7 +201,7 @@ export function SubjectDetailClient({
             onClick={() => setIsEditModalOpen(true)}
             className="flex items-center gap-1"
           >
-            <span className="material-symbols-outlined text-base">edit</span>
+            <AppIcon name="edit" className="text-base" />
             Edit Subject
           </Button>
           <Button
@@ -209,7 +210,7 @@ export function SubjectDetailClient({
             onClick={() => setIsDeleteSubjectModalOpen(true)}
             className="flex items-center gap-1"
           >
-            <span className="material-symbols-outlined text-base">delete</span>
+            <AppIcon name="delete" className="text-base" />
             Delete Subject
           </Button>
         </div>
@@ -280,23 +281,9 @@ export function SubjectDetailClient({
                     onClick={() => handleToggleStatus(topic.id, topic.status)}
                     className="cursor-pointer text-muted-foreground hover:text-primary transition-colors"
                   >
-                    <span
-                      className={`material-symbols-outlined text-2xl ${
-                        topic.status === "COMPLETED"
-                          ? "text-primary"
-                          : "text-muted-foreground"
-                      }`}
-                      style={{
-                        fontVariationSettings:
-                          topic.status === "COMPLETED"
-                            ? "'FILL' 1"
-                            : undefined,
-                      }}
-                    >
-                      {topic.status === "COMPLETED"
+                    <AppIcon name={topic.status === "COMPLETED"
                         ? "check_circle"
-                        : "radio_button_unchecked"}
-                    </span>
+                        : "radio_button_unchecked"} className={`text-2xl ${ topic.status ==="COMPLETED"?"text-primary":"text-muted-foreground"} `} style={{ fontVariationSettings: topic.status === "COMPLETED" ? "'FILL' 1" : undefined, }} />
                   </button>
                   <div>
                     <h4
@@ -351,9 +338,7 @@ export function SubjectDetailClient({
                     className="text-muted-foreground hover:text-destructive transition-colors p-1 rounded"
                     aria-label={`Delete topic ${topic.name}`}
                   >
-                    <span className="material-symbols-outlined text-[18px]">
-                      delete
-                    </span>
+                    <AppIcon name="delete" className="text-[18px]" />
                   </button>
                 </div>
               </Card>

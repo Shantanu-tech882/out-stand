@@ -22,6 +22,7 @@ import {
 import { isPaymentsEnabled } from "@/lib/billing/payments-config";
 import { PaymentsUnavailableBanner } from "@/components/billing/payments-unavailable-banner";
 import { useUserData } from "@/components/providers/user-data-provider";
+import { AppIcon } from "@/components/ui/app-icon";
 
 interface BillingClientProps {
   subscription: UserEntitlementStatus;
@@ -127,13 +128,13 @@ export function BillingClient({
         {paymentsEnabled ? (
           <Link href="/pricing">
             <Button variant="primary" className="gap-2">
-              <span className="material-symbols-outlined text-sm">upgrade</span>
+              <AppIcon name="upgrade" className="text-sm" />
               Change Plan
             </Button>
           </Link>
         ) : (
           <Button variant="secondary" disabled className="gap-2">
-            <span className="material-symbols-outlined text-sm">upgrade</span>
+            <AppIcon name="upgrade" className="text-sm" />
             Temporarily Unavailable
           </Button>
         )}
@@ -151,9 +152,7 @@ export function BillingClient({
           }`}
         >
           <div className="flex items-center gap-2 font-semibold text-body-sm">
-            <span className="material-symbols-outlined">
-              {msg.type === "success" ? "check_circle" : "error"}
-            </span>
+            <AppIcon name={msg.type === "success" ? "check_circle" : "error"} />
             <span>{msg.text}</span>
           </div>
           <button onClick={() => setMsg(null)} className="text-xs underline">
@@ -269,18 +268,18 @@ export function BillingClient({
           <div className="pt-4 mt-4 border-t border-border flex flex-wrap justify-between items-center gap-3">
             <Link href="/settings/ai-usage" className="text-primary text-xs font-bold hover:underline flex items-center gap-1">
               <span>View detailed usage breakdown</span>
-              <span className="material-symbols-outlined text-xs">arrow_forward</span>
+              <AppIcon name="arrow_forward" className="text-xs" />
             </Link>
             {paymentsEnabled ? (
               <Link href="/pricing">
                 <Button size="sm" variant="secondary" className="gap-1.5 text-xs">
-                  <span className="material-symbols-outlined text-sm">bolt</span>
+                  <AppIcon name="bolt" className="text-sm" />
                   Top Up Credits
                 </Button>
               </Link>
             ) : (
               <Button size="sm" variant="secondary" disabled className="gap-1.5 text-xs">
-                <span className="material-symbols-outlined text-sm">bolt</span>
+                <AppIcon name="bolt" className="text-sm" />
                 Temporarily Unavailable
               </Button>
             )}
@@ -336,9 +335,7 @@ export function BillingClient({
 
         {paymentHistory.length === 0 ? (
           <div className="py-8 text-center text-body-sm text-muted-foreground">
-            <span className="material-symbols-outlined text-3xl mb-1 text-muted-foreground/60">
-              receipt_long
-            </span>
+            <AppIcon name="receipt_long" className="text-3xl mb-1 text-muted-foreground/60" />
             <p>No transactions recorded yet.</p>
           </div>
         ) : (

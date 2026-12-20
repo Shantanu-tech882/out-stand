@@ -18,6 +18,7 @@ import {
   type ResetPasswordInput,
 } from "@smartstudy/shared";
 import { Button } from "@/components/ui/button";
+import { AppIcon } from "@/components/ui/app-icon";
 import {
   AuthPageShell,
   AUTH_ERROR_CLASS,
@@ -155,9 +156,7 @@ function ResetPasswordContent() {
       ) : resetSuccess ? (
         <div className="space-y-4 text-center">
           <div className="inline-flex w-12 h-12 rounded-full bg-blue-500/15 text-blue-400 items-center justify-center mb-1">
-            <span className="material-symbols-outlined text-2xl">
-              check_circle
-            </span>
+            <AppIcon name="check_circle" className="text-2xl" />
           </div>
           <h2 className="text-headline-md font-semibold text-white">
             Password Reset Successfully
@@ -179,9 +178,7 @@ function ResetPasswordContent() {
       ) : !codeValid ? (
         <div className="space-y-4 text-center">
           <div className="inline-flex w-12 h-12 rounded-full bg-red-500/15 text-red-300 items-center justify-center mb-1">
-            <span className="material-symbols-outlined text-2xl">
-              error
-            </span>
+            <AppIcon name="error" className="text-2xl" />
           </div>
           <h2 className="text-headline-md font-semibold text-white">
             Reset Link Invalid

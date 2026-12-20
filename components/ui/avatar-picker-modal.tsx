@@ -4,6 +4,7 @@ import { useState, useRef, useEffect, ChangeEvent, DragEvent } from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { UserAvatar } from "@/components/ui/user-avatar";
+import { AppIcon } from "@/components/ui/app-icon";
 import {
   AVATAR_PRESETS,
   isSafeAvatarImageSource,
@@ -155,7 +156,7 @@ export function AvatarPickerModal({
         <div className="p-5 border-b border-border flex justify-between items-center bg-surface-1">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
-              <span className="material-symbols-outlined text-lg">face</span>
+              <AppIcon name="face" className="text-lg" />
             </div>
             <div>
               <h3 className="text-label-lg font-bold text-foreground">
@@ -171,7 +172,7 @@ export function AvatarPickerModal({
             className="w-8 h-8 rounded-lg text-muted-foreground hover:text-foreground hover:bg-surface-2 flex items-center justify-center transition-colors"
             aria-label="Close modal"
           >
-            <span className="material-symbols-outlined text-xl">close</span>
+            <AppIcon name="close" className="text-xl" />
           </button>
         </div>
 
@@ -218,7 +219,7 @@ export function AvatarPickerModal({
                   : "text-muted-foreground hover:text-foreground"
               }`}
             >
-              <span className="material-symbols-outlined text-sm">palette</span>
+              <AppIcon name="palette" className="text-sm" />
               <span>Avatar Presets</span>
             </button>
             <button
@@ -230,7 +231,7 @@ export function AvatarPickerModal({
                   : "text-muted-foreground hover:text-foreground"
               }`}
             >
-              <span className="material-symbols-outlined text-sm">cloud_upload</span>
+              <AppIcon name="cloud_upload" className="text-sm" />
               <span>Upload from System</span>
             </button>
           </div>
@@ -293,9 +294,7 @@ export function AvatarPickerModal({
                 }`}
               >
                 <div className="w-12 h-12 rounded-full bg-primary/10 text-primary flex items-center justify-center mb-1">
-                  <span className="material-symbols-outlined text-2xl">
-                    cloud_upload
-                  </span>
+                  <AppIcon name="cloud_upload" className="text-2xl" />
                 </div>
                 <div>
                   <p className="text-body-sm font-semibold text-foreground">
@@ -312,9 +311,7 @@ export function AvatarPickerModal({
 
               {uploadError && (
                 <div className="p-3 rounded-lg bg-destructive/10 border border-destructive/30 text-destructive text-xs flex items-center gap-2">
-                  <span className="material-symbols-outlined text-base shrink-0">
-                    error
-                  </span>
+                  <AppIcon name="error" className="text-base shrink-0" />
                   <span>{uploadError}</span>
                 </div>
               )}
@@ -322,9 +319,7 @@ export function AvatarPickerModal({
               {selectedAvatar?.startsWith("data:") && (
                 <div className="p-3 rounded-lg bg-surface-1 border border-border flex justify-between items-center text-xs">
                   <div className="flex items-center gap-2 truncate">
-                    <span className="material-symbols-outlined text-primary text-base">
-                      image
-                    </span>
+                    <AppIcon name="image" className="text-primary text-base" />
                     <span className="text-foreground font-medium truncate">
                       Custom photo ready to apply
                     </span>
@@ -361,7 +356,7 @@ export function AvatarPickerModal({
             disabled={isSaving}
             className="gap-1.5"
           >
-            <span className="material-symbols-outlined text-base">check</span>
+            <AppIcon name="check" className="text-base" />
             <span>{isSaving ? "Saving..." : "Save Avatar"}</span>
           </Button>
         </div>

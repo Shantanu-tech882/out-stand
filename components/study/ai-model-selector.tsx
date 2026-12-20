@@ -10,6 +10,7 @@ import {
   type SubscriptionTier,
 } from "@smartstudy/shared";
 import { useUserData } from "@/components/providers/user-data-provider";
+import { AppIcon } from "@/components/ui/app-icon";
 
 interface AIModelSelectorProps {
   selectedModelId: string;
@@ -80,7 +81,7 @@ export function AIModelSelector({
     <div ref={containerRef} className={`space-y-1.5 relative ${className}`}>
       <div className="flex justify-between items-center text-label-sm">
         <label className="text-muted-foreground font-semibold flex items-center gap-1.5">
-          <span className="material-symbols-outlined text-primary text-sm">auto_awesome</span>
+          <AppIcon name="auto_awesome" className="text-primary text-sm" />
           <span>{label}</span>
         </label>
       </div>
@@ -96,9 +97,7 @@ export function AIModelSelector({
         } text-foreground focus:outline-none focus:ring-1 focus:ring-primary flex items-center justify-between gap-2 hover:border-primary/50 transition-colors`}
       >
         <span className="truncate">{selectedModel.displayName}</span>
-        <span className="material-symbols-outlined text-base text-muted-foreground shrink-0">
-          {isOpen ? "expand_less" : "expand_more"}
-        </span>
+        <AppIcon name={isOpen ? "expand_less" : "expand_more"} className="text-base text-muted-foreground shrink-0" />
       </button>
 
       {/* Dropdown Listbox */}
@@ -140,13 +139,11 @@ export function AIModelSelector({
 
                 {!isAuth ? (
                   <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-surface-2 border border-border text-muted-foreground shrink-0">
-                    <span className="material-symbols-outlined text-[12px]">lock</span>
+                    <AppIcon name="lock" className="text-[12px]" />
                     <span>{TIER_BADGE_LABELS[m.requiredTier]}</span>
                   </span>
                 ) : isSelected ? (
-                  <span className="material-symbols-outlined text-sm text-primary shrink-0">
-                    check
-                  </span>
+                  <AppIcon name="check" className="text-sm text-primary shrink-0" />
                 ) : null}
               </button>
             );

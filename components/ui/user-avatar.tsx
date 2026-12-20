@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import Image from "next/image";
 import { AVATAR_PRESETS, isSafeAvatarImageSource } from "@/lib/avatar-storage";
+import { AppIcon } from "@/components/ui/app-icon";
 
 interface UserAvatarProps {
   avatar?: string | null;
@@ -77,9 +78,7 @@ export function UserAvatar({
         className={`relative rounded-full overflow-hidden shrink-0 inline-flex items-center justify-center bg-gradient-to-tr ${preset.gradient} text-white shadow-md border border-white/20 ${sizeClass} ${className}`}
         title={preset.name}
       >
-        <span className={`material-symbols-outlined select-none ${iconSizeClass}`}>
-          {preset.svgIcon}
-        </span>
+        <AppIcon name={preset.svgIcon} className={`select-none ${iconSizeClass}`} />
       </span>
     );
   }

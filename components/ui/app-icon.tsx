@@ -1,0 +1,203 @@
+import type { CSSProperties } from "react";
+import {
+  AlertCircle,
+  AlertTriangle,
+  ArrowRight,
+  ArrowUpCircle,
+  Award,
+  BadgeCheck,
+  BarChart3,
+  Bell,
+  BellOff,
+  BookOpen,
+  Brain,
+  Calculator,
+  Calendar,
+  CalendarCheck2,
+  CalendarClock,
+  CalendarDays,
+  CalendarPlus,
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  ChevronUp,
+  Circle,
+  CircleUser,
+  Clock,
+  CloudUpload,
+  Contrast,
+  CreditCard,
+  Download,
+  FileText,
+  Flame,
+  FlaskConical,
+  GraduationCap,
+  Hand,
+  HelpCircle,
+  History,
+  Home,
+  Image as ImageIcon,
+  Info,
+  Layers,
+  LayoutDashboard,
+  LayoutGrid,
+  Leaf,
+  Lightbulb,
+  Link2,
+  ListChecks,
+  Lock,
+  LogOut,
+  MailCheck,
+  Moon,
+  MoreHorizontal,
+  NotebookPen,
+  Palette,
+  Pause,
+  Pencil,
+  Play,
+  Plus,
+  ReceiptText,
+  RefreshCcw,
+  RefreshCw,
+  Rocket,
+  RotateCw,
+  Send,
+  Settings,
+  Smile,
+  Sparkles,
+  Sun,
+  Terminal,
+  Timer,
+  Trash2,
+  TrendingUp,
+  Trophy,
+  User,
+  Wallet,
+  X,
+  XCircle,
+  Zap,
+  type LucideIcon,
+} from "lucide-react";
+import { cn } from "@/lib/utils";
+
+const ICON_MAP: Record<string, LucideIcon> = {
+  account_balance_wallet: Wallet,
+  account_circle: CircleUser,
+  add: Plus,
+  add_card: CreditCard,
+  analytics: BarChart3,
+  apps: LayoutGrid,
+  arrow_forward: ArrowRight,
+  auto_awesome: Sparkles,
+  bolt: Zap,
+  book: BookOpen,
+  calculate: Calculator,
+  calendar_month: CalendarDays,
+  calendar_today: Calendar,
+  cancel: XCircle,
+  check: Check,
+  check_circle: CheckCircle2,
+  checklist: ListChecks,
+  chevron_right: ChevronRight,
+  close: X,
+  cloud_upload: CloudUpload,
+  contrast: Contrast,
+  credit_card: CreditCard,
+  dark_mode: Moon,
+  dashboard: LayoutDashboard,
+  delete: Trash2,
+  description: FileText,
+  download: Download,
+  edit: Pencil,
+  edit_calendar: CalendarClock,
+  edit_note: NotebookPen,
+  emoji_events: Trophy,
+  error: AlertCircle,
+  event: Calendar,
+  event_note: CalendarDays,
+  event_upcoming: CalendarPlus,
+  expand_less: ChevronUp,
+  expand_more: ChevronDown,
+  face: Smile,
+  history: History,
+  history_edu: GraduationCap,
+  home: Home,
+  image: ImageIcon,
+  info: Info,
+  insights: TrendingUp,
+  leaderboard: BarChart3,
+  light_mode: Sun,
+  lightbulb: Lightbulb,
+  link: Link2,
+  local_fire_department: Flame,
+  lock: Lock,
+  logout: LogOut,
+  mark_email_read: MailCheck,
+  menu_book: BookOpen,
+  more_horiz: MoreHorizontal,
+  notifications: Bell,
+  notifications_off: BellOff,
+  palette: Palette,
+  pause: Pause,
+  person: User,
+  play_arrow: Play,
+  psychology: Brain,
+  quiz: HelpCircle,
+  radio_button_unchecked: Circle,
+  receipt_long: ReceiptText,
+  refresh: RefreshCw,
+  rocket_launch: Rocket,
+  rotate_right: RotateCw,
+  schedule: Clock,
+  school: GraduationCap,
+  science: FlaskConical,
+  self_improvement: Leaf,
+  send: Send,
+  settings: Settings,
+  style: Layers,
+  success: CheckCircle2,
+  sync: RefreshCcw,
+  task_alt: CheckCircle2,
+  terminal: Terminal,
+  timer: Timer,
+  today: CalendarCheck2,
+  touch_app: Hand,
+  upgrade: ArrowUpCircle,
+  user: User,
+  verified: BadgeCheck,
+  warning: AlertTriangle,
+  workspace_premium: Award,
+};
+
+export interface AppIconProps {
+  name: string;
+  className?: string;
+  style?: CSSProperties;
+  filled?: boolean;
+}
+
+export function AppIcon({ name, className, style, filled }: AppIconProps) {
+  const Icon = ICON_MAP[name] ?? Circle;
+  const isFilled =
+    filled ||
+    (typeof style?.fontVariationSettings === "string" &&
+      style.fontVariationSettings.includes("'FILL' 1"));
+
+  const cleanStyle = style
+    ? (() => {
+        const next = { ...style };
+        delete next.fontVariationSettings;
+        return Object.keys(next).length > 0 ? next : undefined;
+      })()
+    : undefined;
+
+  return (
+    <Icon
+      aria-hidden="true"
+      className={cn("inline-block w-[1em] h-[1em] shrink-0 align-middle", className)}
+      strokeWidth={isFilled ? 2.2 : 1.9}
+      style={cleanStyle}
+    />
+  );
+}

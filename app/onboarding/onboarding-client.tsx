@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { BrandLogo } from "@/components/ui/brand-logo";
 import { APP_NAME } from "@smartstudy/shared";
+import { AppIcon } from "@/components/ui/app-icon";
 
 interface SubjectDraft {
   name: string;
@@ -384,9 +385,7 @@ export function OnboardingClient({
                               onClick={() => handleRemoveTopic(subj.name, i)}
                               className="text-destructive hover:text-destructive p-1"
                             >
-                              <span className="material-symbols-outlined text-[18px]">
-                                close
-                              </span>
+                              <AppIcon name="close" className="text-[18px]" />
                             </button>
                           </div>
                         </div>

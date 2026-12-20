@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { TutorMarkdown } from "@/components/study/tutor-markdown";
 import { useUserData } from "@/components/providers/user-data-provider";
 import type { TutorSessionSummaryDTO } from "@/lib/ai/tutor-sessions";
+import { AppIcon } from "@/components/ui/app-icon";
 import {
   DEFAULT_AI_MODELS,
   isTierAuthorized,
@@ -699,9 +700,7 @@ export function TutorClient({
               className="w-full bg-background border border-border rounded-lg px-3 py-1.5 text-label-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary font-semibold flex items-center justify-between gap-2 hover:border-primary/50 transition-colors"
             >
               <span className="truncate">{currentModel.displayName}</span>
-              <span className="material-symbols-outlined text-base text-muted-foreground shrink-0">
-                {isModelMenuOpen ? "expand_less" : "expand_more"}
-              </span>
+              <AppIcon name={isModelMenuOpen ? "expand_less" : "expand_more"} className="text-base text-muted-foreground shrink-0" />
             </button>
 
             {isModelMenuOpen && (
@@ -739,13 +738,11 @@ export function TutorClient({
                       <span className="truncate">{m.displayName}</span>
                       {!isAuth ? (
                         <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-surface-2 border border-border text-muted-foreground shrink-0">
-                          <span className="material-symbols-outlined text-[12px]">lock</span>
+                          <AppIcon name="lock" className="text-[12px]" />
                           <span>{TIER_LABELS[m.requiredTier]}</span>
                         </span>
                       ) : isSelected ? (
-                        <span className="material-symbols-outlined text-sm text-primary shrink-0">
-                          check
-                        </span>
+                        <AppIcon name="check" className="text-sm text-primary shrink-0" />
                       ) : null}
                     </button>
                   );
@@ -801,7 +798,7 @@ export function TutorClient({
               AI CREDITS
             </span>
             <div className="flex items-center gap-2 bg-surface-1 border border-border px-3 py-1 rounded-lg">
-              <span className="material-symbols-outlined text-primary text-base">bolt</span>
+              <AppIcon name="bolt" className="text-primary text-base" />
               <span className="text-xs font-bold text-foreground">
                 {subscription?.isAdmin ? "Unlimited" : `${remainingCredits} / ${totalAllowedCredits}`}
               </span>
@@ -840,7 +837,7 @@ export function TutorClient({
       {lockedModelPrompt && (
         <Card className="p-3 mb-4 border-amber-500/30 bg-amber-500/10 text-foreground text-body-sm flex flex-wrap justify-between items-center gap-3 shrink-0">
           <div className="flex items-center gap-2">
-            <span className="material-symbols-outlined text-lg text-amber-500">lock</span>
+            <AppIcon name="lock" className="text-lg text-amber-500" />
             <span>
               <strong>{lockedModelPrompt.displayName}</strong> requires the{" "}
               <strong>{TIER_LABELS[lockedModelPrompt.requiredTier]}</strong> plan. Upgrade to unlock it.
@@ -868,7 +865,7 @@ export function TutorClient({
       {(!isModelAuthorized || isCreditExhausted || errorMsg) && (
         <Card className="p-3 mb-4 border-destructive/30 bg-destructive/10 text-destructive text-body-sm flex flex-wrap justify-between items-center gap-3 shrink-0">
           <div className="flex items-center gap-2">
-            <span className="material-symbols-outlined text-lg">warning</span>
+            <AppIcon name="warning" className="text-lg" />
             <span>
               {!isModelAuthorized
                 ? `Model '${currentModel.displayName}' requires a ${currentModel.requiredTier} subscription plan.`
@@ -946,9 +943,7 @@ export function TutorClient({
                   : "bg-surface-1 border border-border text-foreground"
               }`}
             >
-              <span className="material-symbols-outlined text-sm">
-                {m.sender === "user" ? "person" : "psychology"}
-              </span>
+              <AppIcon name={m.sender === "user" ? "person" : "psychology"} className="text-sm" />
             </div>
 
             <div className="min-w-0">
@@ -977,7 +972,7 @@ export function TutorClient({
         {loading && (
           <div className="flex gap-3 max-w-[80%] mr-auto">
             <div className="w-8 h-8 rounded-full bg-surface-1 border border-border text-foreground flex items-center justify-center shrink-0">
-              <span className="material-symbols-outlined text-sm animate-pulse">psychology</span>
+              <AppIcon name="psychology" className="text-sm animate-pulse" />
             </div>
             <div className="p-3.5 rounded-2xl bg-card border border-border text-muted-foreground text-body-sm flex items-center gap-2">
               <div className="w-2 h-2 rounded-full bg-primary animate-ping" />
@@ -1010,7 +1005,7 @@ export function TutorClient({
           className="px-4 sm:px-6 gap-2 shrink-0"
         >
           <span>Send</span>
-          <span className="material-symbols-outlined text-sm">send</span>
+          <AppIcon name="send" className="text-sm" />
         </Button>
       </form>
 

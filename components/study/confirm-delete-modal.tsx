@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { AppIcon } from "@/components/ui/app-icon";
 
 interface ConfirmDeleteModalProps {
   isOpen: boolean;
@@ -52,7 +53,7 @@ export function ConfirmDeleteModal({
       >
         <div className="flex items-center gap-3 text-red-400">
           <div className="w-10 h-10 rounded-full bg-red-500/10 border border-red-500/20 flex items-center justify-center shrink-0">
-            <span className="material-symbols-outlined text-2xl">warning</span>
+            <AppIcon name="warning" className="text-2xl" />
           </div>
           <h3
             id="confirm-delete-modal-title"

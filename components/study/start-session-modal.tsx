@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { AppIcon } from "@/components/ui/app-icon";
 
 interface StartSessionModalProps {
   isOpen: boolean;
@@ -59,9 +60,7 @@ export function StartSessionModal({
       <Card className="w-full max-w-md p-6 space-y-5 shadow-2xl relative border-border bg-card">
         <div className="flex justify-between items-center border-b border-border pb-3">
           <div className="flex items-center gap-2">
-            <span className="material-symbols-outlined text-primary text-2xl">
-              timer
-            </span>
+            <AppIcon name="timer" className="text-primary text-2xl" />
             <h3 className="text-headline-md font-bold text-foreground">
               Study Session
             </h3>
@@ -70,7 +69,7 @@ export function StartSessionModal({
             onClick={onClose}
             className="text-muted-foreground hover:text-foreground transition-colors p-1 rounded-lg"
           >
-            <span className="material-symbols-outlined text-xl">close</span>
+            <AppIcon name="close" className="text-xl" />
           </button>
         </div>
 

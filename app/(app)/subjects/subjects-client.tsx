@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { AddSubjectModal } from "@/components/study/add-subject-modal";
+import { AppIcon } from "@/components/ui/app-icon";
 
 interface TopicItem {
   id: string;
@@ -70,7 +71,7 @@ export function SubjectsClient({ initialSubjects }: SubjectsClientProps) {
           className="flex items-center gap-2"
           onClick={() => setIsAddModalOpen(true)}
         >
-          <span className="material-symbols-outlined text-[18px]">add</span>
+          <AppIcon name="add" className="text-[18px]" />
           Add Subject
         </Button>
       </PageHeader>
@@ -78,7 +79,7 @@ export function SubjectsClient({ initialSubjects }: SubjectsClientProps) {
       {subjects.length === 0 ? (
         <Card className="p-12 text-center space-y-4 max-w-lg mx-auto border-border bg-card">
           <div className="w-16 h-16 rounded-full bg-primary-muted flex items-center justify-center mx-auto text-primary mb-2">
-            <span className="material-symbols-outlined text-4xl">book</span>
+            <AppIcon name="book" className="text-4xl" />
           </div>
           <h3 className="text-headline-md font-semibold text-foreground">
             No subjects added yet
@@ -90,7 +91,7 @@ export function SubjectsClient({ initialSubjects }: SubjectsClientProps) {
             className="mt-2"
             onClick={() => setIsAddModalOpen(true)}
           >
-            <span className="material-symbols-outlined text-lg">add</span>
+            <AppIcon name="add" className="text-lg" />
             Add Your First Subject
           </Button>
         </Card>
@@ -114,22 +115,16 @@ export function SubjectsClient({ initialSubjects }: SubjectsClientProps) {
                 <Card className="p-lg flex flex-col transition-all duration-300 hover:bg-accent hover:border-primary cursor-pointer group relative overflow-hidden h-full border-border bg-card">
                   <div className="flex justify-between items-start mb-6 z-10">
                     <div className="p-3 bg-accent border border-border rounded-lg group-hover:border-primary/50 transition-colors">
-                      <span className="material-symbols-outlined text-foreground group-hover:text-primary transition-colors">
-                        book
-                      </span>
+                      <AppIcon name="book" className="text-foreground group-hover:text-primary transition-colors" />
                     </div>
-                    <span className="material-symbols-outlined text-muted-foreground group-hover:text-primary transition-colors">
-                      arrow_forward
-                    </span>
+                    <AppIcon name="arrow_forward" className="text-muted-foreground group-hover:text-primary transition-colors" />
                   </div>
 
                   <h3 className="text-headline-md font-bold text-foreground mb-1 z-10 group-hover:text-primary transition-colors">
                     {subject.name}
                   </h3>
                   <div suppressHydrationWarning className="flex items-center text-muted-foreground text-body-sm mb-6 z-10">
-                    <span className="material-symbols-outlined text-[16px] mr-1">
-                      event
-                    </span>
+                    <AppIcon name="event" className="text-[16px] mr-1" />
                     Exam:{" "}
                     {new Date(subject.examDate).toLocaleDateString("en-US", {
                       day: "numeric",
@@ -150,13 +145,12 @@ export function SubjectsClient({ initialSubjects }: SubjectsClientProps) {
                     </div>
 
                     <div className="flex items-center bg-accent border border-border px-3 py-2 rounded-md">
-                      <span
-                        className={`material-symbols-outlined text-[18px] mr-2 ${
+                      <AppIcon
+                        name={weakTopics > 0 ? "warning" : "check_circle"}
+                        className={`text-[18px] mr-2 ${
                           weakTopics > 0 ? "text-warning" : "text-primary"
                         }`}
-                      >
-                        {weakTopics > 0 ? "warning" : "check_circle"}
-                      </span>
+                      />
                       <span className="text-body-sm text-foreground">
                         {weakTopics > 0
                           ? `${weakTopics} weak ${weakTopics === 1 ? "topic" : "topics"} identified`
@@ -175,9 +169,7 @@ export function SubjectsClient({ initialSubjects }: SubjectsClientProps) {
             className="border-2 border-dashed border-border rounded-xl p-lg flex flex-col items-center justify-center text-center transition-all duration-300 hover:border-primary hover:bg-accent/50 cursor-pointer group min-h-[320px] h-full"
           >
             <div className="w-16 h-16 rounded-full bg-accent border border-border flex items-center justify-center mb-4 group-hover:bg-primary transition-colors">
-              <span className="material-symbols-outlined text-muted-foreground group-hover:text-primary-foreground text-3xl">
-                add
-              </span>
+              <AppIcon name="add" className="text-muted-foreground group-hover:text-primary-foreground text-3xl" />
             </div>
             <h3 className="text-headline-md font-bold text-foreground mb-2">
               Add New Subject

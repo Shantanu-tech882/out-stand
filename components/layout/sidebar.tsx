@@ -10,6 +10,7 @@ import { useUserData } from "@/components/providers/user-data-provider";
 import { useAppLayout } from "@/components/layout/app-shell";
 import { BrandLogo } from "@/components/ui/brand-logo";
 import { usePwa } from "@/components/providers/pwa-provider";
+import { AppIcon } from "@/components/ui/app-icon";
 
 export function Sidebar() {
   const pathname = usePathname();
@@ -25,6 +26,11 @@ export function Sidebar() {
   const navRef = useRef<HTMLElement>(null);
   const [canScrollUp, setCanScrollUp] = useState(false);
   const [canScrollDown, setCanScrollDown] = useState(false);
+  const [pendingHref, setPendingHref] = useState<string | null>(null);
+
+  useEffect(() => {
+    setPendingHref(null);
+  }, [pathname]);
 
   let completedTopics = 0;
   let totalTopics = 0;
@@ -87,9 +93,10 @@ export function Sidebar() {
     }
   };
 
+  const activeRoute = pendingHref ?? pathname;
   const isSidebarVisible = isDesktop ? desktopSidebarOpen : mobileDrawerOpen;
   const isSettingsActive =
-    pathname === "/settings" || pathname?.startsWith("/settings/");
+    activeRoute === "/settings" || activeRoute?.startsWith("/settings/");
 
   return (
     <>
@@ -160,32 +167,26 @@ export function Sidebar() {
             >
               {NAV_ITEMS.map((item) => {
                 const isActive =
-                  pathname === item.href ||
-                  (item.href === "/dashboard" && pathname === "/");
+                  activeRoute === item.href ||
+                  (item.href === "/dashboard" && activeRoute === "/");
 
                 return (
                   <Link
                     key={item.href}
                     href={item.href}
-                    onClick={closeMobileDrawer}
+                    onClick={() => {
+                      if (pathname !== item.href) setPendingHref(item.href);
+                      closeMobileDrawer();
+                    }}
                     className={cn(
-                      "flex items-center gap-3 px-3.5 py-2.5 min-h-[44px] rounded-r-lg transition-colors shrink-0",
+                      "touch-manipulation flex items-center gap-3 px-3.5 py-2.5 min-h-[44px] rounded-r-lg transition-colors shrink-0",
                       "border-l-4 text-label-md",
                       isActive
                         ? "bg-accent border-primary text-foreground"
                         : "border-transparent text-muted-foreground hover:text-foreground hover:bg-accent/50"
                     )}
                   >
-                    <span
-                      className="material-symbols-outlined text-[20px]"
-                      style={
-                        isActive
-                          ? { fontVariationSettings: "'FILL' 1" }
-                          : undefined
-                      }
-                    >
-                      {item.icon}
-                    </span>
+                    <AppIcon name={item.icon} className="text-[20px]" style={ isActive ? { fontVariationSettings: "'FILL' 1" } : undefined } />
                     <span className="truncate">{item.label}</span>
                   </Link>
                 );
@@ -217,12 +218,7 @@ export function Sidebar() {
                     Active Courses
                   </span>
                   <div className="flex items-center gap-1 shrink-0">
-                    <span
-                      className="material-symbols-outlined text-primary text-[16px]"
-                      style={{ fontVariationSettings: "'FILL' 1" }}
-                    >
-                      menu_book
-                    </span>
+                    <AppIcon name="menu_book" className="text-primary text-[16px]" style={{ fontVariationSettings: "'FILL' 1" }} />
                     <span
                       suppressHydrationWarning
                       className="text-label-sm font-semibold text-foreground"
@@ -270,25 +266,24 @@ export function Sidebar() {
                 }}
                 className="w-full flex items-center gap-3 px-3.5 py-2.5 min-h-[44px] rounded-lg transition-colors text-primary bg-primary/10 hover:bg-primary/20 border border-primary/30 font-semibold"
               >
-                <span className="material-symbols-outlined text-[20px]">
-                  download
-                </span>
+                <AppIcon name="download" className="text-[20px]" />
                 <span className="text-label-md truncate">Install App</span>
               </button>
             )}
             <Link
               href="/settings"
-              onClick={closeMobileDrawer}
+              onClick={() => {
+                if (pathname !== "/settings") setPendingHref("/settings");
+                closeMobileDrawer();
+              }}
               className={cn(
-                "flex items-center gap-3 px-3.5 py-2.5 min-h-[44px] rounded-lg transition-colors",
+                "touch-manipulation flex items-center gap-3 px-3.5 py-2.5 min-h-[44px] rounded-lg transition-colors",
                 isSettingsActive
                   ? "bg-accent text-foreground font-semibold"
                   : "text-muted-foreground hover:text-foreground hover:bg-accent/50"
               )}
             >
-              <span className="material-symbols-outlined text-[20px]">
-                account_circle
-              </span>
+              <AppIcon name="account_circle" className="text-[20px]" />
               <span className="text-label-md">Account Settings</span>
             </Link>
           </div>

@@ -21,6 +21,7 @@ import {
 import { isPaymentsEnabled } from "@/lib/billing/payments-config";
 import { PaymentsUnavailableBanner } from "@/components/billing/payments-unavailable-banner";
 import { useUserData } from "@/components/providers/user-data-provider";
+import { AppIcon } from "@/components/ui/app-icon";
 
 interface PricingClientProps {
   subscription: UserEntitlementStatus | null;
@@ -205,7 +206,7 @@ export function PricingClient({
       {successMsg && (
         <Card className="p-4 bg-success/10 border-success/30 text-success flex justify-between items-center">
           <div className="flex items-center gap-2">
-            <span className="material-symbols-outlined">check_circle</span>
+            <AppIcon name="check_circle" />
             <span className="font-semibold text-body-sm">{successMsg}</span>
           </div>
           <button
@@ -220,7 +221,7 @@ export function PricingClient({
       {errorMsg && (
         <Card className="p-4 bg-destructive/10 border-destructive/30 text-destructive flex justify-between items-center">
           <div className="flex items-center gap-2">
-            <span className="material-symbols-outlined">error</span>
+            <AppIcon name="error" />
             <span className="font-semibold text-body-sm">{errorMsg}</span>
           </div>
           <button
@@ -244,7 +245,7 @@ export function PricingClient({
         {/* Informational Policy Banners */}
         {isPaidActive && (
           <Card className="p-4 mb-6 bg-primary/10 border-primary/30 flex items-center gap-3">
-            <span className="material-symbols-outlined text-primary text-xl">info</span>
+            <AppIcon name="info" className="text-primary text-xl" />
             <div className="text-body-sm text-foreground">
               <span className="font-semibold">Active Plan: {activeTier}</span>
               <span suppressHydrationWarning className="text-muted-foreground ml-1.5">
@@ -256,7 +257,7 @@ export function PricingClient({
 
         {!isPaidActive && currentSub && currentSub.tier !== "FREE" && (
           <Card className="p-4 mb-6 bg-amber-500/10 border-amber-500/30 flex items-center gap-3">
-            <span className="material-symbols-outlined text-amber-500 text-xl">history</span>
+            <AppIcon name="history" className="text-amber-500 text-xl" />
             <div className="text-body-sm text-foreground">
               <span className="font-semibold">Your previous {currentSub.tier} subscription has expired.</span>
               <span className="text-muted-foreground ml-1.5">
@@ -320,9 +321,7 @@ export function PricingClient({
                   <ul className="space-y-3 mb-6">
                     {plan.features.map((feat, idx) => (
                       <li key={idx} className="flex items-start gap-2 text-body-sm text-foreground">
-                        <span className="material-symbols-outlined text-primary text-sm mt-0.5">
-                          check
-                        </span>
+                        <AppIcon name="check" className="text-primary text-sm mt-0.5" />
                         <span>{feat}</span>
                       </li>
                     ))}
@@ -365,7 +364,7 @@ export function PricingClient({
       <div className="pt-6 border-t border-border">
         <div className="text-center max-w-xl mx-auto mb-8">
           <div className="inline-flex items-center gap-1.5 bg-primary/10 text-primary px-3 py-1 rounded-full text-label-sm font-bold uppercase mb-2">
-            <span className="material-symbols-outlined text-base">bolt</span>
+            <AppIcon name="bolt" className="text-base" />
             Instant Top-Up
           </div>
           <h2 className="text-display font-bold text-foreground">Extra AI Credit Packs</h2>
@@ -385,7 +384,7 @@ export function PricingClient({
               <div>
                 <div className="flex justify-between items-center mb-2">
                   <div className="flex items-center gap-1.5 text-primary font-bold text-label-md">
-                    <span className="material-symbols-outlined text-lg">bolt</span>
+                    <AppIcon name="bolt" className="text-lg" />
                     <span>{pack.credits} Credits</span>
                   </div>
                   {pack.popular && (

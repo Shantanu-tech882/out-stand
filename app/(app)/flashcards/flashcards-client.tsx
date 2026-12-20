@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { AIModelSelector } from "@/components/study/ai-model-selector";
 import { ConfirmDeleteModal } from "@/components/study/confirm-delete-modal";
 import { useUserData } from "@/components/providers/user-data-provider";
+import { AppIcon } from "@/components/ui/app-icon";
 
 interface Flashcard {
   id: string;
@@ -252,7 +253,7 @@ export function FlashcardsClient({
         description="Review flashcard decks using SuperMemo-2 exponential memory scheduling."
       >
         <Button onClick={() => setIsGeneratorOpen(true)} className="gap-2">
-          <span className="material-symbols-outlined text-sm">auto_awesome</span>
+          <AppIcon name="auto_awesome" className="text-sm" />
           Generate Deck
         </Button>
       </PageHeader>
@@ -266,9 +267,7 @@ export function FlashcardsClient({
           }`}
         >
           <div className="flex items-center gap-2 min-w-0">
-            <span className="material-symbols-outlined text-base shrink-0">
-              {statusMessage.type === "error" ? "warning" : "check_circle"}
-            </span>
+            <AppIcon name={statusMessage.type === "error" ? "warning" : "check_circle"} className="text-base shrink-0" />
             <span className="break-words">{statusMessage.text}</span>
           </div>
           <button
@@ -324,9 +323,7 @@ export function FlashcardsClient({
 
           {(activeDeck.cards?.length ?? 0) === 0 ? (
             <div className="py-10 text-center space-y-3">
-              <span className="material-symbols-outlined text-3xl text-muted-foreground">
-                style
-              </span>
+              <AppIcon name="style" className="text-3xl text-muted-foreground" />
               <p className="text-body-sm text-muted-foreground">
                 This deck has no remaining flashcards.
               </p>
@@ -367,7 +364,7 @@ export function FlashcardsClient({
                 </p>
 
                 <span className="text-xs text-primary font-medium absolute bottom-4 flex items-center gap-1">
-                  <span className="material-symbols-outlined text-sm">touch_app</span>
+                  <AppIcon name="touch_app" className="text-sm" />
                   Click card to flip
                 </span>
               </div>
@@ -430,7 +427,7 @@ export function FlashcardsClient({
       <h3 className="text-label-lg font-bold mb-4">Your Revision Decks</h3>
       {decks.length === 0 ? (
         <Card className="p-12 text-center bg-card border-border">
-          <span className="material-symbols-outlined text-4xl text-muted-foreground mb-2">style</span>
+          <AppIcon name="style" className="text-4xl text-muted-foreground mb-2" />
           <h3 className="text-label-lg font-bold mb-1">No flashcard decks</h3>
           <p className="text-body-sm text-muted-foreground max-w-sm mx-auto mb-4">
             Generate flashcard decks from your subjects or study notes.
@@ -484,7 +481,7 @@ export function FlashcardsClient({
 
             {genError && (
               <Card className="p-3 border-destructive/30 bg-destructive/10 text-destructive text-body-sm flex items-center gap-2">
-                <span className="material-symbols-outlined text-base">warning</span>
+                <AppIcon name="warning" className="text-base" />
                 <span>{genError}</span>
               </Card>
             )}

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { AIModelSelector } from "@/components/study/ai-model-selector";
 import { ConfirmDeleteModal } from "@/components/study/confirm-delete-modal";
 import { useUserData } from "@/components/providers/user-data-provider";
+import { AppIcon } from "@/components/ui/app-icon";
 
 const TECHNICAL_ERROR_PATTERN =
   /(?:prisma|postgres|supabase|upstash|redis|firebase|gemini|anthropic|claude|nvidia|openai|database|sql|stack|http\s*5\d\d)/i;
@@ -242,7 +243,7 @@ export function NotesClient({
         description="Organize coursework notes, generate AI summaries, and extract key exam concepts."
       >
         <Button onClick={openCreateModal} className="gap-2">
-          <span className="material-symbols-outlined text-sm">add</span>
+          <AppIcon name="add" className="text-sm" />
           New Note
         </Button>
       </PageHeader>
@@ -251,7 +252,7 @@ export function NotesClient({
       {noteError && (
         <Card className="p-3 mb-4 border-destructive/30 bg-destructive/10 text-destructive text-body-sm flex justify-between items-center gap-3">
           <div className="flex items-center gap-2">
-            <span className="material-symbols-outlined text-base">warning</span>
+            <AppIcon name="warning" className="text-base" />
             <span>{noteError}</span>
           </div>
           <button
@@ -292,9 +293,7 @@ export function NotesClient({
       {/* Notes Grid */}
       {filteredNotes.length === 0 ? (
         <Card className="p-12 text-center bg-card border-border">
-          <span className="material-symbols-outlined text-4xl text-muted-foreground mb-2">
-            edit_note
-          </span>
+          <AppIcon name="edit_note" className="text-4xl text-muted-foreground mb-2" />
           <h3 className="text-label-lg font-bold mb-1">No notes found</h3>
           <p className="text-body-sm text-muted-foreground max-w-sm mx-auto mb-4">
             Create your first study note to organize concepts and generate AI summaries.
@@ -333,7 +332,7 @@ export function NotesClient({
                     onClick={() => handleSummarize(note)}
                     className="text-primary font-medium hover:underline flex items-center gap-1"
                   >
-                    <span className="material-symbols-outlined text-sm">auto_awesome</span>
+                    <AppIcon name="auto_awesome" className="text-sm" />
                     Summarize
                   </button>
 
@@ -342,7 +341,7 @@ export function NotesClient({
                       onClick={() => openEditModal(note)}
                       className="text-muted-foreground hover:text-foreground p-1"
                     >
-                      <span className="material-symbols-outlined text-sm">edit</span>
+                      <AppIcon name="edit" className="text-sm" />
                     </button>
                     <button
                       type="button"
@@ -353,7 +352,7 @@ export function NotesClient({
                       }}
                       className="text-muted-foreground hover:text-destructive p-1"
                     >
-                      <span className="material-symbols-outlined text-sm">delete</span>
+                      <AppIcon name="delete" className="text-sm" />
                     </button>
                   </div>
                 </div>
@@ -373,7 +372,7 @@ export function NotesClient({
 
             {modalError && (
               <div className="mb-4 p-3 rounded-lg border border-destructive/30 bg-destructive/10 text-destructive text-body-sm flex items-center gap-2">
-                <span className="material-symbols-outlined text-base">warning</span>
+                <AppIcon name="warning" className="text-base" />
                 <span>{modalError}</span>
               </div>
             )}
@@ -459,7 +458,7 @@ export function NotesClient({
           <Card className="w-full max-w-lg p-6 bg-card border-border shadow-2xl space-y-4">
             <div className="flex justify-between items-center pb-2 border-b border-border">
               <h2 className="text-label-lg font-bold flex items-center gap-2">
-                <span className="material-symbols-outlined text-primary">auto_awesome</span>
+                <AppIcon name="auto_awesome" className="text-primary" />
                 AI Note Summary
               </h2>
               <button
@@ -493,7 +492,7 @@ export function NotesClient({
 
             {aiError && (
               <Card className="p-3 border-destructive/30 bg-destructive/10 text-destructive text-body-sm flex items-center gap-2">
-                <span className="material-symbols-outlined text-base">warning</span>
+                <AppIcon name="warning" className="text-base" />
                 <span>{aiError}</span>
               </Card>
             )}
@@ -526,7 +525,7 @@ export function NotesClient({
                 disabled={summarizing}
                 className="gap-1.5 text-xs"
               >
-                <span className="material-symbols-outlined text-sm">refresh</span>
+                <AppIcon name="refresh" className="text-sm" />
                 Regenerate
               </Button>
               <Button variant="secondary" onClick={() => setSummaryNote(null)}>

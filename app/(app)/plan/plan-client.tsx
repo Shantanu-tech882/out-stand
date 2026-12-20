@@ -13,6 +13,7 @@ import { StartSessionModal } from "@/components/study/start-session-modal";
 import { AIModelSelector } from "@/components/study/ai-model-selector";
 import { useUserData } from "@/components/providers/user-data-provider";
 import { formatAcademicName } from "@/lib/utils";
+import { AppIcon } from "@/components/ui/app-icon";
 
 interface TaskItem {
   id: string;
@@ -219,12 +220,7 @@ export function PlanClient({
           onClick={handleGeneratePlan}
           disabled={generating}
         >
-          <span
-            className={`material-symbols-outlined text-[18px] ${generating ? "animate-spin" : ""
-              }`}
-          >
-            {generating ? "sync" : "auto_awesome"}
-          </span>
+          <AppIcon name={generating ? "sync" : "auto_awesome"} className={`text-[18px] ${generating ?"animate-spin":""} `} />
           {generating
             ? "Generating AI Plan..."
             : activePlan
@@ -232,9 +228,7 @@ export function PlanClient({
               : "Generate AI Plan"}
         </Button>
         <Button onClick={() => setIsRescheduleOpen(true)}>
-          <span className="material-symbols-outlined text-[18px]">
-            edit_calendar
-          </span>
+          <AppIcon name="edit_calendar" className="text-[18px]" />
           Reschedule Commitment
         </Button>
       </PageHeader>
@@ -255,12 +249,7 @@ export function PlanClient({
             disabled={generating}
             className="gap-1.5"
           >
-            <span
-              className={`material-symbols-outlined text-[16px] ${generating ? "animate-spin" : ""
-                }`}
-            >
-              {generating ? "sync" : "auto_awesome"}
-            </span>
+            <AppIcon name={generating ? "sync" : "auto_awesome"} className={`text-[16px] ${generating ?"animate-spin":""} `} />
             <span>{generating ? "Generating..." : "Generate with Model"}</span>
           </Button>
         </div>
@@ -270,7 +259,7 @@ export function PlanClient({
       {genError && (
         <Card className="p-4 mb-6 border-destructive/30 bg-destructive-container/20 text-destructive text-body-sm flex flex-wrap justify-between items-center gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            <span className="material-symbols-outlined text-lg shrink-0">warning</span>
+            <AppIcon name="warning" className="text-lg shrink-0" />
             <span className="break-words">{genError}</span>
           </div>
           <button
@@ -284,9 +273,7 @@ export function PlanClient({
 
       {activePlan?.summary && (
         <Card className="p-4 mb-6 border-primary/30 bg-primary-muted/20 text-body-sm flex items-start gap-3">
-          <span className="material-symbols-outlined text-primary text-xl mt-0.5 shrink-0">
-            auto_awesome
-          </span>
+          <AppIcon name="auto_awesome" className="text-primary text-xl mt-0.5 shrink-0" />
           <div>
             <span className="font-bold text-foreground block mb-0.5">
               AI Strategy Summary:
@@ -297,9 +284,7 @@ export function PlanClient({
       )}
 
       <p className="text-body-md text-muted-foreground flex items-center mb-xl -mt-sm">
-        <span className="material-symbols-outlined text-[18px] mr-1 text-primary">
-          schedule
-        </span>
+        <AppIcon name="schedule" className="text-[18px] mr-1 text-primary" />
         {plannedHours}h {plannedMins}m remaining study time planned across{" "}
         {subjects.length} {subjects.length === 1 ? "subject" : "subjects"}. (Target:{" "}
         {weekdayMinutes}m weekdays, {weekendMinutes}m weekends).
@@ -309,9 +294,7 @@ export function PlanClient({
       {!activePlan || activePlan.tasks.length === 0 ? (
         <Card className="p-12 text-center space-y-4 max-w-lg mx-auto border-border bg-card">
           <div className="w-16 h-16 rounded-full bg-primary-muted flex items-center justify-center mx-auto text-primary mb-2">
-            <span className="material-symbols-outlined text-4xl">
-              auto_awesome
-            </span>
+            <AppIcon name="auto_awesome" className="text-4xl" />
           </div>
           <h3 className="text-headline-md font-bold text-foreground">
             No active AI Study Plan
@@ -326,9 +309,7 @@ export function PlanClient({
               </Link>
             ) : (
               <Button onClick={handleGeneratePlan} disabled={generating}>
-                <span className="material-symbols-outlined text-lg">
-                  auto_awesome
-                </span>
+                <AppIcon name="auto_awesome" className="text-lg" />
                 {generating ? "Generating AI Plan..." : "Generate AI Study Plan"}
               </Button>
             )}
@@ -352,9 +333,7 @@ export function PlanClient({
 
                 {dayTasks.length === 0 ? (
                   <Card className="p-md border-dashed border-2 flex flex-col items-center justify-center text-center py-8 border-border bg-card/40">
-                    <span className="material-symbols-outlined text-muted-foreground/60 text-[36px] mb-1">
-                      self_improvement
-                    </span>
+                    <AppIcon name="self_improvement" className="text-muted-foreground/60 text-[36px] mb-1" />
                     <h4 className="text-body-md font-semibold text-muted-foreground">
                       Rest & Review
                     </h4>
@@ -394,21 +373,9 @@ export function PlanClient({
                             aria-label={`Mark ${task.title} as ${task.completed ? "incomplete" : "complete"
                               }`}
                           >
-                            <span
-                              className={`material-symbols-outlined text-[20px] ${task.completed
-                                  ? "text-primary"
-                                  : "text-muted-foreground"
-                                }`}
-                              style={{
-                                fontVariationSettings: task.completed
-                                  ? "'FILL' 1"
-                                  : undefined,
-                              }}
-                            >
-                              {task.completed
+                            <AppIcon name={task.completed
                                 ? "check_circle"
-                                : "radio_button_unchecked"}
-                            </span>
+                                : "radio_button_unchecked"} className={`text-[20px] ${task.completed ?"text-primary":"text-muted-foreground"} `} style={{ fontVariationSettings: task.completed ? "'FILL' 1" : undefined, }} />
                           </button>
                         </div>
                       </div>
@@ -424,9 +391,7 @@ export function PlanClient({
 
                       <div className="flex items-center justify-between text-body-sm text-muted-foreground mt-2">
                         <span className="flex items-center">
-                          <span className="material-symbols-outlined text-[16px] mr-1">
-                            timer
-                          </span>
+                          <AppIcon name="timer" className="text-[16px] mr-1" />
                           {task.durationMinutes} min
                         </span>
                         <div className="flex gap-2">
@@ -435,9 +400,7 @@ export function PlanClient({
                               href={`/focus?taskId=${task.id}`}
                               className="text-xs text-primary hover:underline font-semibold bg-primary/10 hover:bg-primary/20 px-2 py-0.5 rounded inline-flex items-center gap-1"
                             >
-                              <span className="material-symbols-outlined text-[13px]">
-                                play_arrow
-                              </span>
+                              <AppIcon name="play_arrow" className="text-[13px]" />
                               Start
                             </Link>
                           )}

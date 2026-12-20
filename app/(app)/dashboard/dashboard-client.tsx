@@ -17,6 +17,7 @@ import type { AdvancedAnalyticsResult } from "@/lib/analytics-engine";
 import type { SmartRecommendation } from "@/lib/smart-recommendations";
 
 import type { UserEntitlementStatus } from "@/components/providers/user-data-provider";
+import { AppIcon } from "@/components/ui/app-icon";
 
 interface DashboardClientProps {
   metrics: DailyMetricsResult;
@@ -116,12 +117,7 @@ export function DashboardClient({
         <div className="min-w-0 flex-1">
           <DynamicGreeting userName={cleanProfileName} />
           <div className="mt-1.5 flex items-center gap-2 text-muted-foreground text-body-md">
-            <span
-              className="material-symbols-outlined text-primary text-xl"
-              style={{ fontVariationSettings: "'FILL' 1" }}
-            >
-              event
-            </span>
+            <AppIcon name="event" className="text-primary text-xl" style={{ fontVariationSettings: "'FILL' 1" }} />
             {metrics.daysUntilExam !== null && metrics.daysUntilExam >= 0 ? (
               <span suppressHydrationWarning>
                 Countdown:{" "}
@@ -141,7 +137,7 @@ export function DashboardClient({
           {analytics && (
             <div className="flex items-center gap-3 bg-card border border-border px-4 py-2.5 rounded-xl">
               <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center text-primary">
-                <span className="material-symbols-outlined text-2xl">verified</span>
+                <AppIcon name="verified" className="text-2xl" />
               </div>
               <div>
                 <div suppressHydrationWarning className="text-headline-sm font-bold text-primary leading-none">
@@ -156,7 +152,7 @@ export function DashboardClient({
 
           <div className="flex items-center gap-3 bg-card border border-border px-4 py-2.5 rounded-xl">
             <div className="w-10 h-10 rounded-lg bg-warning/10 flex items-center justify-center text-warning">
-              <span className="material-symbols-outlined text-2xl">local_fire_department</span>
+              <AppIcon name="local_fire_department" className="text-2xl" />
             </div>
             <div>
               <div suppressHydrationWarning className="text-headline-sm font-bold text-foreground leading-none">
@@ -177,7 +173,7 @@ export function DashboardClient({
           className="p-3 bg-card border border-border hover:border-primary/50 rounded-xl flex items-center gap-3 transition-colors group"
         >
           <div className="w-9 h-9 rounded-lg bg-primary/10 text-primary flex items-center justify-center group-hover:scale-105 transition-transform">
-            <span className="material-symbols-outlined text-lg">timer</span>
+            <AppIcon name="timer" className="text-lg" />
           </div>
           <div>
             <div className="text-label-sm font-bold text-foreground">Focus Mode</div>
@@ -192,7 +188,7 @@ export function DashboardClient({
           className="p-3 bg-card border border-border hover:border-primary/50 rounded-xl flex items-center gap-3 transition-colors group"
         >
           <div className="w-9 h-9 rounded-lg bg-primary/10 text-primary flex items-center justify-center group-hover:scale-105 transition-transform">
-            <span className="material-symbols-outlined text-lg">psychology</span>
+            <AppIcon name="psychology" className="text-lg" />
           </div>
           <div>
             <div className="text-label-sm font-bold text-foreground">AI Tutor</div>
@@ -209,7 +205,7 @@ export function DashboardClient({
           className="p-3 bg-card border border-border hover:border-primary/50 rounded-xl flex items-center gap-3 transition-colors group"
         >
           <div className="w-9 h-9 rounded-lg bg-primary/10 text-primary flex items-center justify-center group-hover:scale-105 transition-transform">
-            <span className="material-symbols-outlined text-lg">style</span>
+            <AppIcon name="style" className="text-lg" />
           </div>
           <div>
             <div className="text-label-sm font-bold text-foreground">Flashcards</div>
@@ -226,7 +222,7 @@ export function DashboardClient({
           className="p-3 bg-card border border-border hover:border-primary/50 rounded-xl flex items-center gap-3 transition-colors group"
         >
           <div className="w-9 h-9 rounded-lg bg-primary/10 text-primary flex items-center justify-center group-hover:scale-105 transition-transform">
-            <span className="material-symbols-outlined text-lg">quiz</span>
+            <AppIcon name="quiz" className="text-lg" />
           </div>
           <div>
             <div className="text-label-sm font-bold text-foreground">Quizzes</div>
@@ -245,7 +241,7 @@ export function DashboardClient({
           <Card className="p-4 bg-card border-border flex flex-wrap justify-between items-center gap-4">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center font-bold">
-                <span className="material-symbols-outlined text-xl">auto_awesome</span>
+                <AppIcon name="auto_awesome" className="text-xl" />
               </div>
               <div>
                 <div className="flex items-center gap-2">
@@ -289,7 +285,7 @@ export function DashboardClient({
         <section className="mb-6">
           <Card className="p-4 bg-card border-primary/30">
             <div className="flex items-center gap-2 mb-3">
-              <span className="material-symbols-outlined text-primary text-xl">auto_awesome</span>
+              <AppIcon name="auto_awesome" className="text-primary text-xl" />
               <h3 className="text-label-md font-bold text-foreground">Smart Recommendations</h3>
             </div>
 
@@ -301,13 +297,11 @@ export function DashboardClient({
                 >
                   <div className="flex items-center gap-3">
                     <div className="w-8 h-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
-                      <span className="material-symbols-outlined text-base">
-                        {rec.type === "EXAM_WARNING"
+                      <AppIcon name={rec.type === "EXAM_WARNING"
                           ? "warning"
                           : rec.type === "SPACED_REPETITION"
                           ? "psychology"
-                          : "lightbulb"}
-                      </span>
+                          : "lightbulb"} className="text-base" />
                     </div>
                     <div>
                       <h4 className="text-label-sm font-bold text-foreground">{rec.title}</h4>
@@ -318,7 +312,7 @@ export function DashboardClient({
                   <Link href={rec.actionHref}>
                     <Button size="sm" variant="secondary" className="text-xs gap-1">
                       <span>{rec.actionText}</span>
-                      <span className="material-symbols-outlined text-xs">arrow_forward</span>
+                      <AppIcon name="arrow_forward" className="text-xs" />
                     </Button>
                   </Link>
                 </div>
@@ -332,9 +326,7 @@ export function DashboardClient({
       {reviewsDueTodayCount > 0 && (
         <Card className="p-4 mb-4 border-primary/40 bg-primary/10 text-foreground flex justify-between items-center gap-3">
           <div className="flex items-center gap-3">
-            <span className="material-symbols-outlined text-primary text-2xl">
-              history_edu
-            </span>
+            <AppIcon name="history_edu" className="text-primary text-2xl" />
             <div>
               <h4 className="text-label-md font-bold text-foreground">
                 {reviewsDueTodayCount}{" "}
@@ -358,9 +350,7 @@ export function DashboardClient({
       {metrics.overdueTasks.length > 0 && (
         <Card className="p-4 mb-6 border-warning/40 bg-warning/10 text-foreground flex flex-wrap justify-between items-center gap-3">
           <div className="flex items-center gap-3">
-            <span className="material-symbols-outlined text-warning text-2xl">
-              warning
-            </span>
+            <AppIcon name="warning" className="text-warning text-2xl" />
             <div>
               <h4 className="text-label-md font-bold text-foreground">
                 {metrics.overdueTasks.length}{" "}
@@ -418,18 +408,14 @@ export function DashboardClient({
               className="text-primary text-label-md hover:underline flex items-center gap-1 font-semibold"
             >
               View Full Week
-              <span className="material-symbols-outlined text-sm">
-                arrow_forward
-              </span>
+              <AppIcon name="arrow_forward" className="text-sm" />
             </Link>
           </div>
 
           <Card className="overflow-hidden border-border bg-card">
             {displayTasks.length === 0 ? (
               <div className="p-10 text-center space-y-3">
-                <span className="material-symbols-outlined text-muted-foreground text-4xl">
-                  task_alt
-                </span>
+                <AppIcon name="task_alt" className="text-muted-foreground text-4xl" />
                 <h4 className="text-headline-sm font-bold text-foreground">
                   You&apos;re all caught up for today!
                 </h4>

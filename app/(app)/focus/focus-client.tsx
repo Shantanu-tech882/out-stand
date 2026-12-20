@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { formatAcademicName } from "@/lib/utils";
+import { AppIcon } from "@/components/ui/app-icon";
 
 export interface FocusStudyTask {
   id: string;
@@ -273,9 +274,7 @@ export function FocusClient({
           }`}
         >
           <div className="flex items-center gap-2 min-w-0">
-            <span className="material-symbols-outlined text-lg shrink-0">
-              {sessionStatus.type === "error" ? "warning" : "check_circle"}
-            </span>
+            <AppIcon name={sessionStatus.type === "error" ? "warning" : "check_circle"} className="text-lg shrink-0" />
             <span className="font-semibold break-words">{sessionStatus.text}</span>
           </div>
           <button
@@ -291,7 +290,7 @@ export function FocusClient({
       {breakCompleteMessage && (
         <Card className="p-4 bg-emerald-500/10 border-emerald-500/30 text-emerald-400 text-body-sm flex flex-wrap items-center justify-between gap-3 animate-in fade-in duration-200">
           <div className="flex items-center gap-2 min-w-0">
-            <span className="material-symbols-outlined text-lg shrink-0">self_improvement</span>
+            <AppIcon name="self_improvement" className="text-lg shrink-0" />
             <span className="font-semibold break-words">{breakCompleteMessage}</span>
           </div>
           <Button
@@ -347,7 +346,7 @@ export function FocusClient({
           {/* Custom Task Duration Pill */}
           {hasCustomTaskDuration && (
             <div className="px-3 py-2 rounded-lg text-xs font-semibold border border-primary/40 bg-primary/10 text-primary flex items-center gap-1.5 shadow-sm">
-              <span className="material-symbols-outlined text-sm">schedule</span>
+              <AppIcon name="schedule" className="text-sm" />
               <span>Task: {focusMinutes} min</span>
             </div>
           )}
@@ -439,9 +438,7 @@ export function FocusClient({
                 : "bg-primary"
             }`}
           >
-            <span className="material-symbols-outlined text-lg">
-              {isActive ? "pause" : "play_arrow"}
-            </span>
+            <AppIcon name={isActive ? "pause" : "play_arrow"} className="text-lg" />
             {isActive
               ? "Pause"
               : isBreakMode

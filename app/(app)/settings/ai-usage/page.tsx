@@ -11,6 +11,7 @@ import {
 import { PageHeader } from "@/components/layout/page-header";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { AppIcon } from "@/components/ui/app-icon";
 
 export default async function AIUsagePage() {
   const { user } = await getAuthenticatedUser();
@@ -37,9 +38,7 @@ export default async function AIUsagePage() {
       >
         <Link href="/billing">
           <Button variant="secondary" size="sm" className="gap-1.5">
-            <span className="material-symbols-outlined text-sm">
-              account_balance_wallet
-            </span>
+            <AppIcon name="account_balance_wallet" className="text-sm" />
             Billing & Invoices
           </Button>
         </Link>

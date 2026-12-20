@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { AIModelSelector } from "@/components/study/ai-model-selector";
 import { ConfirmDeleteModal } from "@/components/study/confirm-delete-modal";
 import { useUserData } from "@/components/providers/user-data-provider";
+import { AppIcon } from "@/components/ui/app-icon";
 
 interface Question {
   id: string;
@@ -238,7 +239,7 @@ export function QuizzesClient({
         description="Generate custom practice tests and evaluate subject mastery."
       >
         <Button onClick={() => setIsGeneratorOpen(true)} className="gap-2">
-          <span className="material-symbols-outlined text-sm">auto_awesome</span>
+          <AppIcon name="auto_awesome" className="text-sm" />
           Generate Quiz
         </Button>
       </PageHeader>
@@ -246,7 +247,7 @@ export function QuizzesClient({
       {deleteError && (
         <Card className="p-3 mb-6 border-destructive/30 bg-destructive/10 text-destructive text-body-sm flex flex-wrap justify-between items-center gap-3">
           <div className="flex items-center gap-2 min-w-0">
-            <span className="material-symbols-outlined text-base shrink-0">warning</span>
+            <AppIcon name="warning" className="text-base shrink-0" />
             <span className="break-words">{deleteError}</span>
           </div>
           <button
@@ -338,10 +339,10 @@ export function QuizzesClient({
                         >
                           <span className="min-w-0 break-words">{opt}</span>
                           {submitted && isCorrect && (
-                            <span className="material-symbols-outlined text-emerald-400 text-lg shrink-0">check_circle</span>
+                            <AppIcon name="check_circle" className="text-emerald-400 text-lg shrink-0" />
                           )}
                           {submitted && isSelected && !isCorrect && (
-                            <span className="material-symbols-outlined text-destructive text-lg shrink-0">cancel</span>
+                            <AppIcon name="cancel" className="text-destructive text-lg shrink-0" />
                           )}
                         </button>
                       );
@@ -354,7 +355,7 @@ export function QuizzesClient({
               {attemptError && (
                 <Card className="p-3 border-amber-500/30 bg-amber-500/10 text-amber-300 text-body-sm flex flex-wrap justify-between items-center gap-3">
                   <div className="flex items-center gap-2 min-w-0">
-                    <span className="material-symbols-outlined text-base shrink-0">warning</span>
+                    <AppIcon name="warning" className="text-base shrink-0" />
                     <span className="break-words">{attemptError}</span>
                   </div>
                   <button
@@ -416,7 +417,7 @@ export function QuizzesClient({
       <h3 className="text-label-lg font-bold mb-4">Your Quiz Repository</h3>
       {quizzes.length === 0 ? (
         <Card className="p-12 text-center bg-card border-border">
-          <span className="material-symbols-outlined text-4xl text-muted-foreground mb-2">quiz</span>
+          <AppIcon name="quiz" className="text-4xl text-muted-foreground mb-2" />
           <h3 className="text-label-lg font-bold mb-1">No quizzes generated</h3>
           <p className="text-body-sm text-muted-foreground max-w-sm mx-auto mb-4">
             Generate an AI quiz from your subjects, topics, or notes to test your mastery.
@@ -485,7 +486,7 @@ export function QuizzesClient({
 
             {genError && (
               <Card className="p-3 border-destructive/30 bg-destructive/10 text-destructive text-body-sm flex items-center gap-2">
-                <span className="material-symbols-outlined text-base">warning</span>
+                <AppIcon name="warning" className="text-base" />
                 <span>{genError}</span>
               </Card>
             )}

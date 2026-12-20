@@ -20,6 +20,7 @@ import { clearUserDataCache } from "@/components/providers/user-data-provider";
 import { usePwa } from "@/components/providers/pwa-provider";
 import { isPaymentsEnabled } from "@/lib/billing/payments-config";
 import { performClientLogout } from "@/lib/auth/client-logout";
+import { AppIcon } from "@/components/ui/app-icon";
 import {
   getStoredAvatar,
   getStoredAvatarSync,
@@ -146,9 +147,7 @@ export default function SettingsPage() {
               onClick={installApp}
               className="gap-2 shrink-0 min-h-[44px]"
             >
-              <span className="material-symbols-outlined text-[18px]">
-                download
-              </span>
+              <AppIcon name="download" className="text-[18px]" />
               <span>Install App</span>
             </Button>
           </Card>
@@ -171,9 +170,7 @@ export default function SettingsPage() {
                 onClick={() => setTheme(t.value)}
                 aria-label={`Switch to ${t.label} theme`}
               >
-                <span className="material-symbols-outlined text-[20px]">
-                  {t.icon}
-                </span>
+                <AppIcon name={t.icon} className="text-[20px]" />
                 {t.label}
               </Button>
             ))}
@@ -193,9 +190,7 @@ export default function SettingsPage() {
             onClick={() => setIsScheduleModalOpen(true)}
             className="flex items-center gap-2"
           >
-            <span className="material-symbols-outlined text-lg">
-              schedule
-            </span>
+            <AppIcon name="schedule" className="text-lg" />
             Adjust Schedule Commitment
           </Button>
         </Card>
@@ -211,34 +206,26 @@ export default function SettingsPage() {
           <div className="flex flex-wrap gap-3">
             <Link href="/billing">
               <Button variant="secondary" className="gap-2">
-                <span className="material-symbols-outlined text-lg">
-                  account_balance_wallet
-                </span>
+                <AppIcon name="account_balance_wallet" className="text-lg" />
                 Billing & Credits
               </Button>
             </Link>
             {paymentsEnabled ? (
               <Link href="/pricing">
                 <Button variant="primary" className="gap-2">
-                  <span className="material-symbols-outlined text-lg">
-                    upgrade
-                  </span>
+                  <AppIcon name="upgrade" className="text-lg" />
                   Upgrade Plan
                 </Button>
               </Link>
             ) : (
               <Button variant="secondary" disabled className="gap-2">
-                <span className="material-symbols-outlined text-lg">
-                  upgrade
-                </span>
+                <AppIcon name="upgrade" className="text-lg" />
                 Temporarily Unavailable
               </Button>
             )}
             <Link href="/settings/ai-usage">
               <Button variant="secondary" className="gap-2">
-                <span className="material-symbols-outlined text-lg">
-                  analytics
-                </span>
+                <AppIcon name="analytics" className="text-lg" />
                 AI Usage Analytics
               </Button>
             </Link>
@@ -272,7 +259,7 @@ export default function SettingsPage() {
               onClick={() => setIsAvatarModalOpen(true)}
               className="gap-1.5 shrink-0"
             >
-              <span className="material-symbols-outlined text-base">face</span>
+              <AppIcon name="face" className="text-base" />
               <span>Change Avatar</span>
             </Button>
           </div>
@@ -311,7 +298,7 @@ export default function SettingsPage() {
               disabled={loggingOut}
               className="flex items-center gap-1 bg-red-600 hover:bg-red-700 text-white font-medium transition-colors shadow-sm"
             >
-              <span className="material-symbols-outlined text-base">logout</span>
+              <AppIcon name="logout" className="text-base" />
               {loggingOut ? "Signing out..." : "Sign Out"}
             </Button>
           </div>

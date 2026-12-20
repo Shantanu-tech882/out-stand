@@ -42,6 +42,7 @@ model Subject {
   updatedAt DateTime @updatedAt
 
   @@index([userId])
+  @@index([userId, examDate])
 }
 
 model Topic {
@@ -90,6 +91,7 @@ model StudyPlan {
   updatedAt DateTime    @updatedAt
 
   @@index([userId])
+  @@index([userId, isActive])
 }
 
 model StudyTask {
@@ -113,6 +115,7 @@ model StudyTask {
 
   @@index([planId])
   @@index([planId, date])
+  @@index([planId, completed, date])
   @@index([subjectId])
   @@index([topicId])
 }
@@ -130,6 +133,7 @@ model Note {
   updatedAt   DateTime @updatedAt
 
   @@index([userId])
+  @@index([userId, updatedAt])
   @@index([subjectId])
   @@index([topicId])
 }
@@ -147,6 +151,7 @@ model Quiz {
   createdAt   DateTime       @default(now())
 
   @@index([userId])
+  @@index([userId, createdAt])
   @@index([subjectId])
   @@index([topicId])
 }
@@ -175,6 +180,7 @@ model QuizAttempt {
 
   @@index([userId])
   @@index([quizId])
+  @@index([quizId, createdAt])
 }
 
 model FlashcardDeck {
@@ -187,6 +193,7 @@ model FlashcardDeck {
   createdAt DateTime    @default(now())
 
   @@index([userId])
+  @@index([userId, createdAt])
   @@index([subjectId])
   @@index([topicId])
 }

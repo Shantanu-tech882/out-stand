@@ -1,6 +1,7 @@
 "use client";
 
 import { Card } from "@/components/ui/card";
+import { AppIcon } from "@/components/ui/app-icon";
 
 export function PaymentsUnavailableBanner() {
   return (
@@ -8,9 +9,7 @@ export function PaymentsUnavailableBanner() {
       role="status"
       className="p-4 bg-[#0d1117] border border-amber-500/30 flex items-start gap-3"
     >
-      <span className="material-symbols-outlined text-amber-400 text-xl shrink-0 mt-0.5">
-        info
-      </span>
+      <AppIcon name="info" className="text-amber-400 text-xl shrink-0 mt-0.5" />
       <div className="space-y-1">
         <h3 className="text-body-sm font-bold text-slate-100">
           Payments Temporarily Unavailable

@@ -27,6 +27,7 @@ import {
   clearNotificationCache,
 } from "@/components/layout/notification-center";
 import { useAppLayout } from "@/components/layout/app-shell";
+import { AppIcon } from "@/components/ui/app-icon";
 import {
   getStoredAvatar,
   getStoredAvatarSync,
@@ -249,9 +250,7 @@ export function TopBar() {
               className="flex items-center justify-center gap-1.5 w-11 h-11 sm:w-auto sm:h-10 sm:px-3 rounded-lg border border-primary/40 bg-primary/10 text-primary hover:bg-primary/20 text-label-sm font-semibold transition-colors whitespace-nowrap shrink-0"
               title="Install OUT-STAND App"
             >
-              <span className="material-symbols-outlined text-[18px]">
-                download
-              </span>
+              <AppIcon name="download" className="text-[18px]" />
               <span className="hidden sm:inline">Install App</span>
             </button>
           )}
@@ -300,9 +299,7 @@ export function TopBar() {
                   className="w-full flex items-center justify-between text-body-sm text-foreground bg-surface-1 hover:bg-surface-2 border border-border/60 px-3 py-2 rounded-lg transition-colors group"
                 >
                   <div className="flex items-center gap-2">
-                    <span className="material-symbols-outlined text-primary text-lg">
-                      face
-                    </span>
+                    <AppIcon name="face" className="text-primary text-lg" />
                     <span className="font-semibold text-xs">Change Avatar</span>
                   </div>
                   <span className="text-[10px] text-muted-foreground group-hover:text-foreground transition-colors font-medium">
@@ -315,9 +312,7 @@ export function TopBar() {
                   onClick={() => setShowProfileMenu(false)}
                   className="flex items-center gap-2 text-body-sm text-muted-foreground hover:text-foreground transition-colors py-1.5"
                 >
-                  <span className="material-symbols-outlined text-lg">
-                    credit_card
-                  </span>
+                  <AppIcon name="credit_card" className="text-lg" />
                   Billing & Credits
                 </Link>
                 <Link
@@ -325,9 +320,7 @@ export function TopBar() {
                   onClick={() => setShowProfileMenu(false)}
                   className="flex items-center gap-2 text-body-sm text-muted-foreground hover:text-foreground transition-colors py-1.5"
                 >
-                  <span className="material-symbols-outlined text-lg">
-                    upgrade
-                  </span>
+                  <AppIcon name="upgrade" className="text-lg" />
                   Plans & Pricing
                 </Link>
                 <Link
@@ -335,9 +328,7 @@ export function TopBar() {
                   onClick={() => setShowProfileMenu(false)}
                   className="flex items-center gap-2 text-body-sm text-muted-foreground hover:text-foreground transition-colors py-1.5"
                 >
-                  <span className="material-symbols-outlined text-lg">
-                    settings
-                  </span>
+                  <AppIcon name="settings" className="text-lg" />
                   Settings & Preferences
                 </Link>
                 <div className="pt-2 border-t border-border space-y-2">
@@ -348,9 +339,7 @@ export function TopBar() {
                     disabled={loggingOut}
                     className="w-full justify-start gap-2 !bg-[#DC2626] hover:!bg-[#B91C1C] !text-white font-semibold transition-colors shadow-sm"
                   >
-                    <span className="material-symbols-outlined text-lg !text-white">
-                      logout
-                    </span>
+                    <AppIcon name="logout" className="text-lg !text-white" />
                     {loggingOut ? "Signing out..." : "Sign Out"}
                   </Button>
                   {logoutError && (

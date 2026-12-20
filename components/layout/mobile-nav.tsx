@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { usePwa } from "@/components/providers/pwa-provider";
+import { AppIcon } from "@/components/ui/app-icon";
 
 const PRIMARY_NAV_ITEMS = [
   { href: "/dashboard", label: "Dashboard", icon: "home" },
@@ -27,14 +28,17 @@ export function MobileNav() {
   const pathname = usePathname();
   const { isInstallable, isStandalone, installApp } = usePwa();
   const [isMoreOpen, setIsMoreOpen] = useState(false);
+  const [pendingHref, setPendingHref] = useState<string | null>(null);
 
-  // Close drawer on navigation
+  // Close drawer and clear instant pending highlight once navigation commits
   useEffect(() => {
     setIsMoreOpen(false);
+    setPendingHref(null);
   }, [pathname]);
 
+  const activeRoute = pendingHref ?? pathname;
   const isMoreActive = MORE_NAV_ITEMS.some(
-    (item) => pathname === item.href || pathname?.startsWith(`${item.href}/`)
+    (item) => activeRoute === item.href || activeRoute?.startsWith(`${item.href}/`)
   );
 
   return (
@@ -59,7 +63,7 @@ export function MobileNav() {
         >
           <div className="flex justify-between items-center pb-3 border-b border-border mb-3">
             <div className="flex items-center gap-2 min-w-0">
-              <span className="material-symbols-outlined text-primary text-xl shrink-0">apps</span>
+              <AppIcon name="apps" className="text-primary text-xl shrink-0" />
               <h3 className="text-label-md font-bold text-foreground truncate">More Features</h3>
             </div>
             <button
@@ -68,7 +72,7 @@ export function MobileNav() {
               className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-surface-2 transition-colors shrink-0"
               aria-label="Close menu"
             >
-              <span className="material-symbols-outlined text-xl">close</span>
+              <AppIcon name="close" className="text-xl" />
             </button>
           </div>
 
@@ -83,9 +87,7 @@ export function MobileNav() {
                 className="flex items-center gap-3 p-3 min-h-[44px] rounded-xl transition-all bg-primary/10 border border-primary/40 text-primary hover:bg-primary/20 text-left w-full"
               >
                 <div className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 bg-primary text-primary-foreground">
-                  <span className="material-symbols-outlined text-lg">
-                    download
-                  </span>
+                  <AppIcon name="download" className="text-lg" />
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="text-label-sm font-semibold truncate">
@@ -95,21 +97,22 @@ export function MobileNav() {
                     Add OUT-STAND to your home screen
                   </p>
                 </div>
-                <span className="material-symbols-outlined text-sm text-primary">
-                  chevron_right
-                </span>
+                <AppIcon name="chevron_right" className="text-sm text-primary" />
               </button>
             )}
             {MORE_NAV_ITEMS.map((item) => {
               const isActive =
-                pathname === item.href || pathname?.startsWith(`${item.href}/`);
+                activeRoute === item.href || activeRoute?.startsWith(`${item.href}/`);
               return (
                 <Link
                   key={item.href}
                   href={item.href}
-                  onClick={() => setIsMoreOpen(false)}
+                  onClick={() => {
+                    if (pathname !== item.href) setPendingHref(item.href);
+                    setIsMoreOpen(false);
+                  }}
                   className={cn(
-                    "flex items-center gap-3 p-3 min-h-[44px] rounded-xl transition-all",
+                    "touch-manipulation flex items-center gap-3 p-3 min-h-[44px] rounded-xl transition-all",
                     isActive
                       ? "bg-primary/10 border border-primary/40 text-primary font-semibold"
                       : "hover:bg-surface-1 border border-border/50 text-foreground"
@@ -123,9 +126,7 @@ export function MobileNav() {
                         : "bg-surface-2 text-muted-foreground"
                     )}
                   >
-                    <span className="material-symbols-outlined text-lg">
-                      {item.icon}
-                    </span>
+                    <AppIcon name={item.icon} className="text-lg" />
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="text-label-sm font-semibold truncate">
@@ -135,9 +136,7 @@ export function MobileNav() {
                       {item.description}
                     </p>
                   </div>
-                  <span className="material-symbols-outlined text-sm text-muted-foreground">
-                    chevron_right
-                  </span>
+                  <AppIcon name="chevron_right" className="text-sm text-muted-foreground" />
                 </Link>
               );
             })}
@@ -163,32 +162,26 @@ export function MobileNav() {
       >
         {PRIMARY_NAV_ITEMS.map((item) => {
           const isActive =
-            pathname === item.href ||
-            (item.href === "/dashboard" && pathname === "/");
+            activeRoute === item.href ||
+            (item.href === "/dashboard" && activeRoute === "/");
 
           return (
             <Link
               key={item.href}
               href={item.href}
-              onClick={() => setIsMoreOpen(false)}
+              onClick={() => {
+                if (pathname !== item.href) setPendingHref(item.href);
+                setIsMoreOpen(false);
+              }}
               aria-label={item.label}
               className={cn(
-                "flex flex-col items-center justify-center transition-all duration-200 min-h-[44px] min-w-0 flex-1 px-1",
+                "touch-manipulation flex flex-col items-center justify-center transition-all duration-150 min-h-[44px] min-w-0 flex-1 px-1",
                 isActive
                   ? "bg-primary-container text-primary-container-foreground rounded-xl py-1"
                   : "text-muted-foreground py-1 rounded-lg active:bg-accent focus-visible:ring-2 focus-visible:ring-primary"
               )}
             >
-              <span
-                className="material-symbols-outlined text-xl"
-                style={
-                  isActive
-                    ? { fontVariationSettings: "'FILL' 1" }
-                    : undefined
-                }
-              >
-                {item.icon}
-              </span>
+              <AppIcon name={item.icon} className="text-xl" style={ isActive ? { fontVariationSettings: "'FILL' 1" } : undefined } />
               <span
                 className={cn(
                   "mt-0.5 truncate max-w-full",
@@ -210,22 +203,13 @@ export function MobileNav() {
           aria-label="More navigation items"
           aria-expanded={isMoreOpen}
           className={cn(
-            "flex flex-col items-center justify-center transition-all duration-200 min-h-[44px] min-w-0 flex-1 px-1",
+            "touch-manipulation flex flex-col items-center justify-center transition-all duration-150 min-h-[44px] min-w-0 flex-1 px-1",
             isMoreActive || isMoreOpen
               ? "bg-primary-container text-primary-container-foreground rounded-xl py-1"
               : "text-muted-foreground py-1 rounded-lg active:bg-accent focus-visible:ring-2 focus-visible:ring-primary"
           )}
         >
-          <span
-            className="material-symbols-outlined text-xl"
-            style={
-              isMoreActive || isMoreOpen
-                ? { fontVariationSettings: "'FILL' 1" }
-                : undefined
-            }
-          >
-            {isMoreOpen ? "expand_more" : "more_horiz"}
-          </span>
+          <AppIcon name={isMoreOpen ? "expand_more" : "more_horiz"} className="text-xl" style={ isMoreActive || isMoreOpen ? { fontVariationSettings: "'FILL' 1" } : undefined } />
           <span
             className={cn(
               "mt-0.5 truncate max-w-full",

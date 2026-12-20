@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { AppIcon } from "@/components/ui/app-icon";
 
 interface RescheduleTaskModalProps {
   isOpen: boolean;
@@ -54,9 +55,7 @@ export function RescheduleTaskModal({
       <Card className="w-full max-w-md p-6 space-y-5 shadow-2xl relative border-border bg-card">
         <div className="flex justify-between items-center border-b border-border pb-3">
           <div className="flex items-center gap-2">
-            <span className="material-symbols-outlined text-primary text-2xl">
-              edit_calendar
-            </span>
+            <AppIcon name="edit_calendar" className="text-primary text-2xl" />
             <h3 className="text-headline-md font-bold text-foreground">
               Reschedule Task
             </h3>
@@ -65,7 +64,7 @@ export function RescheduleTaskModal({
             onClick={onClose}
             className="text-muted-foreground hover:text-foreground transition-colors p-1 rounded-lg"
           >
-            <span className="material-symbols-outlined text-xl">close</span>
+            <AppIcon name="close" className="text-xl" />
           </button>
         </div>
 
@@ -88,7 +87,7 @@ export function RescheduleTaskModal({
               onClick={() => handleReschedule("today")}
               disabled={submitting}
             >
-              <span className="material-symbols-outlined text-lg">today</span>
+              <AppIcon name="today" className="text-lg" />
               Move to Today
             </Button>
             <Button
@@ -97,7 +96,7 @@ export function RescheduleTaskModal({
               onClick={() => handleReschedule("tomorrow")}
               disabled={submitting}
             >
-              <span className="material-symbols-outlined text-lg">event_upcoming</span>
+              <AppIcon name="event_upcoming" className="text-lg" />
               Move to Tomorrow
             </Button>
           </div>

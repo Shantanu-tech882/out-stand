@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { AppIcon } from "@/components/ui/app-icon";
 
 interface EditSubjectModalProps {
   isOpen: boolean;
@@ -83,7 +84,7 @@ export function EditSubjectModal({
             onClick={onClose}
             className="text-muted-foreground hover:text-foreground transition-colors p-1 rounded-lg"
           >
-            <span className="material-symbols-outlined text-xl">close</span>
+            <AppIcon name="close" className="text-xl" />
           </button>
         </div>
 

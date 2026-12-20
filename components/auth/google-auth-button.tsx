@@ -17,6 +17,7 @@ import {
   linkPendingGoogleAccount,
 } from "@/lib/firebase/google-auth-client";
 import { Button } from "@/components/ui/button";
+import { AppIcon } from "@/components/ui/app-icon";
 
 export function GoogleIcon({ className = "w-5 h-5" }: { className?: string }) {
   return (
@@ -185,12 +186,7 @@ export function GoogleAuthSection({
       {pendingLink && (
         <div className="p-4 rounded-xl bg-white/10 border border-white/15 space-y-3 animate-in fade-in duration-200">
           <div className="flex items-center gap-2 text-white font-semibold text-body-sm">
-            <span
-              className="material-symbols-outlined text-blue-400 text-xl"
-              style={{ fontVariationSettings: "'FILL' 1" }}
-            >
-              link
-            </span>
+            <AppIcon name="link" className="text-blue-400 text-xl" style={{ fontVariationSettings: "'FILL' 1" }} />
             <span>Link Google to Existing Account</span>
           </div>
 

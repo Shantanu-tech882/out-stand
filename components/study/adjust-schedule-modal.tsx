@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { AppIcon } from "@/components/ui/app-icon";
 
 interface AdjustScheduleModalProps {
   isOpen: boolean;
@@ -80,9 +81,7 @@ export function AdjustScheduleModal({
       <Card className="w-full max-w-lg p-6 space-y-6 shadow-2xl relative border-border bg-card">
         <div className="flex justify-between items-center border-b border-border pb-4">
           <div className="flex items-center gap-2">
-            <span className="material-symbols-outlined text-primary text-2xl">
-              schedule
-            </span>
+            <AppIcon name="schedule" className="text-primary text-2xl" />
             <h3 className="text-headline-md font-bold text-foreground">
               Adjust Study Schedule
             </h3>
@@ -91,7 +90,7 @@ export function AdjustScheduleModal({
             onClick={onClose}
             className="text-muted-foreground hover:text-foreground transition-colors p-1 rounded-lg"
           >
-            <span className="material-symbols-outlined text-xl">close</span>
+            <AppIcon name="close" className="text-xl" />
           </button>
         </div>
 
