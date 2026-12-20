@@ -105,19 +105,22 @@ export function Sidebar() {
         aria-hidden={!isSidebarVisible}
         className={cn(
           "h-dvh flex flex-col overflow-hidden bg-sidebar",
-          // Mobile & narrow viewports (< 1024px): fixed slide-over drawer
-          "fixed inset-y-0 left-0 z-50 w-64 border-r border-border transition-transform duration-200 ease-in-out",
+          // Mobile & tablet viewports (< 1024px): fixed slide-over drawer
+          "fixed inset-y-0 left-0 z-50 w-64 max-w-[calc(100vw-3rem)] border-r border-border transition-transform duration-200 ease-in-out",
           mobileDrawerOpen ? "translate-x-0" : "-translate-x-full",
           // Desktop viewports (>= 1024px): collapsible sticky rail
-          "lg:sticky lg:top-0 lg:z-30 lg:shrink-0 lg:translate-x-0 lg:transition-all lg:duration-200 lg:ease-in-out",
+          "lg:sticky lg:top-0 lg:z-30 lg:max-w-none lg:shrink-0 lg:translate-x-0 lg:transition-all lg:duration-200 lg:ease-in-out",
           desktopSidebarOpen
             ? "lg:w-64 lg:border-r lg:border-border"
             : "lg:w-0 lg:border-r-0 lg:pointer-events-none"
         )}
       >
-        <div className="w-64 h-full flex flex-col min-h-0">
+        <div
+          className="w-full lg:w-64 h-full flex flex-col min-h-0"
+          style={{ paddingLeft: "env(safe-area-inset-left, 0px)" }}
+        >
           {/* Top Brand Header (Pinned) */}
-          <div className="shrink-0 px-5 py-5 border-b border-border/60 flex items-center justify-between gap-2">
+          <div className="shrink-0 px-5 pb-4 safe-drawer-top border-b border-border/60 flex items-center justify-between gap-2">
             <Link
               href="/dashboard"
               onClick={closeMobileDrawer}
@@ -138,7 +141,7 @@ export function Sidebar() {
               type="button"
               onClick={closeMobileDrawer}
               aria-label="Close navigation menu"
-              className="lg:hidden p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-accent transition-colors shrink-0"
+              className="lg:hidden min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-accent transition-colors shrink-0"
             >
               <X className="w-5 h-5" />
             </button>
@@ -164,7 +167,7 @@ export function Sidebar() {
                     href={item.href}
                     onClick={closeMobileDrawer}
                     className={cn(
-                      "flex items-center gap-3 px-3.5 py-2.5 rounded-r-lg transition-colors shrink-0",
+                      "flex items-center gap-3 px-3.5 py-2.5 min-h-[44px] rounded-r-lg transition-colors shrink-0",
                       "border-l-4 text-label-md",
                       isActive
                         ? "bg-accent border-primary text-foreground"
@@ -243,7 +246,7 @@ export function Sidebar() {
                 type="button"
                 onClick={handleScrollButtonClick}
                 aria-label={canScrollDown ? "Scroll menu down" : "Scroll menu up"}
-                className="absolute bottom-2 left-1/2 -translate-x-1/2 z-10 inline-flex items-center justify-center w-8 h-8 rounded-full bg-card/95 border border-border shadow-md text-foreground hover:bg-accent hover:border-border-hover transition-all"
+                className="absolute bottom-2 left-1/2 -translate-x-1/2 z-10 inline-flex items-center justify-center w-10 h-10 rounded-full bg-card/95 border border-border shadow-md text-foreground hover:bg-accent hover:border-border-hover transition-all"
               >
                 {canScrollDown ? (
                   <ChevronDown className="w-4 h-4" />
@@ -255,12 +258,12 @@ export function Sidebar() {
           </div>
 
           {/* Bottom Account Settings Link (Pinned) */}
-          <div className="shrink-0 px-3 py-3 border-t border-border/60 bg-sidebar">
+          <div className="shrink-0 px-3 pt-3 safe-drawer-bottom border-t border-border/60 bg-sidebar">
             <Link
               href="/settings"
               onClick={closeMobileDrawer}
               className={cn(
-                "flex items-center gap-3 px-3.5 py-2.5 rounded-lg transition-colors",
+                "flex items-center gap-3 px-3.5 py-2.5 min-h-[44px] rounded-lg transition-colors",
                 isSettingsActive
                   ? "bg-accent text-foreground font-semibold"
                   : "text-muted-foreground hover:text-foreground hover:bg-accent/50"

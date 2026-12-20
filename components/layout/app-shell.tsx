@@ -134,12 +134,12 @@ export function AppShell({ children }: AppShellProps) {
           closeMobileDrawer,
         }}
       >
-        <div className="flex min-h-screen bg-background">
+        <div className="flex min-h-dvh w-full bg-background overflow-x-clip">
           <Sidebar />
-          <div className="flex-1 min-w-0 flex flex-col min-h-screen transition-all duration-200 ease-in-out">
+          <div className="flex-1 min-w-0 flex flex-col min-h-dvh transition-all duration-200 ease-in-out">
             <TopBar />
-            <main className="flex-1 pb-24 md:pb-0">
-              <div className="px-margin-mobile md:px-xxl py-lg md:py-xl max-w-container mx-auto">
+            <main className="flex-1 min-w-0 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:pb-0">
+              <div className="safe-main-px py-lg md:py-xl max-w-7xl w-full mx-auto">
                 {children}
               </div>
             </main>

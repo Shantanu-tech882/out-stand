@@ -157,15 +157,15 @@ export function TopBar() {
 
   return (
     <>
-      <header className="sticky top-0 z-30 w-full h-16 lg:h-20 px-3 sm:px-6 lg:px-xxl bg-background/90 backdrop-blur-sm border-b border-border/40 flex items-center justify-between gap-2">
+      <header className="sticky top-0 z-30 w-full min-h-[4rem] lg:min-h-[5rem] safe-header-px bg-background/90 backdrop-blur-sm border-b border-border/40 flex items-center justify-between gap-2">
         {/* Left: Unified Hamburger Menu + Conditional Compact Brand Mark */}
-        <div className="flex items-center gap-2.5 min-w-0">
+        <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
           <button
             type="button"
             onClick={toggleMenu}
             aria-label="Toggle navigation menu"
             aria-expanded={isExpanded}
-            className="shrink-0 w-9 h-9 sm:w-10 sm:h-10 rounded-lg border border-border/80 bg-card/60 flex items-center justify-center text-foreground hover:bg-accent hover:border-border-hover transition-colors"
+            className="shrink-0 w-11 h-11 md:w-10 md:h-10 rounded-lg border border-border/80 bg-card/60 flex items-center justify-center text-foreground hover:bg-accent hover:border-border-hover transition-colors"
           >
             <Menu className="w-5 h-5" />
           </button>
@@ -173,19 +173,19 @@ export function TopBar() {
           <Link
             href="/dashboard"
             className={cn(
-              "flex items-center gap-2 min-w-0",
+              "flex items-center gap-2 min-w-0 shrink-0",
               desktopSidebarOpen ? "lg:hidden" : "lg:flex"
             )}
           >
             <BrandLogo size={20} boxed />
-            <span className="font-bold text-base sm:text-lg text-foreground truncate">
+            <span className="hidden min-[400px]:inline font-bold text-base sm:text-lg text-foreground truncate">
               {APP_NAME}
             </span>
           </Link>
         </div>
 
         {/* Right: Credits Pill, Install App, Notification Center, Profile Menu */}
-        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
           {subscription && (
             <Link
               href="/billing"
@@ -267,7 +267,7 @@ export function TopBar() {
             <button
               type="button"
               onClick={() => setShowProfileMenu((prev) => !prev)}
-              className="w-9 h-9 sm:w-10 sm:h-10 rounded-full border border-border bg-surface-2 flex items-center justify-center hover:ring-2 hover:ring-primary/50 transition-all overflow-hidden p-0 shadow-sm"
+              className="w-11 h-11 md:w-10 md:h-10 rounded-full border border-border bg-surface-2 flex items-center justify-center hover:ring-2 hover:ring-primary/50 transition-all overflow-hidden p-0 shadow-sm"
               aria-label="User profile"
               aria-expanded={showProfileMenu}
             >
@@ -275,7 +275,7 @@ export function TopBar() {
             </button>
 
             {showProfileMenu && (
-              <Card className="absolute right-0 mt-2 w-64 p-4 shadow-xl z-50 border-border bg-card space-y-3">
+              <Card className="absolute right-0 mt-2 w-64 max-w-[calc(100vw-1.5rem)] p-4 shadow-xl z-50 border-border bg-card space-y-3">
                 <div className="pb-3 border-b border-border flex items-center gap-3">
                   <div className="w-10 h-10 rounded-full overflow-hidden border border-border shrink-0">
                     <UserAvatar avatar={avatar} name={userName} size="md" />

@@ -49,19 +49,21 @@ export function MobileNav() {
       {/* Slide-up "More" Drawer */}
       {isMoreOpen && (
         <div
-          className="md:hidden fixed bottom-[65px] left-0 w-full z-50 bg-card border-t border-border rounded-t-2xl shadow-2xl p-4 max-h-[75vh] overflow-y-auto animate-in slide-in-from-bottom-5 duration-200"
+          className="md:hidden fixed bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] left-0 w-full z-50 bg-card border-t border-border rounded-t-2xl shadow-2xl p-4 max-h-[calc(75dvh-env(safe-area-inset-bottom,0px))] overflow-y-auto overscroll-contain animate-in slide-in-from-bottom-5 duration-200"
           style={{
-            paddingBottom: "max(env(safe-area-inset-bottom, 0px), 16px)",
+            paddingLeft: "max(1rem, env(safe-area-inset-left, 0px))",
+            paddingRight: "max(1rem, env(safe-area-inset-right, 0px))",
           }}
         >
           <div className="flex justify-between items-center pb-3 border-b border-border mb-3">
-            <div className="flex items-center gap-2">
-              <span className="material-symbols-outlined text-primary text-xl">apps</span>
-              <h3 className="text-label-md font-bold text-foreground">More Features</h3>
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="material-symbols-outlined text-primary text-xl shrink-0">apps</span>
+              <h3 className="text-label-md font-bold text-foreground truncate">More Features</h3>
             </div>
             <button
+              type="button"
               onClick={() => setIsMoreOpen(false)}
-              className="p-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-surface-2 transition-colors"
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-surface-2 transition-colors shrink-0"
               aria-label="Close menu"
             >
               <span className="material-symbols-outlined text-xl">close</span>
@@ -78,7 +80,7 @@ export function MobileNav() {
                   href={item.href}
                   onClick={() => setIsMoreOpen(false)}
                   className={cn(
-                    "flex items-center gap-3 p-3 rounded-xl transition-all",
+                    "flex items-center gap-3 p-3 min-h-[44px] rounded-xl transition-all",
                     isActive
                       ? "bg-primary/10 border border-primary/40 text-primary font-semibold"
                       : "hover:bg-surface-1 border border-border/50 text-foreground"
@@ -116,15 +118,18 @@ export function MobileNav() {
 
       {/* 5-Item Mobile Bottom Navigation Bar */}
       <nav
+        aria-label="Mobile navigation"
         className={cn(
           "md:hidden fixed bottom-0 left-0 w-full z-50",
-          "flex justify-around items-center",
-          "px-2 py-1.5",
+          "flex justify-around items-center gap-1",
+          "pt-1.5",
           "bg-muted/95 backdrop-blur-md border-t border-border",
           "shadow-lg dark:shadow-none"
         )}
         style={{
           paddingBottom: "max(env(safe-area-inset-bottom, 0px), 8px)",
+          paddingLeft: "max(0.5rem, env(safe-area-inset-left, 0px))",
+          paddingRight: "max(0.5rem, env(safe-area-inset-right, 0px))",
         }}
       >
         {PRIMARY_NAV_ITEMS.map((item) => {
@@ -139,7 +144,7 @@ export function MobileNav() {
               onClick={() => setIsMoreOpen(false)}
               aria-label={item.label}
               className={cn(
-                "flex flex-col items-center justify-center transition-all duration-200 min-h-[44px] flex-1",
+                "flex flex-col items-center justify-center transition-all duration-200 min-h-[44px] min-w-0 flex-1 px-1",
                 isActive
                   ? "bg-primary-container text-primary-container-foreground rounded-xl py-1"
                   : "text-muted-foreground py-1 rounded-lg active:bg-accent focus-visible:ring-2 focus-visible:ring-primary"
@@ -157,7 +162,7 @@ export function MobileNav() {
               </span>
               <span
                 className={cn(
-                  "mt-0.5",
+                  "mt-0.5 truncate max-w-full",
                   isActive
                     ? "text-[11px] font-bold"
                     : "text-[10px] leading-[14px]"
@@ -176,7 +181,7 @@ export function MobileNav() {
           aria-label="More navigation items"
           aria-expanded={isMoreOpen}
           className={cn(
-            "flex flex-col items-center justify-center transition-all duration-200 min-h-[44px] flex-1",
+            "flex flex-col items-center justify-center transition-all duration-200 min-h-[44px] min-w-0 flex-1 px-1",
             isMoreActive || isMoreOpen
               ? "bg-primary-container text-primary-container-foreground rounded-xl py-1"
               : "text-muted-foreground py-1 rounded-lg active:bg-accent focus-visible:ring-2 focus-visible:ring-primary"
@@ -194,7 +199,7 @@ export function MobileNav() {
           </span>
           <span
             className={cn(
-              "mt-0.5",
+              "mt-0.5 truncate max-w-full",
               isMoreActive || isMoreOpen
                 ? "text-[11px] font-bold"
                 : "text-[10px] leading-[14px]"

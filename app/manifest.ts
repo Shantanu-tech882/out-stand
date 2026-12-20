@@ -8,6 +8,7 @@ export default function manifest(): MetadataRoute.Manifest {
       "AI-powered study planner for college and university students. Organize subjects, track progress, and optimize your schedule.",
     start_url: "/dashboard",
     display: "standalone",
+    orientation: "any",
     background_color: "#0d1117",
     theme_color: "#0d1117",
     icons: [

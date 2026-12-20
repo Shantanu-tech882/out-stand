@@ -267,7 +267,7 @@ test("6. API route & TopBar/NotificationCenter integration contracts hold", () =
   assert.ok(centerContent.includes("formatAcademicName"));
   assert.ok(centerContent.includes("Mark all read"));
   assert.ok(centerContent.includes("All caught up"));
-  assert.ok(centerContent.includes("fixed inset-x-3 top-16 max-h-[75vh]"));
+  assert.ok(centerContent.includes("fixed inset-x-3 top-[calc(4rem+env(safe-area-inset-top,0px)+0.5rem)] max-h-[75dvh]"));
   assert.ok(centerContent.includes("sm:absolute sm:inset-auto sm:right-0 sm:top-full sm:mt-2 sm:w-96"));
   assert.ok(centerContent.includes("Escape"));
 

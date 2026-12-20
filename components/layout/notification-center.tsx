@@ -293,8 +293,8 @@ export function NotificationCenter({
         aria-haspopup="dialog"
         className={
           variant === "mobile"
-            ? "text-muted-foreground hover:text-foreground transition-colors p-1 relative"
-            : "w-9 h-9 sm:w-10 sm:h-10 rounded-full border border-border flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent transition-colors relative"
+            ? "text-muted-foreground hover:text-foreground transition-colors min-w-[44px] min-h-[44px] flex items-center justify-center relative"
+            : "w-11 h-11 md:w-10 md:h-10 rounded-full border border-border flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent transition-colors relative"
         }
       >
         <span className="material-symbols-outlined text-2xl sm:text-[22px]">
@@ -324,7 +324,7 @@ export function NotificationCenter({
         <div
           role="dialog"
           aria-label="Notification Center"
-          className="fixed inset-x-3 top-16 max-h-[75vh] sm:absolute sm:inset-auto sm:right-0 sm:top-full sm:mt-2 sm:w-96 sm:max-h-[520px] z-50 rounded-xl border border-border bg-card shadow-2xl flex flex-col overflow-hidden"
+          className="fixed inset-x-3 top-[calc(4rem+env(safe-area-inset-top,0px)+0.5rem)] max-h-[75dvh] sm:absolute sm:inset-auto sm:right-0 sm:top-full sm:mt-2 sm:w-96 sm:max-w-[calc(100vw-2rem)] sm:max-h-[min(520px,calc(100dvh-6rem))] z-50 rounded-xl border border-border bg-card shadow-2xl flex flex-col overflow-hidden"
         >
           {/* Sticky Header */}
           <div className="flex items-center justify-between px-4 py-3 border-b border-border bg-card shrink-0">
