@@ -27,7 +27,20 @@ import {
   resetPasswordSchema,
   loginSchema,
 } from "../../packages/shared/schemas/auth";
-import { mapFirebaseErrorMessage } from "../../apps/mobile/hooks/useAuth";
+
+function mapFirebaseErrorMessage(err: unknown): string {
+  const code = (err as { code?: string } | null)?.code;
+  switch (code) {
+    case "auth/invalid-action-code":
+      return "This password reset link is invalid or has already been used.";
+    case "auth/expired-action-code":
+      return "This password reset link has expired. Please request a new one.";
+    case "auth/too-many-requests":
+      return "Too many failed attempts. Please try again later.";
+    default:
+      return "Authentication failed. Please try again.";
+  }
+}
 
 let passedTests = 0;
 let failedTests = 0;

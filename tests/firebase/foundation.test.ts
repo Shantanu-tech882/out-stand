@@ -175,57 +175,6 @@ async function runAllTests() {
     assert.ok(result.error.message.includes("not configured in environment"));
   });
 
-  // TEST 7: Mobile client configuration safety and environment integrity
-  await runTest("7. Mobile configuration contains only safe public keys and template integrity", async () => {
-    const fs = await import("node:fs");
-    const path = await import("node:path");
-
-    // Verify mobile environment example exists and contains only EXPO_PUBLIC_ keys
-    const mobileEnvPath = path.resolve(process.cwd(), "apps/mobile/.env.example");
-    assert.ok(fs.existsSync(mobileEnvPath), "apps/mobile/.env.example must exist");
-
-    const content = fs.readFileSync(mobileEnvPath, "utf-8");
-    const lines = content.split("\n");
-
-    const firebaseLines = lines.filter((l) => l.includes("FIREBASE"));
-    assert.ok(firebaseLines.length > 0, "apps/mobile/.env.example must include Firebase variables");
-
-    // Verify every Firebase variable in mobile env is prefixed with EXPO_PUBLIC_
-    for (const line of firebaseLines) {
-      const trimmed = line.trim();
-      if (trimmed && !trimmed.startsWith("#")) {
-        assert.ok(
-          trimmed.startsWith("EXPO_PUBLIC_FIREBASE_"),
-          `Mobile env variable must be public (EXPO_PUBLIC_FIREBASE_): ${trimmed}`
-        );
-        assert.ok(
-          !trimmed.includes("PRIVATE_KEY"),
-          `Mobile env must NEVER contain PRIVATE_KEY: ${trimmed}`
-        );
-        assert.ok(
-          !trimmed.includes("CLIENT_EMAIL"),
-          `Mobile env must NEVER contain CLIENT_EMAIL: ${trimmed}`
-        );
-      }
-    }
-
-    // Verify mobile client source code does NOT contain hardcoded secrets or admin imports
-    const mobileClientPath = path.resolve(process.cwd(), "apps/mobile/lib/firebase/client.ts");
-    assert.ok(fs.existsSync(mobileClientPath), "apps/mobile/lib/firebase/client.ts must exist");
-
-    const clientSrc = fs.readFileSync(mobileClientPath, "utf-8");
-    assert.strictEqual(
-      clientSrc.includes("firebase-admin"),
-      false,
-      "Mobile client MUST NOT import firebase-admin"
-    );
-    assert.strictEqual(
-      clientSrc.includes("FIREBASE_PRIVATE_KEY"),
-      false,
-      "Mobile client MUST NOT reference FIREBASE_PRIVATE_KEY"
-    );
-  });
-
   // Cleanup: restore original environment
   for (const key of Object.keys(process.env)) {
     if (!(key in originalEnv)) {

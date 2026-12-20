@@ -3,8 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "workspaces": [
-    "packages/*",
-    "apps/*"
+    "packages/*"
   ],
   "scripts": {
     "dev": "next dev -H 0.0.0.0",
@@ -17,13 +16,10 @@
     "test:firebase-foundation": "tsx tests/firebase/foundation.test.ts",
     "test:server-auth-abstraction": "tsx tests/firebase/server-auth-abstraction.test.ts",
     "test:web-auth": "tsx tests/firebase/web-auth.test.ts",
-    "test:mobile-auth": "tsx tests/firebase/mobile-auth.test.ts",
     "test:password-reset": "tsx tests/firebase/password-reset.test.ts",
     "test:auth-migration": "tsx tests/firebase/auth-migration.test.ts",
     "test:auth-migration:emulator": "npx --yes firebase-tools@15.34.0 emulators:exec --only auth --project demo-smartstudy \"npx --no-install tsx tests/firebase/auth-migration-emulator.test.ts\"",
-    "test:firebase-middleware": "tsx tests/firebase/middleware.test.ts",
-    "mobile": "npm run start -w @smartstudy/mobile",
-    "mobile:typecheck": "npm run typecheck -w @smartstudy/mobile"
+    "test:firebase-middleware": "tsx tests/firebase/middleware.test.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.7.1",
@@ -36,7 +32,6 @@
     "firebase-admin": "^14.5.0",
     "katex": "0.19.1",
     "lucide-react": "^0.468.0",
-    "material-symbols": "^0.51.0",
     "next": "16.5.2",
     "next-themes": "^0.4.6",
     "react": "^19.2.0",

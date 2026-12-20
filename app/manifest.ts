@@ -6,7 +6,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "OUT-STAND",
     short_name: "OUT-STAND",
     description:
-      "Personalized AI-powered study planner for college and university students. Organize subjects, build adaptive schedules, and master exams.",
+      "Personalized AI-powered study planner for school, college, and university students. Organize subjects, build adaptive schedules, and master exams.",
     start_url: "/",
     scope: "/",
     display: "standalone",

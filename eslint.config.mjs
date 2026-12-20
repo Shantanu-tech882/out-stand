@@ -8,7 +8,6 @@ const eslintConfig = [
       "out/**",
       "build/**",
       "node_modules/**",
-      "apps/mobile/**",
       "next-env.d.ts",
     ],
   },

@@ -54,9 +54,6 @@ jobs:
       - name: Typecheck web workspace
         run: npx tsc --noEmit
 
-      - name: Typecheck mobile workspace
-        run: npm run mobile:typecheck
-
       - name: Run ESLint
         run: npm run lint
 

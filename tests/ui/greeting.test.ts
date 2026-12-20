@@ -130,7 +130,7 @@ function run() {
   );
   console.log("TEST [3. SSR non-shifting server snapshot] ... PASSED");
 
-  // 5. Component, web dashboard, and mobile parity contracts
+  // 5. Component and web dashboard parity contracts
   const dynamicGreetingSrc = fs.readFileSync(
     path.resolve("components/dashboard/dynamic-greeting.tsx"),
     "utf8"
@@ -164,20 +164,7 @@ function run() {
     !/Good morning/i.test(dashboardClientSrc),
     "DashboardClient must no longer render static Good morning"
   );
-
-  const mobileHeaderSrc = fs.readFileSync(
-    path.resolve("apps/mobile/components/dashboard/DashboardHeader.tsx"),
-    "utf8"
-  );
-  assert.ok(
-    mobileHeaderSrc.includes("getTimeBasedGreeting"),
-    "Mobile DashboardHeader must use shared getTimeBasedGreeting"
-  );
-  assert.ok(
-    !/Good morning|Good afternoon|Good evening/i.test(mobileHeaderSrc),
-    "Mobile DashboardHeader must not hardcode legacy static greetings"
-  );
-  console.log("TEST [4. Web & mobile contract checks] ... PASSED");
+  console.log("TEST [4. Web greeting contract checks] ... PASSED");
 
   console.log("\n=== ALL GREETING TESTS PASSED ===");
 }

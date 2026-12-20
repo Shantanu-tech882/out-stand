@@ -31,12 +31,12 @@ export const metadata: Metadata = {
   },
   applicationName: "OUT-STAND",
   description:
-    "AI-powered personalized study planner for college and university students. Organize subjects, track progress, and optimize your study schedule.",
+    "AI-powered personalized study planner for school, college, and university students. Organize subjects, track progress, and optimize your study schedule.",
   openGraph: {
     url: "/",
     title: "OUT-STAND — Personalized Study Planner",
     description:
-      "AI-powered personalized study planner for college and university students. Organize subjects, track progress, and optimize your study schedule.",
+      "AI-powered personalized study planner for school, college, and university students. Organize subjects, track progress, and optimize your study schedule.",
     siteName: "OUT-STAND",
     type: "website",
   },
@@ -44,7 +44,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "OUT-STAND — Personalized Study Planner",
     description:
-      "AI-powered personalized study planner for college and university students.",
+      "AI-powered personalized study planner for school, college, and university students.",
   },
   icons: {
     icon: [
