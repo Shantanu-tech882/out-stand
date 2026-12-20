@@ -1022,6 +1022,11 @@ interface AquariumSimState {
   width: number;
   height: number;
   dpr: number;
+  isCompact: boolean;
+  ctx: CanvasRenderingContext2D | null;
+  airGrad: CanvasGradient | null;
+  ledBloom: CanvasGradient | null;
+  waterGrad: CanvasGradient | null;
   offsets: Float32Array;
   velocities: Float32Array;
   leftDeltas: Float32Array;
@@ -1033,6 +1038,7 @@ interface AquariumSimState {
   frogbits: FrogbitCluster[];
   plants: AquaticPlant[];
   fish: FishEntity[];
+  tetras: FishEntity[];
   hardscape: HTMLCanvasElement | null;
   lighting: AquariumLightingMode;
   interactionMode: AquariumInteractionMode;
@@ -1043,10 +1049,43 @@ interface AquariumSimState {
   prevPointerX: number;
   prevPointerY: number;
   pointerActive: boolean;
+  lastPointerMoveAt: number;
   bubbleAcc: number;
   hudAcc: number;
   fpsSmooth: number;
   time: number;
+  requestRender: (() => void) | null;
+}
+
+function rebuildBackdropGradients(sim: AquariumSimState) {
+  const { ctx, width: w, height: h, lighting } = sim;
+  if (!ctx || w <= 0 || h <= 0) {
+    sim.airGrad = null;
+    sim.ledBloom = null;
+    sim.waterGrad = null;
+    return;
+  }
+  const pal = PALETTES[lighting];
+  const baseSurfaceY = h * WATER_TOP_RATIO;
+
+  const airGrad = ctx.createLinearGradient(0, 0, 0, baseSurfaceY + 24);
+  airGrad.addColorStop(0, pal.airTop);
+  airGrad.addColorStop(1, pal.airBottom);
+  sim.airGrad = airGrad;
+
+  const ledBloom = ctx.createRadialGradient(w * 0.5, 0, 10, w * 0.5, 0, w * 0.55);
+  ledBloom.addColorStop(
+    0,
+    lighting === "midnight" ? "rgba(99, 102, 241, 0.22)" : "rgba(255, 255, 255, 0.65)"
+  );
+  ledBloom.addColorStop(1, "rgba(0, 0, 0, 0)");
+  sim.ledBloom = ledBloom;
+
+  const waterGrad = ctx.createLinearGradient(0, baseSurfaceY, 0, h);
+  waterGrad.addColorStop(0, pal.waterTop);
+  waterGrad.addColorStop(0.48, pal.waterMid);
+  waterGrad.addColorStop(1, pal.waterDeep);
+  sim.waterGrad = waterGrad;
 }
 
 function applyWaveSplash(
@@ -1166,6 +1205,11 @@ export function AquariumCanvas({
     width: 0,
     height: 0,
     dpr: 1,
+    isCompact: false,
+    ctx: null,
+    airGrad: null,
+    ledBloom: null,
+    waterGrad: null,
     offsets: new Float32Array(WAVE_COLS),
     velocities: new Float32Array(WAVE_COLS),
     leftDeltas: new Float32Array(WAVE_COLS),
@@ -1177,6 +1221,7 @@ export function AquariumCanvas({
     frogbits: createInitialFrogbits(),
     plants: createInitialPlants(),
     fish: [],
+    tetras: [],
     hardscape: null,
     lighting: defaultLighting,
     interactionMode: "touch",
@@ -1187,10 +1232,12 @@ export function AquariumCanvas({
     prevPointerX: -1000,
     prevPointerY: -1000,
     pointerActive: false,
+    lastPointerMoveAt: 0,
     bubbleAcc: 0,
     hudAcc: 0,
     fpsSmooth: 60,
     time: 0,
+    requestRender: null,
   });
 
   // Sync React UI state into simRef without restarting the simulation loop
@@ -1201,12 +1248,14 @@ export function AquariumCanvas({
     sim.showHud = showHud;
     if (sim.width > 0 && sim.height > 0) {
       try {
+        rebuildBackdropGradients(sim);
         sim.hardscape = buildHardscapeCache(
           sim.width,
           sim.height,
           sim.dpr,
           lighting
         );
+        sim.requestRender?.();
       } catch {
         sim.hardscape = null;
       }
@@ -1222,6 +1271,10 @@ export function AquariumCanvas({
     const sim = simRef.current;
     let rafId = 0;
     let lastTimestamp = 0;
+    let lastRenderTimestamp = 0;
+
+    // Use opaque 2D context to skip alpha compositing overhead on mobile GPUs
+    sim.ctx = canvas.getContext("2d", { alpha: false }) || canvas.getContext("2d");
 
     const motionQuery =
       typeof window !== "undefined" && typeof window.matchMedia === "function"
@@ -1229,8 +1282,23 @@ export function AquariumCanvas({
         : null;
     sim.reducedMotion = Boolean(motionQuery?.matches);
 
+    const coarseQuery =
+      typeof window !== "undefined" && typeof window.matchMedia === "function"
+        ? window.matchMedia("(pointer: coarse)")
+        : null;
+
     const handleMotionChange = (e: MediaQueryListEvent) => {
       sim.reducedMotion = e.matches;
+      if (sim.reducedMotion) {
+        if (rafId) {
+          window.cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+        renderFrame();
+      } else if (!document.hidden && !rafId) {
+        lastTimestamp = 0;
+        rafId = window.requestAnimationFrame(tick);
+      }
     };
     motionQuery?.addEventListener?.("change", handleMotionChange);
 
@@ -1239,18 +1307,30 @@ export function AquariumCanvas({
         const rect = container.getBoundingClientRect();
         const w = Math.max(1, Math.floor(rect.width));
         const h = Math.max(1, Math.floor(rect.height));
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const isCompact = w <= 768 || Boolean(coarseQuery?.matches);
+        const dprCap = isCompact ? 1.25 : 2;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2, dprCap);
 
-        if (w === sim.width && h === sim.height && dpr === sim.dpr) return;
+        // Ignore minor mobile address-bar vertical jitter so offscreen hardscape isn't rebuilt mid-scroll
+        if (
+          sim.width > 0 &&
+          dpr === sim.dpr &&
+          Math.abs(w - sim.width) < 2 &&
+          Math.abs(h - sim.height) < (isCompact ? 48 : 2)
+        ) {
+          return;
+        }
 
         sim.width = w;
         sim.height = h;
         sim.dpr = dpr;
+        sim.isCompact = isCompact;
         canvas.width = Math.round(w * dpr);
         canvas.height = Math.round(h * dpr);
 
         if (sim.fish.length === 0) {
           sim.fish = createFishRoster(w, h);
+          sim.tetras = sim.fish.filter((f) => f.species === "tetra");
         } else {
           // Keep fish cleanly inside resized tank bounds
           for (const f of sim.fish) {
@@ -1260,7 +1340,11 @@ export function AquariumCanvas({
             }
           }
         }
+        rebuildBackdropGradients(sim);
         sim.hardscape = buildHardscapeCache(w, h, dpr, sim.lighting);
+        if (sim.reducedMotion) {
+          renderFrame();
+        }
       } catch {
         // Defensive: never throw out of canvas resize inside error pages
       }
@@ -1298,7 +1382,8 @@ export function AquariumCanvas({
         sim.offsets[i] += sim.velocities[i] * dtScale;
       }
 
-      for (let pass = 0; pass < WAVE_PASSES; pass++) {
+      const activeWavePasses = sim.isCompact ? 3 : WAVE_PASSES;
+      for (let pass = 0; pass < activeWavePasses; pass++) {
         for (let i = 0; i < WAVE_COLS; i++) {
           if (i > 0) {
             sim.leftDeltas[i] = WAVE_SPREAD * (sim.offsets[i] - sim.offsets[i - 1]);
@@ -1381,11 +1466,13 @@ export function AquariumCanvas({
         if (sw.alpha <= 0.02) sim.shockwaves.splice(i, 1);
       }
 
-      // 5. Airstone diffuser micro-bubbles
+      // 5. Airstone diffuser micro-bubbles (fewer concurrent bubbles on compact/mobile)
+      const maxBubbles = sim.isCompact ? 22 : 48;
+      const bubbleInterval = sim.isCompact ? 0.16 : 0.085;
       const diffuserX = w * 0.87;
       const diffuserY = getSubstrateY(0.87, h) - 18;
       sim.bubbleAcc += dt;
-      if (sim.bubbleAcc >= 0.085 && sim.bubbles.length < 48) {
+      if (sim.bubbleAcc >= bubbleInterval && sim.bubbles.length < maxBubbles) {
         sim.bubbleAcc = 0;
         sim.bubbles.push({
           x: diffuserX + (Math.random() - 0.5) * 14,
@@ -1433,7 +1520,7 @@ export function AquariumCanvas({
       }
 
       // 8. 5 Fish Species Steering, Boids Schooling, Food Chasing & Spine Kinematics
-      const tetras = sim.fish.filter((f) => f.species === "tetra");
+      const tetras = sim.tetras;
 
       for (const f of sim.fish) {
         const head = f.spine[0];
@@ -1619,10 +1706,8 @@ export function AquariumCanvas({
     const renderFrame = () => {
       const w = sim.width;
       const h = sim.height;
-      if (w <= 0 || h <= 0) return;
-
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return;
+      const ctx = sim.ctx;
+      if (w <= 0 || h <= 0 || !ctx) return;
 
       const pal = PALETTES[sim.lighting];
       const baseSurfaceY = h * WATER_TOP_RATIO;
@@ -1630,57 +1715,35 @@ export function AquariumCanvas({
       ctx.save();
       ctx.setTransform(sim.dpr, 0, 0, sim.dpr, 0, 0);
 
-      // 1. Top 25% Rimless Air Space Background
-      const airGrad = ctx.createLinearGradient(0, 0, 0, baseSurfaceY + 24);
-      airGrad.addColorStop(0, pal.airTop);
-      airGrad.addColorStop(1, pal.airBottom);
-      ctx.fillStyle = airGrad;
-      ctx.fillRect(0, 0, w, baseSurfaceY + 24);
+      // 1. Top 25% Rimless Air Space Background (cached gradients avoid per-frame allocations)
+      ctx.fillStyle = sim.airGrad ?? pal.airTop;
+      ctx.fillRect(0, 0, w, baseSurfaceY + h * 0.1);
 
       // Subtle overhead LED fixture bloom above tank
-      const ledBloom = ctx.createRadialGradient(
-        w * 0.5,
-        0,
-        10,
-        w * 0.5,
-        0,
-        w * 0.55
-      );
-      ledBloom.addColorStop(
-        0,
-        sim.lighting === "midnight"
-          ? "rgba(99, 102, 241, 0.22)"
-          : "rgba(255, 255, 255, 0.65)"
-      );
-      ledBloom.addColorStop(1, "rgba(0, 0, 0, 0)");
-      ctx.fillStyle = ledBloom;
-      ctx.fillRect(0, 0, w, baseSurfaceY + 20);
+      if (sim.ledBloom) {
+        ctx.fillStyle = sim.ledBloom;
+        ctx.fillRect(0, 0, w, baseSurfaceY + 24);
+      }
 
-      // 2. Live 75% Water Volume Clip Path
-      ctx.save();
+      // 2. Live 75% Water Volume Polygon (filled directly — avoids full-viewport ctx.clip() stalls on mobile GPUs)
       ctx.beginPath();
       ctx.moveTo(0, h);
       for (let i = 0; i < WAVE_COLS; i++) {
         const x = (i / (WAVE_COLS - 1)) * w;
         const y = sampleSurfaceY(sim.offsets, x, w, baseSurfaceY);
-        if (i === 0) ctx.lineTo(0, y);
-        else ctx.lineTo(x, y);
+        ctx.lineTo(x, y);
       }
       ctx.lineTo(w, h);
       ctx.closePath();
-      ctx.clip();
+      ctx.fillStyle = sim.waterGrad ?? pal.waterMid;
+      ctx.fill();
 
-      // Deep underwater body gradient
-      const waterGrad = ctx.createLinearGradient(0, baseSurfaceY, 0, h);
-      waterGrad.addColorStop(0, pal.waterTop);
-      waterGrad.addColorStop(0.48, pal.waterMid);
-      waterGrad.addColorStop(1, pal.waterDeep);
-      ctx.fillStyle = waterGrad;
-      ctx.fillRect(0, baseSurfaceY - 40, w, h - baseSurfaceY + 40);
-
-      // 3. Snell's Law Refracted Volumetric God-Rays
-      const rayAnchors = [0.16, 0.3, 0.45, 0.58, 0.72, 0.84];
-      rayAnchors.forEach((anchor, idx) => {
+      // 3. Snell's Law Refracted Volumetric God-Rays (anchored below live surface line)
+      const rayAnchors = sim.isCompact
+        ? [0.22, 0.5, 0.78]
+        : [0.16, 0.3, 0.45, 0.58, 0.72, 0.84];
+      for (let idx = 0; idx < rayAnchors.length; idx++) {
+        const anchor = rayAnchors[idx];
         const entryX = w * anchor + Math.sin(sim.time * 0.35 + idx) * 18;
         const surfY = sampleSurfaceY(sim.offsets, entryX, w, baseSurfaceY);
         const slope = sampleSurfaceSlope(sim.offsets, entryX, w, baseSurfaceY);
@@ -1698,14 +1761,14 @@ export function AquariumCanvas({
         rayGrad.addColorStop(0.75, "rgba(0, 0, 0, 0)");
 
         ctx.beginPath();
-        ctx.moveTo(entryX - topWidth * 0.5, surfY - 4);
-        ctx.lineTo(entryX + topWidth * 0.5, surfY - 4);
+        ctx.moveTo(entryX - topWidth * 0.5, surfY + 1);
+        ctx.lineTo(entryX + topWidth * 0.5, surfY + 1);
         ctx.lineTo(entryX + shiftX + bottomWidth * 0.5, h);
         ctx.lineTo(entryX + shiftX - bottomWidth * 0.5, h);
         ctx.closePath();
         ctx.fillStyle = rayGrad;
         ctx.fill();
-      });
+      }
 
       // 4. Offscreen-Cached Hardscape & Contoured Substrate
       if (sim.hardscape) {
@@ -1779,28 +1842,32 @@ export function AquariumCanvas({
         drawFish(ctx, f, sim.time, sim.lighting);
       }
 
-      // 9. Airstone Micro-Bubbles
-      for (const b of sim.bubbles) {
-        ctx.save();
+      // 9. Airstone Micro-Bubbles (batched paths eliminate per-bubble save/restore overhead)
+      if (sim.bubbles.length > 0) {
         ctx.beginPath();
-        ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
+        for (let i = 0; i < sim.bubbles.length; i++) {
+          const b = sim.bubbles[i];
+          ctx.moveTo(b.x + b.radius, b.y);
+          ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
+        }
         ctx.strokeStyle =
           sim.lighting === "midnight"
-            ? `rgba(199, 210, 254, ${b.alpha})`
-            : `rgba(240, 249, 255, ${b.alpha})`;
+            ? "rgba(199, 210, 254, 0.65)"
+            : "rgba(240, 249, 255, 0.72)";
         ctx.lineWidth = 1;
         ctx.stroke();
+
         ctx.beginPath();
-        ctx.arc(
-          b.x - b.radius * 0.35,
-          b.y - b.radius * 0.35,
-          b.radius * 0.25,
-          0,
-          Math.PI * 2
-        );
+        for (let i = 0; i < sim.bubbles.length; i++) {
+          const b = sim.bubbles[i];
+          const hr = b.radius * 0.25;
+          const hx = b.x - b.radius * 0.35;
+          const hy = b.y - b.radius * 0.35;
+          ctx.moveTo(hx + hr, hy);
+          ctx.arc(hx, hy, hr, 0, Math.PI * 2);
+        }
         ctx.fillStyle = "rgba(255, 255, 255, 0.75)";
         ctx.fill();
-        ctx.restore();
       }
 
       // 10. Glass-Tap Acoustic Shockwaves
@@ -1821,8 +1888,6 @@ export function AquariumCanvas({
         ctx.stroke();
         ctx.restore();
       }
-
-      ctx.restore(); // End water clip
 
       // 11. Dual-Layer Glistening Surface Meniscus & Floating Frogbit Leaves
       ctx.save();
@@ -1918,56 +1983,92 @@ export function AquariumCanvas({
       ctx.restore();
     };
 
+    sim.requestRender = () => {
+      try {
+        renderFrame();
+      } catch {
+        // Defensive frame guard
+      }
+    };
+
     const tick = (timestamp: number) => {
       try {
+        if (document.hidden || sim.reducedMotion) {
+          rafId = 0;
+          return;
+        }
+
+        // Smooth ~30 FPS frame cap on mobile/touch viewports to keep UI responsive & cool
+        const minIntervalMs = sim.isCompact ? 32 : 0;
+        if (minIntervalMs > 0 && lastRenderTimestamp > 0 && timestamp - lastRenderTimestamp < minIntervalMs) {
+          rafId = window.requestAnimationFrame(tick);
+          return;
+        }
+
         if (lastTimestamp === 0) lastTimestamp = timestamp;
         const rawDt = Math.max(0.001, (timestamp - lastTimestamp) / 1000);
         lastTimestamp = timestamp;
+        lastRenderTimestamp = timestamp;
 
         const dt = Math.min(rawDt, 0.033);
         const instantFps = 1 / rawDt;
         sim.fpsSmooth = lerp(sim.fpsSmooth, clamp(instantFps, 1, 120), 0.12);
 
-        if (sim.reducedMotion) {
-          // Gentle slow shimmer for reduced-motion accessibility
-          updateSimulation(dt * 0.18);
-        } else {
-          updateSimulation(dt);
-        }
+        updateSimulation(dt);
         renderFrame();
       } catch {
         // Defensive frame guard: never propagate canvas exceptions
       }
 
-      if (!document.hidden) {
+      if (!document.hidden && !sim.reducedMotion) {
         rafId = window.requestAnimationFrame(tick);
       } else {
         rafId = 0;
       }
     };
 
-    const handleVisibilityChange = () => {
-      if (document.hidden) {
-        if (rafId) {
-          window.cancelAnimationFrame(rafId);
-          rafId = 0;
-        }
-      } else if (!rafId) {
+    const pauseLoop = () => {
+      if (rafId) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+
+    const resumeLoop = () => {
+      if (sim.reducedMotion) {
+        renderFrame();
+        return;
+      }
+      if (!document.hidden && !rafId) {
         lastTimestamp = 0;
+        lastRenderTimestamp = 0;
         rafId = window.requestAnimationFrame(tick);
       }
     };
 
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        pauseLoop();
+      } else {
+        resumeLoop();
+      }
+    };
+
     document.addEventListener("visibilitychange", handleVisibilityChange);
-    if (!document.hidden) {
+    window.addEventListener("pagehide", pauseLoop);
+    window.addEventListener("pageshow", resumeLoop);
+    if (!document.hidden && !sim.reducedMotion) {
       rafId = window.requestAnimationFrame(tick);
     } else {
       renderFrame();
     }
 
     return () => {
-      if (rafId) window.cancelAnimationFrame(rafId);
+      sim.requestRender = null;
+      pauseLoop();
       document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("pagehide", pauseLoop);
+      window.removeEventListener("pageshow", resumeLoop);
       motionQuery?.removeEventListener?.("change", handleMotionChange);
       resizeObserver?.disconnect();
       window.removeEventListener("resize", syncCanvasSize);
@@ -1976,10 +2077,15 @@ export function AquariumCanvas({
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     try {
+      const sim = simRef.current;
+      const now = performance.now();
+      // Throttle high-refresh touchscreens (~30Hz) so pointermove never stalls the main thread
+      if (now - sim.lastPointerMoveAt < 32) return;
+      sim.lastPointerMoveAt = now;
+
       const rect = e.currentTarget.getBoundingClientRect();
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
-      const sim = simRef.current;
 
       const prevX = sim.pointerActive ? sim.pointerX : x;
       const prevY = sim.pointerActive ? sim.pointerY : y;
@@ -2034,6 +2140,9 @@ export function AquariumCanvas({
       } else {
         applyUnderwaterTap(sim, x, y);
       }
+      if (sim.reducedMotion) {
+        sim.requestRender?.();
+      }
     } catch {
       // Defensive pointer guard
     }
@@ -2076,13 +2185,12 @@ export function AquariumCanvas({
         <div
           style={{
             position: "fixed",
-            bottom: 68,
-            right: 16,
+            bottom: "max(76px, calc(64px + env(safe-area-inset-bottom, 0px)))",
+            right: "max(16px, env(safe-area-inset-right, 0px))",
             zIndex: 30,
             pointerEvents: "none",
-            backgroundColor: "rgba(13, 17, 23, 0.82)",
-            backdropFilter: "blur(10px)",
-            border: "1px solid rgba(255, 255, 255, 0.12)",
+            backgroundColor: "rgba(13, 17, 23, 0.9)",
+            border: "1px solid rgba(255, 255, 255, 0.14)",
             borderRadius: 12,
             padding: "8px 12px",
             fontSize: 11,
@@ -2105,8 +2213,8 @@ export function AquariumCanvas({
         className="pointer-events-auto"
         style={{
           position: "fixed",
-          bottom: 16,
-          right: 16,
+          bottom: "max(16px, env(safe-area-inset-bottom, 0px))",
+          right: "max(16px, env(safe-area-inset-right, 0px))",
           zIndex: 30,
           display: "flex",
           flexWrap: "wrap",
@@ -2116,10 +2224,10 @@ export function AquariumCanvas({
           maxWidth: "calc(100vw - 32px)",
           padding: "6px 8px",
           borderRadius: 14,
-          backgroundColor: "rgba(13, 17, 23, 0.78)",
-          backdropFilter: "blur(12px)",
-          border: "1px solid rgba(255, 255, 255, 0.12)",
+          backgroundColor: "rgba(13, 17, 23, 0.9)",
+          border: "1px solid rgba(255, 255, 255, 0.14)",
           boxShadow: "0 10px 30px rgba(0, 0, 0, 0.45)",
+          touchAction: "manipulation",
         }}
       >
         <div
