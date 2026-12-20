@@ -391,7 +391,7 @@ async function runAllTests() {
 
     // Real data integration
     assert.ok(profileContent.includes("flashcardService.getBillingUsage()"), "Must fetch real billing & credit data");
-    assert.ok(profileContent.includes("gamificationService.getGamification()"), "Must fetch real gamification profile");
+    assert.ok(profileContent.includes("analyticsService.getAnalytics()"), "Must fetch real analytics streak data");
     assert.ok(profileContent.includes("tierName"), "Must display resolved tier name");
     assert.ok(profileContent.includes("creditsRemaining"), "Must display remaining credits");
 
@@ -451,15 +451,15 @@ async function runAllTests() {
     assert.ok(profileContent.includes("signOut()"), "Must call authenticated signOut method");
   });
 
-  // TEST 22: Server-Side Review XP Idempotency Window (Replay & Double-Tap Protection)
-  await runTest("22. Backend review route enforces 60s idempotency window suppressing duplicate XP on retries/double-taps", async () => {
+  // TEST 22: Server-Side Review Idempotency Window (Replay & Double-Tap Protection)
+  await runTest("22. Backend review route enforces 60s idempotency window suppressing duplicate progression on retries/double-taps", async () => {
     const reviewRoutePath = path.resolve(ROOT_DIR, "app/api/flashcards/review/route.ts");
     assert.ok(fs.existsSync(reviewRoutePath), "app/api/flashcards/review/route.ts must exist");
     const reviewContent = fs.readFileSync(reviewRoutePath, "utf8");
 
     assert.ok(reviewContent.includes("REVIEW_IDEMPOTENCY_WINDOW_MS"), "Must define REVIEW_IDEMPOTENCY_WINDOW_MS");
     assert.ok(reviewContent.includes("alreadyReviewed: true"), "Must return alreadyReviewed: true for duplicate reviews");
-    assert.ok(reviewContent.includes("xpAwarded: 0"), "Must award 0 XP on duplicate submissions");
+    assert.ok(!reviewContent.includes("xpAwarded"), "Must not expose removed xpAwarded field");
 
     const { REVIEW_IDEMPOTENCY_WINDOW_MS: WINDOW_MS } = await import("../../packages/shared");
     assert.equal(WINDOW_MS, 60000, "Idempotency window must be 60,000ms (60 seconds)");
@@ -477,7 +477,7 @@ async function runAllTests() {
   });
 
   // TEST 23: Optimistic Concurrency Control (OCC) for Concurrent Review Submissions
-  await runTest("23. Backend review route uses atomic optimistic concurrency control (OCC) to prevent duplicate XP on race conditions", () => {
+  await runTest("23. Backend review route uses atomic optimistic concurrency control (OCC) to prevent duplicate progression on race conditions", () => {
     const reviewRoutePath = path.resolve(ROOT_DIR, "app/api/flashcards/review/route.ts");
     const reviewContent = fs.readFileSync(reviewRoutePath, "utf8");
 
@@ -486,7 +486,7 @@ async function runAllTests() {
     assert.ok(reviewContent.includes("updateResult.count === 0"), "Must handle race-condition when updateMany count is 0");
 
     // Concurrency simulation
-    let xpTotalAwarded = 0;
+    let progressions = 0;
     let cardState = {
       id: "card-occ-test",
       updatedAt: new Date("2026-03-01T10:00:00.000Z"),
@@ -494,7 +494,7 @@ async function runAllTests() {
       lastReviewedAt: null as Date | null,
     };
 
-    function simulateReviewRequest(callerId: string, readUpdatedAt: Date) {
+    function simulateReviewRequest(_callerId: string, readUpdatedAt: Date) {
       // Simulate atomic updateMany where updatedAt matches read timestamp
       if (cardState.updatedAt.getTime() === readUpdatedAt.getTime()) {
         cardState = {
@@ -503,11 +503,11 @@ async function runAllTests() {
           reviewStage: 2,
           lastReviewedAt: new Date("2026-03-01T10:00:00.050Z"),
         };
-        xpTotalAwarded += 40;
-        return { success: true, count: 1, xpAwarded: 40, alreadyReviewed: false };
+        progressions += 1;
+        return { success: true, count: 1, alreadyReviewed: false };
       } else {
         // Concurrency conflict: another caller committed first
-        return { success: true, count: 0, xpAwarded: 0, alreadyReviewed: true };
+        return { success: true, count: 0, alreadyReviewed: true };
       }
     }
 
@@ -519,11 +519,10 @@ async function runAllTests() {
     const res2 = simulateReviewRequest("Request-2", readTimeReq2);
 
     assert.equal(res1.count, 1, "First concurrent request must succeed");
-    assert.equal(res1.xpAwarded, 40, "First concurrent request must award 40 XP");
+    assert.equal(res1.alreadyReviewed, false, "First concurrent request must not be marked duplicate");
     assert.equal(res2.count, 0, "Second concurrent request must match 0 rows");
-    assert.equal(res2.xpAwarded, 0, "Second concurrent request must award 0 XP");
     assert.equal(res2.alreadyReviewed, true, "Second concurrent request must return alreadyReviewed: true");
-    assert.equal(xpTotalAwarded, 40, "Total XP awarded across concurrent requests must be strictly 40 XP");
+    assert.equal(progressions, 1, "Concurrent requests must advance review stage strictly once");
   });
 
   // TEST 24: GenerateDeckModal HTTP 429 Rate-Limit Error Handling

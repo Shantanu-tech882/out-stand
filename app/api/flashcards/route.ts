@@ -1,11 +1,5 @@
 import { NextResponse } from "next/server";
-import {
-  createFirebaseFlashcardDeckForApi,
-  deleteFirebaseFlashcardDeckForApi,
-  getFirebaseFlashcardDecksForApi,
-  resolveFlashcardApiBackend,
-} from "@/lib/firebase/flashcard-data";
-import { getFirebaseSubjectsForApi } from "@/lib/firebase/subject-data";
+import { getAuthenticatedUser } from "@/lib/firebase/auth-helper";
 import { deleteUserFlashcardDeck } from "@/lib/study/content-deletion";
 import { prisma } from "@/lib/prisma";
 import {
@@ -23,18 +17,13 @@ export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   try {
-    const backend = await resolveFlashcardApiBackend(request);
-    if (backend.kind === "unauthorized") {
+    const { user } = await getAuthenticatedUser(request);
+    if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    if (backend.kind === "firebase") {
-      const decks = await getFirebaseFlashcardDecksForApi(backend.context);
-      return NextResponse.json(decks);
-    }
-
     const decks = await prisma.flashcardDeck.findMany({
-      where: { userId: backend.userId },
+      where: { userId: user.id },
       include: {
         cards: {
           orderBy: { createdAt: "asc" },
@@ -56,14 +45,14 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     // 1. Authenticate BEFORE reading request payload
-    const backend = await resolveFlashcardApiBackend(request);
-    if (backend.kind === "unauthorized") {
+    const { user } = await getAuthenticatedUser(request);
+    if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
     // 2. Enforce per-user write rate limit
     const rateLimit = await checkRateLimit(
-      `user:${backend.userId}:study_write`,
+      `user:${user.id}:study_write`,
       RATE_LIMIT_POLICIES.STUDY_WRITE
     );
     if (!rateLimit.allowed) {
@@ -99,54 +88,8 @@ export async function POST(request: Request) {
     const cleanSubjectId = subjParsed.id;
     const cleanTopicId = topicParsed.id;
 
-    if (backend.kind === "firebase") {
-      if (cleanSubjectId || cleanTopicId) {
-        const subjects = await getFirebaseSubjectsForApi(backend.context);
-        if (cleanSubjectId) {
-          const subject = subjects.find((s) => s.id === cleanSubjectId);
-          if (!subject) {
-            return NextResponse.json(
-              { error: "Subject not found or access denied." },
-              { status: 404 }
-            );
-          }
-          if (cleanTopicId && !subject.topics.some((t) => t.id === cleanTopicId)) {
-            return NextResponse.json(
-              { error: "Topic does not belong to the specified subject." },
-              { status: 400 }
-            );
-          }
-        } else if (cleanTopicId) {
-          const hasTopic = subjects.some((s) =>
-            s.topics.some((t) => t.id === cleanTopicId)
-          );
-          if (!hasTopic) {
-            return NextResponse.json(
-              { error: "Topic not found or access denied." },
-              { status: 404 }
-            );
-          }
-        }
-      }
-
-      const deck = await createFirebaseFlashcardDeckForApi(backend.context, {
-        title: cleanTitle,
-        subjectId: cleanSubjectId,
-        topicId: cleanTopicId,
-      });
-
-      if (!deck) {
-        return NextResponse.json(
-          { error: "Failed to create flashcard deck" },
-          { status: 400 }
-        );
-      }
-
-      return NextResponse.json(deck);
-    }
-
     // 4. Verify ownership of optional subjectId / topicId before creating deck
-    const refs = await verifyOwnedStudyRefs(prisma, backend.userId, {
+    const refs = await verifyOwnedStudyRefs(prisma, user.id, {
       subjectId: cleanSubjectId,
       topicId: cleanTopicId,
     });
@@ -156,7 +99,7 @@ export async function POST(request: Request) {
 
     const deck = await prisma.flashcardDeck.create({
       data: {
-        userId: backend.userId,
+        userId: user.id,
         title: cleanTitle,
         subjectId: refs.subjectId,
         topicId: refs.topicId,
@@ -178,13 +121,13 @@ export async function POST(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
-    const backend = await resolveFlashcardApiBackend(request);
-    if (backend.kind === "unauthorized") {
+    const { user } = await getAuthenticatedUser(request);
+    if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
     const rateLimit = await checkRateLimit(
-      `user:${backend.userId}:study_write`,
+      `user:${user.id}:study_write`,
       RATE_LIMIT_POLICIES.STUDY_WRITE
     );
     if (!rateLimit.allowed) {
@@ -201,19 +144,7 @@ export async function DELETE(request: Request) {
       );
     }
 
-    if (backend.kind === "firebase") {
-      const deleted = await deleteFirebaseFlashcardDeckForApi(backend.context, id);
-      if (!deleted) {
-        return NextResponse.json(
-          { error: "Flashcard deck not found or access denied" },
-          { status: 404 }
-        );
-      }
-
-      return NextResponse.json({ success: true });
-    }
-
-    const deleted = await deleteUserFlashcardDeck(prisma, id, backend.userId);
+    const deleted = await deleteUserFlashcardDeck(prisma, id, user.id);
 
     if (!deleted) {
       return NextResponse.json(

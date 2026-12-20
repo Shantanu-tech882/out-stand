@@ -1,12 +1,5 @@
 import { NextResponse } from "next/server";
 import { getAuthenticatedUser } from "@/lib/firebase/auth-helper";
-import {
-  deleteFirebaseFlashcardForApi,
-  findFirebaseFlashcardForApi,
-  isFirebaseSqlConnectFlashcardsEnabled,
-  updateFirebaseFlashcardForApi,
-} from "@/lib/firebase/flashcard-data";
-import { getFirebaseDataConnectContext } from "@/lib/firebase/data-connect";
 import { deleteUserFlashcardCard } from "@/lib/study/content-deletion";
 import { prisma } from "@/lib/prisma";
 import { parseOptionalId } from "@/lib/validations/api-requests";
@@ -112,44 +105,7 @@ export async function PATCH(request: Request, context: RouteParams) {
       verifiedTopicIdUpdate = topicParsed.id;
     }
 
-    // Path A: Firebase Data Connect
-    if (isFirebaseSqlConnectFlashcardsEnabled()) {
-      const fbContext = await getFirebaseDataConnectContext(request);
-      if (!fbContext) {
-        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-      }
-
-      const existingRecord = await findFirebaseFlashcardForApi(fbContext, cardId);
-      if (!existingRecord) {
-        return NextResponse.json(
-          { error: "Flashcard not found or access denied." },
-          { status: 404 }
-        );
-      }
-
-      const updated = await updateFirebaseFlashcardForApi(fbContext, cardId, {
-        front: trimmedFront ?? existingRecord.card.front,
-        back: trimmedBack ?? existingRecord.card.back,
-        reviewStage: existingRecord.card.reviewStage,
-        topicId:
-          verifiedTopicIdUpdate !== undefined
-            ? verifiedTopicIdUpdate
-            : existingRecord.card.topicId,
-        lastReviewedAt: existingRecord.card.lastReviewedAt,
-        nextReviewAt: existingRecord.card.nextReviewAt,
-      });
-
-      if (!updated) {
-        return NextResponse.json(
-          { error: "Failed to update flashcard." },
-          { status: 400 }
-        );
-      }
-
-      return NextResponse.json({ success: true, card: updated });
-    }
-
-    // Path B: PostgreSQL / Prisma
+    // PostgreSQL / Prisma
     const existing = await prisma.flashcard.findFirst({
       where: {
         id: cardId,
@@ -230,25 +186,7 @@ export async function DELETE(request: Request, context: RouteParams) {
       );
     }
 
-    // Path A: Firebase Data Connect
-    if (isFirebaseSqlConnectFlashcardsEnabled()) {
-      const fbContext = await getFirebaseDataConnectContext(request);
-      if (!fbContext) {
-        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-      }
-
-      const deleted = await deleteFirebaseFlashcardForApi(fbContext, cardId);
-      if (!deleted) {
-        return NextResponse.json(
-          { error: "Flashcard not found or access denied." },
-          { status: 404 }
-        );
-      }
-
-      return NextResponse.json({ success: true });
-    }
-
-    // Path B: PostgreSQL / Prisma
+    // PostgreSQL / Prisma
     const deleted = await deleteUserFlashcardCard(prisma, cardId, user.id);
     if (!deleted) {
       return NextResponse.json(

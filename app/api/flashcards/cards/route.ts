@@ -1,11 +1,5 @@
 import { NextResponse } from "next/server";
 import { getAuthenticatedUser } from "@/lib/firebase/auth-helper";
-import {
-  createFirebaseFlashcardForApi,
-  deleteFirebaseFlashcardForApi,
-  isFirebaseSqlConnectFlashcardsEnabled,
-} from "@/lib/firebase/flashcard-data";
-import { getFirebaseDataConnectContext } from "@/lib/firebase/data-connect";
 import { deleteUserFlashcardCard } from "@/lib/study/content-deletion";
 import { prisma } from "@/lib/prisma";
 import { parseOptionalId } from "@/lib/validations/api-requests";
@@ -101,31 +95,7 @@ export async function POST(request: Request) {
     }
     const cleanTopicId = topicIdParsed.id;
 
-    // Path A: Firebase Data Connect
-    if (isFirebaseSqlConnectFlashcardsEnabled()) {
-      const context = await getFirebaseDataConnectContext(request);
-      if (!context) {
-        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-      }
-
-      const card = await createFirebaseFlashcardForApi(context, {
-        deckId: deckId.trim(),
-        front: trimmedFront,
-        back: trimmedBack,
-        topicId: cleanTopicId,
-      });
-
-      if (!card) {
-        return NextResponse.json(
-          { error: "Flashcard deck not found or access denied." },
-          { status: 404 }
-        );
-      }
-
-      return NextResponse.json({ success: true, card }, { status: 201 });
-    }
-
-    // Path B: PostgreSQL / Prisma
+    // PostgreSQL / Prisma
     const deck = await prisma.flashcardDeck.findFirst({
       where: {
         id: deckId.trim(),
@@ -209,25 +179,7 @@ export async function DELETE(request: Request) {
 
     const cardId = id.trim();
 
-    // Path A: Firebase Data Connect
-    if (isFirebaseSqlConnectFlashcardsEnabled()) {
-      const context = await getFirebaseDataConnectContext(request);
-      if (!context) {
-        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-      }
-
-      const deleted = await deleteFirebaseFlashcardForApi(context, cardId);
-      if (!deleted) {
-        return NextResponse.json(
-          { error: "Flashcard not found or access denied." },
-          { status: 404 }
-        );
-      }
-
-      return NextResponse.json({ success: true });
-    }
-
-    // Path B: PostgreSQL / Prisma
+    // PostgreSQL / Prisma
     const deleted = await deleteUserFlashcardCard(prisma, cardId, user.id);
     if (!deleted) {
       return NextResponse.json(

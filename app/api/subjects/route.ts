@@ -1,9 +1,5 @@
 import { NextResponse } from "next/server";
-import {
-  createFirebaseSubjectForApi,
-  getFirebaseSubjectsForApi,
-  resolveSubjectApiBackend,
-} from "@/lib/firebase/subject-data";
+import { getAuthenticatedUser } from "@/lib/firebase/auth-helper";
 import { prisma } from "@/lib/prisma";
 import {
   checkRateLimit,
@@ -17,18 +13,14 @@ import {
 
 export async function GET(request: Request) {
   try {
-    const backend = await resolveSubjectApiBackend(request);
+    const { user } = await getAuthenticatedUser(request);
 
-    if (backend.kind === "unauthorized") {
+    if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    if (backend.kind === "firebase") {
-      return NextResponse.json(await getFirebaseSubjectsForApi(backend.context));
-    }
-
     const subjects = await prisma.subject.findMany({
-      where: { userId: backend.userId },
+      where: { userId: user.id },
       include: { topics: true },
       orderBy: { examDate: "asc" },
     });
@@ -45,14 +37,14 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const backend = await resolveSubjectApiBackend(request);
+    const { user } = await getAuthenticatedUser(request);
 
-    if (backend.kind === "unauthorized") {
+    if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
     const rateLimit = await checkRateLimit(
-      `user:${backend.userId}:study_write`,
+      `user:${user.id}:study_write`,
       RATE_LIMIT_POLICIES.STUDY_WRITE
     );
     if (!rateLimit.allowed) {
@@ -81,20 +73,14 @@ export async function POST(request: Request) {
       );
     }
 
-    const subject = backend.kind === "firebase"
-      ? await createFirebaseSubjectForApi(
-          backend.context,
-          name.trim(),
-          parsedExamDate
-        )
-      : await prisma.subject.create({
-          data: {
-            userId: backend.userId,
-            name: name.trim(),
-            examDate: parsedExamDate,
-          },
-          include: { topics: true },
-        });
+    const subject = await prisma.subject.create({
+      data: {
+        userId: user.id,
+        name: name.trim(),
+        examDate: parsedExamDate,
+      },
+      include: { topics: true },
+    });
 
     return NextResponse.json(subject);
   } catch (error) {

@@ -30,15 +30,10 @@ import {
   analyticsService,
   type Analytics,
 } from "../../services/analytics-service";
-import {
-  gamificationService,
-  type GamificationProfile,
-} from "../../services/gamification-service";
 import { colors, spacing, borderRadius, typography, layout } from "../../constants/theme";
 import type { SubjectItem } from "../../types";
 
 import { DashboardHeader } from "../../components/dashboard/DashboardHeader";
-import { GamificationStats } from "../../components/dashboard/GamificationStats";
 import { TodayTasksSection } from "../../components/dashboard/TodayTasksSection";
 import { ProgressOverview } from "../../components/dashboard/ProgressOverview";
 import { SubjectProgressSection } from "../../components/dashboard/SubjectProgressSection";
@@ -57,13 +52,6 @@ export default function HomeScreen() {
 
   const [analytics, setAnalytics] = useState<Analytics | null>(null);
   const [analyticsError, setAnalyticsError] = useState<string | null>(null);
-
-  const [gamification, setGamification] = useState<GamificationProfile>({
-    xp: 0,
-    level: 1,
-    streakDays: 0,
-  });
-  const [gamificationError, setGamificationError] = useState<string | null>(null);
 
   // Global screen lifecycle states
   const [initialLoading, setInitialLoading] = useState(true);
@@ -106,17 +94,6 @@ export default function HomeScreen() {
     }
   }, []);
 
-  const fetchGamification = useCallback(async () => {
-    try {
-      setGamificationError(null);
-      const result = await gamificationService.getGamification();
-      setGamification(result.profile);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Could not load gamification stats.";
-      setGamificationError(msg);
-    }
-  }, []);
-
   // Coordinated full dashboard reload
   const loadDashboard = useCallback(async () => {
     setGlobalError(null);
@@ -126,10 +103,9 @@ export default function HomeScreen() {
       subjectService.getSubjects(),
       taskService.getTasks(today),
       analyticsService.getAnalytics(),
-      gamificationService.getGamification(),
     ]);
 
-    const [subjectsResult, tasksResult, analyticsResult, gamificationResult] = results;
+    const [subjectsResult, tasksResult, analyticsResult] = results;
 
     // 1. Process Subjects
     if (subjectsResult.status === "fulfilled") {
@@ -156,15 +132,6 @@ export default function HomeScreen() {
     } else {
       const msg = analyticsResult.reason?.message || "Failed to load progress analytics.";
       setAnalyticsError(msg);
-    }
-
-    // 4. Process Gamification
-    if (gamificationResult.status === "fulfilled") {
-      setGamification(gamificationResult.value.profile);
-      setGamificationError(null);
-    } else {
-      const msg = gamificationResult.reason?.message || "Failed to load stats.";
-      setGamificationError(msg);
     }
 
     // Check if entire dashboard failed (e.g. offline, timeout, or unauthenticated)
@@ -236,11 +203,8 @@ export default function HomeScreen() {
           : null
       );
 
-      // 4. Silently update progress and gamification
-      Promise.allSettled([
-        analyticsService.getAnalytics().then(setAnalytics),
-        gamificationService.getGamification().then((g) => setGamification(g.profile)),
-      ]);
+      // 4. Silently update progress analytics
+      analyticsService.getAnalytics().then(setAnalytics).catch(() => {});
     } catch {
       // 5. Rollback on failure
       setTasks((current) =>
@@ -308,14 +272,7 @@ export default function HomeScreen() {
       {/* 1. Dashboard Header */}
       <DashboardHeader firstName={firstName} />
 
-      {/* 2. Gamification Summary (Streak, XP, Level) */}
-      <GamificationStats
-        streakDays={gamification.streakDays}
-        xp={gamification.xp}
-        level={gamification.level}
-      />
-
-      {/* 3. Today's Tasks Section */}
+      {/* 2. Today's Tasks Section */}
       <TodayTasksSection
         tasks={tasks}
         loading={initialLoading}

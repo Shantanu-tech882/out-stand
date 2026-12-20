@@ -7,13 +7,6 @@ import {
   confidenceStepSchema,
   scheduleStepSchema,
 } from "@smartstudy/shared";
-import {
-  getFirebaseStudyPreferenceForApi,
-  isFirebaseSqlConnectScheduleEnabled,
-  updateFirebaseStudyPreferenceForApi,
-  PreferredStudyPeriod,
-} from "@/lib/firebase/schedule-data";
-import { getFirebaseDataConnectContext } from "@/lib/firebase/data-connect";
 import { cleanupReplacedSubjectsDependentsInTx } from "@/lib/study/study-task-cleanup";
 import {
   checkRateLimit,
@@ -37,7 +30,7 @@ export async function GET(request: Request) {
       return createRateLimitResponse(rateLimit);
     }
 
-    const [profile, subjects, initialSchedule] = await Promise.all([
+    const [profile, subjects, schedule] = await Promise.all([
       prisma.profile.findUnique({
         where: { userId: user.id },
       }),
@@ -50,26 +43,6 @@ export async function GET(request: Request) {
         where: { userId: user.id },
       }),
     ]);
-
-    let schedule = initialSchedule;
-
-    if (isFirebaseSqlConnectScheduleEnabled()) {
-      const scheduleContext = await getFirebaseDataConnectContext(request);
-      if (scheduleContext) {
-        const fbPref = await getFirebaseStudyPreferenceForApi(scheduleContext);
-        if (fbPref) {
-          schedule = {
-            id: fbPref.id ?? "",
-            userId: user.id,
-            weekdayMinutes: fbPref.weekdayMinutes,
-            weekendMinutes: fbPref.weekendMinutes,
-            preferredPeriod: fbPref.preferredPeriod,
-            createdAt: fbPref.createdAt ? new Date(fbPref.createdAt) : new Date(),
-            updatedAt: fbPref.updatedAt ? new Date(fbPref.updatedAt) : new Date(),
-          };
-        }
-      }
-    }
 
     const formattedSubjects = subjects.map((s) => ({
       name: s.name,
@@ -271,22 +244,6 @@ export async function POST(request: Request) {
         });
       }
     });
-
-    if (isFirebaseSqlConnectScheduleEnabled() && schedule) {
-      const scheduleContext = await getFirebaseDataConnectContext(request);
-      if (scheduleContext) {
-        const validPeriods = ["MORNING", "AFTERNOON", "EVENING", "NIGHT", "FLEXIBLE"];
-        const period = validPeriods.includes(schedule.preferredPeriod)
-          ? (schedule.preferredPeriod as PreferredStudyPeriod)
-          : PreferredStudyPeriod.FLEXIBLE;
-
-        await updateFirebaseStudyPreferenceForApi(scheduleContext, {
-          weekdayMinutes: Number(schedule.weekdayMinutes) || 60,
-          weekendMinutes: Number(schedule.weekendMinutes) || 120,
-          preferredPeriod: period,
-        });
-      }
-    }
 
     return NextResponse.json({ success: true });
   } catch (error) {

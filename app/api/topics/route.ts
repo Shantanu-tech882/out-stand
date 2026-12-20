@@ -1,11 +1,5 @@
 import { NextResponse } from "next/server";
-import {
-  createFirebaseTopicForApi,
-  deleteFirebaseTopicForApi,
-  TopicStatus,
-  updateFirebaseTopicForApi,
-} from "@/lib/firebase/topic-data";
-import { resolveSubjectApiBackend } from "@/lib/firebase/subject-data";
+import { getAuthenticatedUser } from "@/lib/firebase/auth-helper";
 import { cascadeDeleteTopicStudyTasksInTx } from "@/lib/study/study-task-cleanup";
 import { prisma } from "@/lib/prisma";
 import {
@@ -21,13 +15,13 @@ import {
 
 export async function POST(request: Request) {
   try {
-    const backend = await resolveSubjectApiBackend(request);
-    if (backend.kind === "unauthorized") {
+    const { user } = await getAuthenticatedUser(request);
+    if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
     const rateLimit = await checkRateLimit(
-      `user:${backend.userId}:study_write`,
+      `user:${user.id}:study_write`,
       RATE_LIMIT_POLICIES.STUDY_WRITE
     );
     if (!rateLimit.allowed) {
@@ -69,21 +63,8 @@ export async function POST(request: Request) {
     const cleanSubjectId = subjectId.trim();
     const cleanName = name.trim();
 
-    if (backend.kind === "firebase") {
-      const topic = await createFirebaseTopicForApi(
-        backend.context,
-        cleanSubjectId,
-        cleanName,
-        parsedConfidence
-      );
-      if (!topic) {
-        return NextResponse.json({ error: "Subject not found" }, { status: 404 });
-      }
-      return NextResponse.json(topic);
-    }
-
     const subject = await prisma.subject.findFirst({
-      where: { id: cleanSubjectId, userId: backend.userId },
+      where: { id: cleanSubjectId, userId: user.id },
     });
     if (!subject) {
       return NextResponse.json({ error: "Subject not found" }, { status: 404 });
@@ -107,13 +88,13 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
-    const backend = await resolveSubjectApiBackend(request);
-    if (backend.kind === "unauthorized") {
+    const { user } = await getAuthenticatedUser(request);
+    if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
     const rateLimit = await checkRateLimit(
-      `user:${backend.userId}:study_write`,
+      `user:${user.id}:study_write`,
       RATE_LIMIT_POLICIES.STUDY_WRITE
     );
     if (!rateLimit.allowed) {
@@ -161,22 +142,11 @@ export async function PATCH(request: Request) {
       validatedStatus = status as TopicStatusValue;
     }
 
-    if (backend.kind === "firebase") {
-      const updated = await updateFirebaseTopicForApi(backend.context, cleanId, {
-        confidence: validatedConfidence,
-        status: validatedStatus ? TopicStatus[validatedStatus] : undefined,
-      });
-      if (!updated) {
-        return NextResponse.json({ error: "Topic not found" }, { status: 404 });
-      }
-      return NextResponse.json(updated);
-    }
-
     const existing = await prisma.topic.findUnique({
       where: { id: cleanId },
       include: { subject: true },
     });
-    if (!existing || existing.subject.userId !== backend.userId) {
+    if (!existing || existing.subject.userId !== user.id) {
       return NextResponse.json({ error: "Topic not found" }, { status: 404 });
     }
 
@@ -200,13 +170,13 @@ export async function PATCH(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
-    const backend = await resolveSubjectApiBackend(request);
-    if (backend.kind === "unauthorized") {
+    const { user } = await getAuthenticatedUser(request);
+    if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
     const rateLimit = await checkRateLimit(
-      `user:${backend.userId}:study_write`,
+      `user:${user.id}:study_write`,
       RATE_LIMIT_POLICIES.STUDY_WRITE
     );
     if (!rateLimit.allowed) {
@@ -219,34 +189,26 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ error: "ID required" }, { status: 400 });
     }
 
-    if (backend.kind === "firebase") {
-      const deleted = await deleteFirebaseTopicForApi(backend.context, id);
-      if (!deleted) {
-        return NextResponse.json({ error: "Topic not found" }, { status: 404 });
-      }
-      return NextResponse.json({ success: true });
-    }
-
     const existing = await prisma.topic.findUnique({
       where: { id },
       include: { subject: true },
     });
-    if (!existing || existing.subject.userId !== backend.userId) {
+    if (!existing || existing.subject.userId !== user.id) {
       return NextResponse.json({ error: "Topic not found" }, { status: 404 });
     }
 
     await prisma.$transaction(async (tx) => {
       await tx.flashcard.updateMany({
-        where: { topicId: id, deck: { userId: backend.userId } },
+        where: { topicId: id, deck: { userId: user.id } },
         data: { topicId: null },
       });
       await tx.flashcardDeck.updateMany({
-        where: { topicId: id, userId: backend.userId },
+        where: { topicId: id, userId: user.id },
         data: { topicId: null },
       });
 
       await cascadeDeleteTopicStudyTasksInTx(tx, {
-        userId: backend.userId,
+        userId: user.id,
         topicId: id,
       });
 

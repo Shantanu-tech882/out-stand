@@ -272,15 +272,6 @@ async function main() {
       subject: {
         findFirst: async () => null,
       },
-      gamificationProfile: {
-        findUnique: async () => null,
-        create: async () => ({ userId: "wave1_user_1", xp: 0, level: 1, streakDays: 1 }),
-        update: async () => ({}),
-      },
-      userAchievement: {
-        findMany: async () => [],
-        upsert: async () => ({}),
-      },
       payment: {
         findFirst: async () => null,
       },

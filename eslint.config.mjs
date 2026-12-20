@@ -9,7 +9,6 @@ const eslintConfig = [
       "build/**",
       "node_modules/**",
       "apps/mobile/**",
-      "dataconnect-generated/**",
       "next-env.d.ts",
     ],
   },

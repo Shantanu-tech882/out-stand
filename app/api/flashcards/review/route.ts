@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { getAuthenticatedUser } from "@/lib/firebase/auth-helper";
 import { prisma } from "@/lib/prisma";
 import { calculateNextReviewDate } from "@/lib/spaced-repetition";
-import { addXpAndCheckAchievements } from "@/lib/gamification";
 import { REVIEW_IDEMPOTENCY_WINDOW_MS } from "@smartstudy/shared";
 import {
   checkRateLimit,
@@ -64,7 +63,7 @@ export async function POST(request: Request) {
 
     // IDEMPOTENCY GUARD 1: Rapid Duplicate / Replay Cooldown Window (60 seconds)
     // If the card was reviewed within the last 60 seconds, treat this submission as an idempotent
-    // replay. Returns the existing card without duplicate XP or stage progression.
+    // replay. Returns the existing card without advancing the spaced repetition stage again.
     if (
       card.lastReviewedAt &&
       now.getTime() - new Date(card.lastReviewedAt).getTime() < REVIEW_IDEMPOTENCY_WINDOW_MS
@@ -73,8 +72,7 @@ export async function POST(request: Request) {
         success: true,
         card,
         alreadyReviewed: true,
-        xpAwarded: 0,
-        message: "Card review already processed recently; XP awarded once.",
+        message: "Card review already processed recently.",
       });
     }
 
@@ -93,8 +91,8 @@ export async function POST(request: Request) {
 
     // IDEMPOTENCY GUARD 2: Optimistic Concurrency Control (OCC)
     // Uses the existing updatedAt timestamp to prevent parallel/concurrent requests at the exact same
-    // millisecond from awarding duplicate XP. If another in-flight request updated the record first,
-    // updateMany returns count === 0.
+    // millisecond from advancing the review stage twice. If another in-flight request updated the
+    // record first, updateMany returns count === 0.
     const updateResult = await prisma.flashcard.updateMany({
       where: {
         id: cardId,
@@ -109,7 +107,7 @@ export async function POST(request: Request) {
     });
 
     if (updateResult.count === 0) {
-      // Concurrent update race lost to another thread; return fresh card safely without duplicate XP
+      // Concurrent update race lost to another thread; return fresh card safely
       const freshCard = await prisma.flashcard.findUnique({
         where: { id: cardId },
       });
@@ -117,8 +115,7 @@ export async function POST(request: Request) {
         success: true,
         card: freshCard || card,
         alreadyReviewed: true,
-        xpAwarded: 0,
-        message: "Concurrent review processed; XP awarded once.",
+        message: "Concurrent review already processed.",
       });
     }
 
@@ -154,20 +151,10 @@ export async function POST(request: Request) {
       where: { id: cardId },
     });
 
-    // Award Gamification XP for completing review (guaranteed idempotent: exactly once per review window)
-    let xpAwarded = 40;
-    try {
-      await addXpAndCheckAchievements(user.id, 40, "REVIEW_COMPLETED");
-    } catch (gamificationErr) {
-      console.warn(`[FLASHCARD REVIEW] Gamification award failed for user ${user.id}:`, gamificationErr);
-      xpAwarded = 0;
-    }
-
     return NextResponse.json({
       success: true,
       card: updatedCard || card,
       alreadyReviewed: false,
-      xpAwarded,
     });
   } catch (error) {
     console.error("Error updating flashcard review:", error);

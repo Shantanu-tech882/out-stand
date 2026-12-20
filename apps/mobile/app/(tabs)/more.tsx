@@ -63,7 +63,7 @@ const FEATURE_PREVIEWS: Record<string, FeaturePreview> = {
     icon: "⏱️",
     tagline: "Task-Linked Study Intervals",
     description:
-      "Maintain deep focus with 25-minute Pomodoro intervals directly tied to your syllabus tasks. Completed minutes record study time and earn XP towards streak milestones.",
+      "Maintain deep focus with 25-minute Pomodoro intervals directly tied to your syllabus tasks. Completed minutes record study time to help maintain your study streak.",
     availability: "Coming soon on mobile",
     availabilityNotice:
       "Focus intervals and Pomodoro timers are currently available on the web application. Native study timers and task sessions are coming soon to mobile.",

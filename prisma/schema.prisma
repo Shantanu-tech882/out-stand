@@ -209,29 +209,6 @@ model Flashcard {
   @@index([nextReviewAt])
 }
 
-model GamificationProfile {
-  id            String    @id @default(uuid())
-  userId        String    @unique
-  xp            Int       @default(0)
-  level         Int       @default(1)
-  streakDays    Int       @default(0)
-  lastStudyDate DateTime?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
-
-  @@index([userId])
-}
-
-model UserAchievement {
-  id             String   @id @default(uuid())
-  userId         String
-  achievementKey String
-  unlockedAt     DateTime @default(now())
-
-  @@unique([userId, achievementKey])
-  @@index([userId])
-}
-
 enum ReservationStatus {
   PENDING
   STALE_UNKNOWN

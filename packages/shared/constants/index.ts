@@ -76,7 +76,7 @@ export const NAV_ITEMS: NavItem[] = [
 
 /**
  * Review idempotency window in milliseconds (60 seconds) to prevent duplicate
- * XP awards on rapid retries, double-taps, or concurrent requests.
+ * review stage progression on rapid retries, double-taps, or concurrent requests.
  */
 export const REVIEW_IDEMPOTENCY_WINDOW_MS = 60 * 1000;
 

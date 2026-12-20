@@ -65,7 +65,7 @@ export default function StudyPlanScreen() {
         </View>
 
         <Text style={styles.sectionDescription}>
-          Your scheduled daily study tasks are actively synchronized to your Home dashboard. Complete tasks each day to build study habits, maintain streaks, and level up.
+          Your scheduled daily study tasks are actively synchronized to your Home dashboard. Complete tasks each day to build study habits and maintain streaks.
         </Text>
       </View>
 

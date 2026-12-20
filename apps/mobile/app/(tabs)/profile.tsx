@@ -3,7 +3,7 @@
  *
  * Student Profile & Preferences Screen for SmartStudy Mobile.
  * Displays authenticated identity, live subscription & AI credits from backend,
- * real gamification metrics, and safe sign-out controls.
+ * study streak from analytics, and safe sign-out controls.
  * Zero hardcoded subscription labels, zero internal technical diagnostics.
  */
 
@@ -23,7 +23,7 @@ import Constants from "expo-constants";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "../../hooks/useAuth";
 import { flashcardService } from "../../services/flashcard-service";
-import { gamificationService, type GamificationProfile } from "../../services/gamification-service";
+import { analyticsService } from "../../services/analytics-service";
 import { colors, spacing, borderRadius, typography, layout } from "../../constants/theme";
 import type { BillingUsageResponse } from "../../types";
 
@@ -39,7 +39,7 @@ export default function ProfileScreen() {
   const { user, signOut } = useAuth();
 
   const [billingUsage, setBillingUsage] = useState<BillingUsageResponse | null>(null);
-  const [gamification, setGamification] = useState<GamificationProfile | null>(null);
+  const [currentStreak, setCurrentStreak] = useState<number>(0);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -61,13 +61,13 @@ export default function ProfileScreen() {
     }
 
     try {
-      const [usageData, gamificationData] = await Promise.all([
+      const [usageData, analyticsData] = await Promise.all([
         flashcardService.getBillingUsage().catch(() => null),
-        gamificationService.getGamification().catch(() => null),
+        analyticsService.getAnalytics().catch(() => null),
       ]);
 
       if (usageData) setBillingUsage(usageData);
-      if (gamificationData?.profile) setGamification(gamificationData.profile);
+      if (analyticsData) setCurrentStreak(analyticsData.currentStreak ?? 0);
     } catch {
       // Non-blocking for profile display
     } finally {
@@ -174,30 +174,14 @@ export default function ProfileScreen() {
         )}
       </View>
 
-      {/* Academic Achievements / Stats Snapshot */}
+      {/* Study Streak Snapshot */}
       <View style={styles.section}>
-        <Text style={styles.sectionHeading}>Academic Achievements</Text>
+        <Text style={styles.sectionHeading}>Study Streak</Text>
 
         <View style={styles.statsGrid}>
           <View style={styles.statBox}>
-            <Text style={styles.statNumber}>{gamification?.level ?? 1}</Text>
-            <Text style={styles.statLabel}>Study Level</Text>
-          </View>
-
-          <View style={styles.statBoxDivider} />
-
-          <View style={styles.statBox}>
-            <Text style={[styles.statNumber, { color: colors.primary }]}>
-              {gamification?.xp ?? 0}
-            </Text>
-            <Text style={styles.statLabel}>Total XP</Text>
-          </View>
-
-          <View style={styles.statBoxDivider} />
-
-          <View style={styles.statBox}>
             <Text style={[styles.statNumber, { color: "#f59e0b" }]}>
-              {gamification?.streakDays ?? 0}
+              {currentStreak}
             </Text>
             <Text style={styles.statLabel}>Day Streak 🔥</Text>
           </View>

@@ -172,7 +172,7 @@ export default function FlashcardStudyScreen() {
       setIsReviewing(true);
       setReviewError(null);
 
-      // Submit review to server (enforces SM-2 scheduling & +40 XP gamification)
+      // Submit review to server (enforces SM-2 spaced repetition scheduling)
       const reviewRes = await flashcardService.reviewCard(currentCard.id, rating);
 
       // Update card in local deck state
@@ -526,15 +526,6 @@ export default function FlashcardStudyScreen() {
                   <View style={styles.summaryRow}>
                     <Text style={styles.summaryLabel}>Cards Reviewed</Text>
                     <Text style={styles.summaryValue}>{totalCards}</Text>
-                  </View>
-
-                  <View style={styles.summaryDivider} />
-
-                  <View style={styles.summaryRow}>
-                    <Text style={styles.summaryLabel}>Gamification XP</Text>
-                    <Text style={[styles.summaryValue, { color: colors.primary }]}>
-                      +{totalCards * 40} XP
-                    </Text>
                   </View>
 
                   <View style={styles.summaryDivider} />

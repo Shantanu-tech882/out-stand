@@ -1,8 +1,5 @@
 import { NextResponse } from "next/server";
-import {
-  deleteFirebaseFlashcardDeckForApi,
-  resolveFlashcardApiBackend,
-} from "@/lib/firebase/flashcard-data";
+import { getAuthenticatedUser } from "@/lib/firebase/auth-helper";
 import { deleteUserFlashcardDeck } from "@/lib/study/content-deletion";
 import { prisma } from "@/lib/prisma";
 import {
@@ -18,13 +15,13 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const backend = await resolveFlashcardApiBackend(request);
-    if (backend.kind === "unauthorized") {
+    const { user } = await getAuthenticatedUser(request);
+    if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
     const rateLimit = await checkRateLimit(
-      `user:${backend.userId}:study_write`,
+      `user:${user.id}:study_write`,
       RATE_LIMIT_POLICIES.STUDY_WRITE
     );
     if (!rateLimit.allowed) {
@@ -37,21 +34,7 @@ export async function DELETE(
       return NextResponse.json({ error: "Deck ID is required." }, { status: 400 });
     }
 
-    if (backend.kind === "firebase") {
-      const deleted = await deleteFirebaseFlashcardDeckForApi(
-        backend.context,
-        deckId
-      );
-      if (!deleted) {
-        return NextResponse.json(
-          { error: "Flashcard deck not found." },
-          { status: 404 }
-        );
-      }
-      return NextResponse.json({ success: true });
-    }
-
-    const deleted = await deleteUserFlashcardDeck(prisma, deckId, backend.userId);
+    const deleted = await deleteUserFlashcardDeck(prisma, deckId, user.id);
     if (!deleted) {
       return NextResponse.json(
         { error: "Flashcard deck not found." },

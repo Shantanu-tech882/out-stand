@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { getAuthenticatedUser } from "@/lib/firebase/auth-helper";
 import { prisma } from "@/lib/prisma";
 import { triggerSpacedRepetitionOnCompletion } from "@/lib/spaced-repetition";
-import { addXpAndCheckAchievements } from "@/lib/gamification";
 import { validateSameOrigin } from "@/lib/security/csrf";
 import {
   checkRateLimit,
@@ -133,7 +132,6 @@ export async function POST(request: Request) {
     }
 
     let updatedTask = null;
-    let taskAlreadyRewarded = false;
 
     // 1. If taskId is provided, verify ownership and update task session
     if (cleanTaskId) {
@@ -150,7 +148,6 @@ export async function POST(request: Request) {
       }
 
       const wasAlreadyCompleted = task.completed;
-      taskAlreadyRewarded = wasAlreadyCompleted;
       const isCompleted = typeof completed === "boolean" ? completed : true;
       const completedAtValue = isCompleted
         ? wasAlreadyCompleted && task.completedAt
@@ -205,50 +202,12 @@ export async function POST(request: Request) {
       }
     }
 
-    // 2. Anti-farming XP guard:
-    // - Never re-award XP for completing the same task twice
-    // - Never award XP if session duration is trivial (< 10 minutes)
-    // - Enforce a 5-minute cooldown between unlinked focus session XP rewards
-    // - Scale XP proportionally (3 XP/min, capped at 75 XP)
-    const FOCUS_XP_COOLDOWN_MS = 300_000;
-    let xpToAward =
-      sessionMinutes >= 10 && !taskAlreadyRewarded
-        ? Math.min(75, Math.floor(sessionMinutes * 3))
-        : 0;
-    let alreadyRewarded = taskAlreadyRewarded;
-
-    if (xpToAward > 0 && !cleanTaskId) {
-      const xpCooldown = await checkRateLimit(`user:${user.id}:focus_xp_cooldown`, {
-        limit: 1,
-        windowMs: FOCUS_XP_COOLDOWN_MS,
-      });
-      if (!xpCooldown.allowed) {
-        xpToAward = 0;
-        alreadyRewarded = true;
-      }
-    }
-
-    let gamification = null;
-    if (xpToAward > 0) {
-      gamification = await addXpAndCheckAchievements(
-        user.id,
-        xpToAward,
-        "FOCUS_SESSION_COMPLETED"
-      ).catch((gamificationErr) => {
-        console.error("Failed to award focus session XP:", gamificationErr);
-        return null;
-      });
-    }
-
     return NextResponse.json({
       success: true,
       actualMinutes: sessionMinutes,
       taskId: cleanTaskId,
       subjectId: cleanSubjectId,
       task: updatedTask,
-      xpAwarded: xpToAward,
-      alreadyRewarded,
-      gamification,
     });
   } catch (error) {
     console.error("Error recording study session:", error);

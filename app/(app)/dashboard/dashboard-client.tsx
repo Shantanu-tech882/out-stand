@@ -22,7 +22,6 @@ interface DashboardClientProps {
   metrics: DailyMetricsResult;
   analytics?: AdvancedAnalyticsResult;
   recommendations?: SmartRecommendation[];
-  streakDays?: number;
   subscription?: UserEntitlementStatus;
 }
 
@@ -30,7 +29,6 @@ export function DashboardClient({
   metrics,
   analytics,
   recommendations = [],
-  streakDays = 1,
   subscription,
 }: DashboardClientProps) {
   const router = useRouter();
@@ -162,7 +160,7 @@ export function DashboardClient({
             </div>
             <div>
               <div suppressHydrationWarning className="text-headline-sm font-bold text-foreground leading-none">
-                {streakDays || metrics.currentStreak} {((streakDays || metrics.currentStreak) === 1 ? "Day" : "Days")}
+                {metrics.currentStreak} {metrics.currentStreak === 1 ? "Day" : "Days"}
               </div>
               <div className="text-label-sm text-muted-foreground uppercase tracking-wider mt-0.5">
                 Streak

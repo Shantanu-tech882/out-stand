@@ -16,7 +16,6 @@ export * from "./schemas/ai-plan";
 
 // Constants
 export * from "./constants";
-export * from "./constants/gamification";
 
 // Utilities
 export * from "./utils/spaced-repetition";

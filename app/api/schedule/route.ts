@@ -1,12 +1,7 @@
 import { NextResponse } from "next/server";
+import { PreferredStudyPeriod } from "@prisma/client";
+import { getAuthenticatedUser } from "@/lib/firebase/auth-helper";
 import { prisma } from "@/lib/prisma";
-import {
-  DEFAULT_STUDY_PREFERENCE,
-  getFirebaseStudyPreferenceForApi,
-  resolveScheduleApiBackend,
-  updateFirebaseStudyPreferenceForApi,
-  PreferredStudyPeriod,
-} from "@/lib/firebase/schedule-data";
 import {
   checkRateLimit,
   createRateLimitResponse,
@@ -14,21 +9,22 @@ import {
 } from "@/lib/rate-limiter";
 import { parseJsonObject } from "@/lib/validations/api-requests";
 
+const DEFAULT_STUDY_PREFERENCE = {
+  weekdayMinutes: 60,
+  weekendMinutes: 120,
+  preferredPeriod: PreferredStudyPeriod.FLEXIBLE,
+};
+
 export async function GET(request: Request) {
   try {
-    const backend = await resolveScheduleApiBackend(request);
+    const { user } = await getAuthenticatedUser(request);
 
-    if (backend.kind === "unauthorized") {
+    if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    if (backend.kind === "firebase") {
-      const preference = await getFirebaseStudyPreferenceForApi(backend.context);
-      return NextResponse.json(preference || DEFAULT_STUDY_PREFERENCE);
-    }
-
     const preference = await prisma.studyPreference.findUnique({
-      where: { userId: backend.userId },
+      where: { userId: user.id },
     });
 
     return NextResponse.json(preference || DEFAULT_STUDY_PREFERENCE);
@@ -43,14 +39,14 @@ export async function GET(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
-    const backend = await resolveScheduleApiBackend(request);
+    const { user } = await getAuthenticatedUser(request);
 
-    if (backend.kind === "unauthorized") {
+    if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
     const rateLimit = await checkRateLimit(
-      `user:${backend.userId}:study_write`,
+      `user:${user.id}:study_write`,
       RATE_LIMIT_POLICIES.STUDY_WRITE
     );
     if (!rateLimit.allowed) {
@@ -87,25 +83,15 @@ export async function PATCH(request: Request) {
       );
     }
 
-    if (backend.kind === "firebase") {
-      const updated = await updateFirebaseStudyPreferenceForApi(backend.context, {
-        weekdayMinutes: parsedWeekday,
-        weekendMinutes: parsedWeekend,
-        preferredPeriod: period,
-      });
-
-      return NextResponse.json(updated);
-    }
-
     const updated = await prisma.studyPreference.upsert({
-      where: { userId: backend.userId },
+      where: { userId: user.id },
       update: {
         weekdayMinutes: parsedWeekday,
         weekendMinutes: parsedWeekend,
         preferredPeriod: period,
       },
       create: {
-        userId: backend.userId,
+        userId: user.id,
         weekdayMinutes: parsedWeekday,
         weekendMinutes: parsedWeekend,
         preferredPeriod: period,

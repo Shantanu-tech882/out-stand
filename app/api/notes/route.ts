@@ -1,11 +1,5 @@
 import { NextResponse } from "next/server";
-import {
-  createFirebaseNoteForApi,
-  getFirebaseNotesForApi,
-  resolveNotesApiBackend,
-} from "@/lib/firebase/note-data";
-import { getFirebaseSubjectsForApi } from "@/lib/firebase/subject-data";
-import { type AuthHelperOptions } from "@/lib/firebase/auth-helper";
+import { getAuthenticatedUser, type AuthHelperOptions } from "@/lib/firebase/auth-helper";
 import { prisma } from "@/lib/prisma";
 import {
   checkRateLimit,
@@ -23,21 +17,15 @@ interface NotesRouteContext {
 
 export async function GET(request: Request, options?: NotesRouteContext) {
   try {
-    const backend = await resolveNotesApiBackend(request, options?.authOptions);
-    if (backend.kind === "unauthorized") {
+    const { user } = await getAuthenticatedUser(request, options?.authOptions);
+    if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
     const { searchParams } = new URL(request.url);
     const subjectId = searchParams.get("subjectId");
 
-    if (backend.kind === "firebase") {
-      return NextResponse.json(
-        await getFirebaseNotesForApi(backend.context, subjectId || undefined)
-      );
-    }
-
-    const whereClause: { userId: string; subjectId?: string } = { userId: backend.userId };
+    const whereClause: { userId: string; subjectId?: string } = { userId: user.id };
     if (subjectId) whereClause.subjectId = subjectId;
 
     const notes = await prisma.note.findMany({
@@ -53,13 +41,13 @@ export async function GET(request: Request, options?: NotesRouteContext) {
 
 export async function POST(request: Request, options?: NotesRouteContext) {
   try {
-    const backend = await resolveNotesApiBackend(request, options?.authOptions);
-    if (backend.kind === "unauthorized") {
+    const { user } = await getAuthenticatedUser(request, options?.authOptions);
+    if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
     const rateLimit = await checkRateLimit(
-      `user:${backend.userId}:study_write`,
+      `user:${user.id}:study_write`,
       RATE_LIMIT_POLICIES.STUDY_WRITE
     );
     if (!rateLimit.allowed) {
@@ -76,46 +64,10 @@ export async function POST(request: Request, options?: NotesRouteContext) {
       return NextResponse.json({ error: "Note title is required" }, { status: 400 });
     }
 
-    if (backend.kind === "firebase") {
-      if (subjectId) {
-        const subjects = await getFirebaseSubjectsForApi(backend.context);
-        const subject = subjects.find((s) => s.id === subjectId);
-        if (!subject) {
-          return NextResponse.json(
-            { error: "Subject not found or access denied." },
-            { status: 404 }
-          );
-        }
-        if (topicId && !subject.topics.some((t) => t.id === topicId)) {
-          return NextResponse.json(
-            { error: "Topic does not belong to the specified subject." },
-            { status: 400 }
-          );
-        }
-      } else if (topicId) {
-        const subjects = await getFirebaseSubjectsForApi(backend.context);
-        const hasTopic = subjects.some((s) => s.topics.some((t) => t.id === topicId));
-        if (!hasTopic) {
-          return NextResponse.json(
-            { error: "Topic not found or access denied." },
-            { status: 404 }
-          );
-        }
-      }
-
-      const note = await createFirebaseNoteForApi(backend.context, {
-        title: title.trim(),
-        content: content || "",
-        subjectId: subjectId || null,
-        topicId: topicId || null,
-      });
-      return NextResponse.json(note);
-    }
-
     // Prisma backend ownership validation
     if (subjectId) {
       const subject = await prisma.subject.findFirst({
-        where: { id: subjectId, userId: backend.userId },
+        where: { id: subjectId, userId: user.id },
       });
       if (!subject) {
         return NextResponse.json(
@@ -127,7 +79,7 @@ export async function POST(request: Request, options?: NotesRouteContext) {
 
     if (topicId) {
       const topic = await prisma.topic.findFirst({
-        where: { id: topicId, subject: { userId: backend.userId } },
+        where: { id: topicId, subject: { userId: user.id } },
       });
       if (!topic) {
         return NextResponse.json(
@@ -145,7 +97,7 @@ export async function POST(request: Request, options?: NotesRouteContext) {
 
     const note = await prisma.note.create({
       data: {
-        userId: backend.userId,
+        userId: user.id,
         title: title.trim(),
         content: content || "",
         subjectId: subjectId || null,

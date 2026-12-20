@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAuthenticatedUser, type AuthHelperOptions } from "@/lib/firebase/auth-helper";
 import { prisma } from "@/lib/prisma";
-import { addXpAndCheckAchievements } from "@/lib/gamification";
 import {
   checkRateLimit,
   createRateLimitResponse,
@@ -79,16 +78,6 @@ export async function POST(
       },
     });
 
-    // Award Gamification XP (guarded so gamification glitches never fail the quiz attempt)
-    const gamificationResult = await addXpAndCheckAchievements(
-      user.id,
-      60,
-      "QUIZ_COMPLETED"
-    ).catch((gamificationErr) => {
-      console.error("Failed to award quiz completion XP:", gamificationErr);
-      return null;
-    });
-
     return NextResponse.json({
       id: attempt.id,
       quizId: attempt.quizId,
@@ -96,8 +85,6 @@ export async function POST(
       score: attempt.score,
       totalQuestions: attempt.totalQuestions,
       createdAt: attempt.createdAt.toISOString(),
-      xpAwarded: 60,
-      gamification: gamificationResult,
     });
   } catch (error) {
     console.error("Error recording quiz attempt:", error);

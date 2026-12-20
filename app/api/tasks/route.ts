@@ -1,12 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAuthenticatedUser } from "@/lib/firebase/auth-helper";
-import {
-  getFirebaseTasksForApi,
-  resolveTaskApiBackend,
-} from "@/lib/firebase/task-data";
 import { prisma } from "@/lib/prisma";
 import { triggerSpacedRepetitionOnCompletion } from "@/lib/spaced-repetition";
-import { addXpAndCheckAchievements } from "@/lib/gamification";
 import {
   buildActiveSubjectTaskIndex,
   isStudyTaskLinkedToActiveSubject,
@@ -19,9 +14,9 @@ import {
 
 export async function GET(request: Request) {
   try {
-    const backend = await resolveTaskApiBackend(request);
+    const { user } = await getAuthenticatedUser(request);
 
-    if (backend.kind === "unauthorized") {
+    if (!user) {
       return NextResponse.json(
         { error: "Unauthorized" },
         { status: 401 }
@@ -39,11 +34,6 @@ export async function GET(request: Request) {
       );
     }
 
-    if (backend.kind === "firebase") {
-      const data = await getFirebaseTasksForApi(backend.context, targetDate);
-      return NextResponse.json(data);
-    }
-
     const startOfDay = new Date(targetDate);
     startOfDay.setHours(0, 0, 0, 0);
 
@@ -53,7 +43,7 @@ export async function GET(request: Request) {
     const [activePlan, subjects] = await Promise.all([
       prisma.studyPlan.findFirst({
         where: {
-          userId: backend.userId,
+          userId: user.id,
           isActive: true,
         },
         orderBy: {
@@ -61,7 +51,7 @@ export async function GET(request: Request) {
         },
       }),
       prisma.subject.findMany({
-        where: { userId: backend.userId },
+        where: { userId: user.id },
         select: {
           id: true,
           name: true,
@@ -115,17 +105,6 @@ export async function GET(request: Request) {
   }
 }
 
-/**
- * MIGRATION BOUNDARY NOTE:
- * Task completion in PATCH /api/tasks performs atomic multi-table side effects:
- * - updating Topic.status (COMPLETED, WEAK, or PENDING)
- * - scheduling next spaced repetition reviews via triggerSpacedRepetitionOnCompletion
- * - awarding XP and checking achievements via addXpAndCheckAchievements
- *
- * Because Firebase SQL Connect does not provide transactional parity across
- * spaced-repetition schedules, topic status transitions, and user gamification XP,
- * task completion mutations remain strictly on Prisma and are NOT migrated partially.
- */
 export async function PATCH(request: Request) {
   try {
     const { user } = await getAuthenticatedUser(request);
@@ -224,12 +203,6 @@ export async function PATCH(request: Request) {
             userId: user.id,
             taskId: task.id,
           });
-
-          await addXpAndCheckAchievements(
-            user.id,
-            50,
-            "TASK_COMPLETED"
-          ).catch(() => {});
         }
       }
     }

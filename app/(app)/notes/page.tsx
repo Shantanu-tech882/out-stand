@@ -1,39 +1,30 @@
 import { redirect } from "next/navigation";
+import { getAuthenticatedUser } from "@/lib/firebase/auth-helper";
 import { prisma } from "@/lib/prisma";
-import { getFirebaseNotesForApi, resolveNotesApiBackend } from "@/lib/firebase/note-data";
-import { getFirebaseSubjectsForApi, resolveSubjectApiBackend } from "@/lib/firebase/subject-data";
 import { NotesClient } from "./notes-client";
 
 export default async function NotesPage() {
-  const [notesBackend, subjectsBackend] = await Promise.all([
-    resolveNotesApiBackend(),
-    resolveSubjectApiBackend(),
-  ]);
+  const { user } = await getAuthenticatedUser();
 
-  if (notesBackend.kind === "unauthorized") {
+  if (!user) {
     redirect("/login");
   }
 
   let notes: any[] = [];
   let subjects: any[] = [];
   try {
-    const notesRequest = notesBackend.kind === "firebase"
-      ? getFirebaseNotesForApi(notesBackend.context)
-      : prisma.note.findMany({
-          where: { userId: notesBackend.userId },
-          orderBy: { updatedAt: "desc" },
-          take: 100,
-        });
-    const subjectsRequest = subjectsBackend.kind === "firebase"
-      ? getFirebaseSubjectsForApi(subjectsBackend.context)
-      : subjectsBackend.kind === "prisma"
-        ? prisma.subject.findMany({
-            where: { userId: subjectsBackend.userId },
-            include: { topics: true },
-            orderBy: { name: "asc" },
-          })
-        : Promise.resolve([]);
-    [notes, subjects] = await Promise.all([notesRequest, subjectsRequest]);
+    [notes, subjects] = await Promise.all([
+      prisma.note.findMany({
+        where: { userId: user.id },
+        orderBy: { updatedAt: "desc" },
+        take: 100,
+      }),
+      prisma.subject.findMany({
+        where: { userId: user.id },
+        include: { topics: true },
+        orderBy: { name: "asc" },
+      }),
+    ]);
   } catch (err) {
     console.warn("NotesPage: Parallel query failed:", err);
   }

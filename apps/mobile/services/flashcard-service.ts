@@ -113,7 +113,7 @@ export const flashcardService = {
 
   /**
    * Submit recall rating (1: Again, 2: Hard, 3: Good, 4: Easy) for SuperMemo-2 scheduling.
-   * Awards +40 XP and synchronizes with linked topic.
+   * Synchronizes spaced repetition progress with any linked topic.
    */
   async reviewCard(
     cardId: string,

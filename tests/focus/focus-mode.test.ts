@@ -168,21 +168,19 @@ async function runAllTests() {
     assert.strictEqual(overrideDuration, 30);
   });
 
-  // TEST 5: Break mode guard (Relax 15 min) does not call API, does not log minutes, does not award XP
-  await runTest("5. Break mode guard does NOT call session API, log study minutes, or award XP", async () => {
+  // TEST 5: Break mode guard (Relax 15 min) does not call API or log minutes
+  await runTest("5. Break mode guard does NOT call session API or log study minutes", async () => {
     let apiCalled = false;
     let loggedMinutes = 0;
-    let xpAwarded = 0;
 
     const onTimerFinish = async (isBreakMode: boolean, minutes: number) => {
       if (isBreakMode) {
-        // Break mode guard: do NOT call API or award XP
+        // Break mode guard: do NOT call API or log minutes
         return { message: "Break complete! Ready to focus?" };
       }
 
       apiCalled = true;
       loggedMinutes = minutes;
-      xpAwarded = Math.min(75, Math.floor(minutes * 3));
       return { success: true };
     };
 
@@ -190,14 +188,12 @@ async function runAllTests() {
     const breakResult = await onTimerFinish(true, 15);
     assert.strictEqual(apiCalled, false, "API must NOT be called on break finish");
     assert.strictEqual(loggedMinutes, 0, "Study minutes must NOT be logged on break finish");
-    assert.strictEqual(xpAwarded, 0, "XP must NOT be awarded on break finish");
     assert.strictEqual(breakResult.message, "Break complete! Ready to focus?");
 
     // Study session finish
     const studyResult = await onTimerFinish(false, 45);
     assert.strictEqual(apiCalled, true);
     assert.strictEqual(loggedMinutes, 45);
-    assert.strictEqual(xpAwarded, 75);
     assert.strictEqual(studyResult.success, true);
   });
 

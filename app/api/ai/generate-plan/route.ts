@@ -18,11 +18,6 @@ import type {
   StudentTopicInput,
 } from "@/lib/ai/prompts";
 import {
-  getFirebaseStudyPreferenceForApi,
-  isFirebaseSqlConnectScheduleEnabled,
-} from "@/lib/firebase/schedule-data";
-import { getFirebaseDataConnectContext } from "@/lib/firebase/data-connect";
-import {
   checkRateLimit,
   createRateLimitResponse,
   RATE_LIMIT_POLICIES,
@@ -141,37 +136,23 @@ export async function POST(request: Request) {
 
     reservationId = creditCheck.reservationId!;
 
-    // Fetch schedule preference aligned with active schedule backend
+    // Fetch schedule preference from PostgreSQL
     let schedule: StudentScheduleInput = {
       weekdayMinutes: 60,
       weekendMinutes: 120,
       preferredPeriod: "FLEXIBLE",
     };
 
-    if (isFirebaseSqlConnectScheduleEnabled()) {
-      const scheduleContext = await getFirebaseDataConnectContext(request);
-      if (scheduleContext) {
-        const fbPref = await getFirebaseStudyPreferenceForApi(scheduleContext);
-        if (fbPref) {
-          schedule = {
-            weekdayMinutes: fbPref.weekdayMinutes,
-            weekendMinutes: fbPref.weekendMinutes,
-            preferredPeriod: fbPref.preferredPeriod,
-          };
-        }
-      }
-    } else {
-      const pref = await prisma.studyPreference.findUnique({
-        where: { userId: user.id },
-      });
+    const pref = await prisma.studyPreference.findUnique({
+      where: { userId: user.id },
+    });
 
-      if (pref) {
-        schedule = {
-          weekdayMinutes: pref.weekdayMinutes,
-          weekendMinutes: pref.weekendMinutes,
-          preferredPeriod: pref.preferredPeriod as StudentScheduleInput["preferredPeriod"],
-        };
-      }
+    if (pref) {
+      schedule = {
+        weekdayMinutes: pref.weekdayMinutes,
+        weekendMinutes: pref.weekendMinutes,
+        preferredPeriod: pref.preferredPeriod as StudentScheduleInput["preferredPeriod"],
+      };
     }
 
     const planningContext: PlanningContextInput = {

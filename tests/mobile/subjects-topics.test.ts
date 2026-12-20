@@ -58,16 +58,16 @@ async function runAllTests() {
 
     // Must check authentication and ownership
     assert.ok(
-      content.includes("resolveSubjectApiBackend"),
-      "GET must use resolveSubjectApiBackend for dual-auth"
+      content.includes("getAuthenticatedUser"),
+      "GET must authenticate with getAuthenticatedUser"
     );
     assert.ok(
-      content.includes("backend.kind === \"unauthorized\""),
+      content.includes("if (!user)"),
       "Must reject unauthenticated requests with 401"
     );
     assert.ok(
-      content.includes("userId: backend.userId"),
-      "Must verify subject ownership against backend.userId"
+      content.includes("userId: user.id"),
+      "Must verify subject ownership against user.id"
     );
     assert.ok(
       content.includes("Subject not found"),

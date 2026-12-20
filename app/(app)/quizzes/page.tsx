@@ -1,27 +1,12 @@
 import { redirect } from "next/navigation";
+import { getAuthenticatedUser } from "@/lib/firebase/auth-helper";
 import { prisma } from "@/lib/prisma";
-import {
-  getFirebaseQuizzesForApi,
-  resolveQuizApiBackend,
-} from "@/lib/firebase/quiz-data";
-import {
-  getFirebaseSubjectsForApi,
-  resolveSubjectApiBackend,
-} from "@/lib/firebase/subject-data";
-import {
-  getFirebaseNotesForApi,
-  resolveNotesApiBackend,
-} from "@/lib/firebase/note-data";
 import { QuizzesClient } from "./quizzes-client";
 
 export default async function QuizzesPage() {
-  const [quizzesBackend, subjectsBackend, notesBackend] = await Promise.all([
-    resolveQuizApiBackend(),
-    resolveSubjectApiBackend(),
-    resolveNotesApiBackend(),
-  ]);
+  const { user } = await getAuthenticatedUser();
 
-  if (quizzesBackend.kind === "unauthorized") {
+  if (!user) {
     redirect("/login");
   }
 
@@ -30,46 +15,30 @@ export default async function QuizzesPage() {
   let notes: any[] = [];
 
   try {
-    const quizzesRequest = quizzesBackend.kind === "firebase"
-      ? getFirebaseQuizzesForApi(quizzesBackend.context)
-      : prisma.quiz.findMany({
-          where: { userId: quizzesBackend.userId },
-          include: {
-            questions: true,
-            attempts: {
-              orderBy: { createdAt: "desc" },
-              take: 1,
-            },
-          },
-          orderBy: { createdAt: "desc" },
-          take: 50,
-        });
-
-    const subjectsRequest = subjectsBackend.kind === "firebase"
-      ? getFirebaseSubjectsForApi(subjectsBackend.context)
-      : subjectsBackend.kind === "prisma"
-        ? prisma.subject.findMany({
-            where: { userId: subjectsBackend.userId },
-            include: { topics: true },
-            orderBy: { name: "asc" },
-          })
-        : Promise.resolve([]);
-
-    const notesRequest = notesBackend.kind === "firebase"
-      ? getFirebaseNotesForApi(notesBackend.context)
-      : notesBackend.kind === "prisma"
-        ? prisma.note.findMany({
-            where: { userId: notesBackend.userId },
-            select: { id: true, title: true },
-            orderBy: { title: "asc" },
-            take: 100,
-          })
-        : Promise.resolve([]);
-
     [quizzes, subjects, notes] = await Promise.all([
-      quizzesRequest,
-      subjectsRequest,
-      notesRequest,
+      prisma.quiz.findMany({
+        where: { userId: user.id },
+        include: {
+          questions: true,
+          attempts: {
+            orderBy: { createdAt: "desc" },
+            take: 1,
+          },
+        },
+        orderBy: { createdAt: "desc" },
+        take: 50,
+      }),
+      prisma.subject.findMany({
+        where: { userId: user.id },
+        include: { topics: true },
+        orderBy: { name: "asc" },
+      }),
+      prisma.note.findMany({
+        where: { userId: user.id },
+        select: { id: true, title: true },
+        orderBy: { title: "asc" },
+        take: 100,
+      }),
     ]);
   } catch (err) {
     console.warn("QuizzesPage: Parallel query failed:", err);

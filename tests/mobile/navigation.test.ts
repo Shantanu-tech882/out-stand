@@ -212,11 +212,10 @@ async function runAllTests() {
   });
 
   // TEST 8: Dashboard modular component inventory
-  await runTest("8. All 6 modular dashboard presentation components exist in components/dashboard/", () => {
+  await runTest("8. All 5 modular dashboard presentation components exist in components/dashboard/", () => {
     const componentsDir = path.join(MOBILE_SRC_DIR, "components/dashboard");
     const requiredComponents = [
       "DashboardHeader.tsx",
-      "GamificationStats.tsx",
       "TodayTasksSection.tsx",
       "ProgressOverview.tsx",
       "SubjectProgressSection.tsx",
@@ -244,7 +243,6 @@ async function runAllTests() {
 
     // Component imports
     assert.ok(tabsIndexContent.includes("DashboardHeader"), "Must import DashboardHeader");
-    assert.ok(tabsIndexContent.includes("GamificationStats"), "Must import GamificationStats");
     assert.ok(tabsIndexContent.includes("TodayTasksSection"), "Must import TodayTasksSection");
     assert.ok(tabsIndexContent.includes("ProgressOverview"), "Must import ProgressOverview");
     assert.ok(tabsIndexContent.includes("SubjectProgressSection"), "Must import SubjectProgressSection");
@@ -254,7 +252,6 @@ async function runAllTests() {
     assert.ok(tabsIndexContent.includes("subjectService"), "Must import subjectService");
     assert.ok(tabsIndexContent.includes("taskService"), "Must import taskService");
     assert.ok(tabsIndexContent.includes("analyticsService"), "Must import analyticsService");
-    assert.ok(tabsIndexContent.includes("gamificationService"), "Must import gamificationService");
     assert.ok(tabsIndexContent.includes("useAuth"), "Must import useAuth");
 
     // Core handlers
@@ -271,7 +268,6 @@ async function runAllTests() {
     assert.ok(tabsIndexContent.includes("tasksError"), "Must track tasksError independently");
     assert.ok(tabsIndexContent.includes("subjectsError"), "Must track subjectsError independently");
     assert.ok(tabsIndexContent.includes("analyticsError"), "Must track analyticsError independently");
-    assert.ok(tabsIndexContent.includes("gamificationError"), "Must track gamificationError independently");
     assert.ok(tabsIndexContent.includes("fetchTasks"), "Must provide fetchTasks retry handler");
     assert.ok(tabsIndexContent.includes("fetchSubjects"), "Must provide fetchSubjects retry handler");
   });

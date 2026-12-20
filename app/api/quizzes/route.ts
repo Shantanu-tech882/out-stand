@@ -1,27 +1,19 @@
 import { NextResponse } from "next/server";
-import {
-  getFirebaseQuizzesForApi,
-  resolveQuizApiBackend,
-} from "@/lib/firebase/quiz-data";
+import { getAuthenticatedUser } from "@/lib/firebase/auth-helper";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   try {
-    const backend = await resolveQuizApiBackend(request);
+    const { user } = await getAuthenticatedUser(request);
 
-    if (backend.kind === "unauthorized") {
+    if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    if (backend.kind === "firebase") {
-      const quizzes = await getFirebaseQuizzesForApi(backend.context);
-      return NextResponse.json(quizzes);
-    }
-
     const quizzes = await prisma.quiz.findMany({
-      where: { userId: backend.userId },
+      where: { userId: user.id },
       include: {
         questions: true,
         attempts: {

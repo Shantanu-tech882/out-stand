@@ -303,7 +303,6 @@ async function run() {
         "app/api/billing/history/route.ts",
         "app/api/billing/usage/route.ts",
         "app/api/user/subscription/route.ts",
-        "app/api/gamification/route.ts",
       ];
       for (const routeFile of guardedRoutes) {
         const src = fs.readFileSync(path.resolve(routeFile), "utf8");

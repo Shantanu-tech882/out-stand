@@ -100,11 +100,7 @@ async function runAllTests(): Promise<void> {
   // Preserve original prisma methods
   const originalQuizFindFirst = prisma.quiz.findFirst;
   const originalAttemptCreate = prisma.quizAttempt.create;
-  const originalGamificationProfileFindUnique = prisma.gamificationProfile.findUnique;
-  const originalGamificationProfileUpsert = prisma.gamificationProfile.upsert;
-  const originalUserAchievementFindMany = prisma.userAchievement.findMany;
 
-  let xpAwarded: { userId: string; xp: number; action: string } | null = null;
   let lastAttemptSaved: any = null;
 
   try {
@@ -124,22 +120,6 @@ async function runAllTests(): Promise<void> {
       };
       return lastAttemptSaved;
     };
-
-    (prisma.gamificationProfile as any).findUnique = async () => ({
-      id: "prof_1",
-      userId: USER_STUDENT,
-      xp: 0,
-      level: 1,
-      streakDays: 1,
-      lastStudyDate: new Date(),
-    });
-
-    (prisma.gamificationProfile as any).upsert = async (args: any) => {
-      xpAwarded = { userId: args.where.userId, xp: args.update.xp, action: "QUIZ_COMPLETED" };
-      return { id: "prof_1", userId: args.where.userId, ...args.update };
-    };
-
-    (prisma.userAchievement as any).findMany = async () => [];
 
     // -------------------------------------------------------------------------
     // GROUP 1: Authentication & Route Protection
@@ -371,20 +351,18 @@ async function runAllTests(): Promise<void> {
       assert.strictEqual(body.quizId, QUIZ_ID);
     });
 
-    await runTest("3.7 Successful attempt awards 60 Gamification XP", async () => {
-      xpAwarded = null;
+    await runTest("3.7 Successful attempt omits removed XP and gamification fields", async () => {
       const req = createMockRequest(
         `http://localhost:3000/api/quizzes/${QUIZ_ID}/attempt`,
         "POST",
         { answers: ["Paris"] },
         USER_STUDENT
       );
-      await recordQuizAttempt(req, { params: Promise.resolve({ id: QUIZ_ID }) }, createAuthOptions(USER_STUDENT));
-      assert.ok(xpAwarded, "XP must be awarded");
-      const awarded = xpAwarded as { userId: string; xp: number; action: string };
-      assert.strictEqual(awarded.userId, USER_STUDENT);
-      assert.strictEqual(awarded.xp, 60);
-      assert.strictEqual(awarded.action, "QUIZ_COMPLETED");
+      const res = await recordQuizAttempt(req, { params: Promise.resolve({ id: QUIZ_ID }) }, createAuthOptions(USER_STUDENT));
+      assert.strictEqual(res.status, 200);
+      const body = await res.json();
+      assert.strictEqual("xpAwarded" in body, false);
+      assert.strictEqual("gamification" in body, false);
     });
 
     console.log("\n========================================================");
@@ -393,9 +371,6 @@ async function runAllTests(): Promise<void> {
   } finally {
     prisma.quiz.findFirst = originalQuizFindFirst;
     prisma.quizAttempt.create = originalAttemptCreate;
-    prisma.gamificationProfile.findUnique = originalGamificationProfileFindUnique;
-    prisma.gamificationProfile.upsert = originalGamificationProfileUpsert;
-    prisma.userAchievement.findMany = originalUserAchievementFindMany;
   }
 }
 

@@ -37,7 +37,6 @@ async function main() {
     email_verified: true,
   });
 
-  let xpAwards = 0;
   let topicUpdateManyCount = 0;
   let currentTopicReviewAt: Date | null = null;
 
@@ -79,25 +78,6 @@ async function main() {
         topicUpdateManyCount++;
         currentTopicReviewAt = data.lastReviewedAt;
         return { count: 1 };
-      },
-    },
-    gamificationProfile: {
-      findUnique: async () => ({
-        id: "gp_1",
-        userId: "sec30_user_1",
-        xp: 100,
-        level: 1,
-        streakDays: 1,
-        longestStreak: 1,
-        lastStudyDate: new Date(),
-      }),
-      upsert: async ({ update }: any) => {
-        xpAwards++;
-        return { xp: update.xp, level: update.level };
-      },
-      update: async () => {
-        xpAwards++;
-        return { xp: 145, level: 2 };
       },
     },
   };
@@ -336,7 +316,7 @@ async function main() {
       assert.ok(setCookieHeader.includes("Max-Age=0"));
       console.log("  PASS: 5. DELETE /api/auth/session revokes Firebase refresh tokens and clears cookie");
 
-      // 6a. Re-submitting already completed task must grant 0 XP
+      // 6a. Re-submitting already completed task succeeds without removed XP/gamification fields
       const replayTaskRes = await taskSessionRoute.POST(
         new Request("https://outstand.app/api/tasks/session", {
           method: "POST",
@@ -350,10 +330,11 @@ async function main() {
       );
       const replayTaskBody = await replayTaskRes.json();
       assert.strictEqual(replayTaskRes.status, 200, `Unexpected status ${replayTaskRes.status}: ${JSON.stringify(replayTaskBody)}`);
-      assert.strictEqual(replayTaskBody.xpAwarded, 0);
-      assert.strictEqual(replayTaskBody.alreadyRewarded, true);
+      assert.strictEqual(replayTaskBody.success, true);
+      assert.strictEqual("xpAwarded" in replayTaskBody, false);
+      assert.strictEqual("gamification" in replayTaskBody, false);
 
-      // 6b. Unlinked session cooldown: first earns XP, immediate second earns 0 XP
+      // 6b. Unlinked session records duration without removed XP/gamification fields
       const free1 = await taskSessionRoute.POST(
         new Request("https://outstand.app/api/tasks/session", {
           method: "POST",
@@ -367,25 +348,9 @@ async function main() {
       );
       const free1Body = await free1.json();
       assert.strictEqual(free1.status, 200);
-      assert.strictEqual(free1Body.xpAwarded, 45);
-      assert.strictEqual(xpAwards, 1);
-
-      const free2 = await taskSessionRoute.POST(
-        new Request("https://outstand.app/api/tasks/session", {
-          method: "POST",
-          headers: {
-            Origin: "https://outstand.app",
-            Authorization: `Bearer ${validToken}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({ actualMinutes: 15 }),
-        })
-      );
-      const free2Body = await free2.json();
-      assert.strictEqual(free2.status, 200);
-      assert.strictEqual(free2Body.xpAwarded, 0);
-      assert.strictEqual(free2Body.alreadyRewarded, true);
-      assert.strictEqual(xpAwards, 1);
+      assert.strictEqual(free1Body.actualMinutes, 15);
+      assert.strictEqual("xpAwarded" in free1Body, false);
+      assert.strictEqual("gamification" in free1Body, false);
 
       // 6c. Review endpoint: first call updates stage via updateMany, second immediate call is idempotent
       const rev1 = await reviewsRoute.POST(
