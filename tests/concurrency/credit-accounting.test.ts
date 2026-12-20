@@ -667,8 +667,11 @@ async function main() {
 
       const finalSub = await getUserSubscription(userId);
       assert(finalSub.pendingCredits === 0, `Expected pendingCredits = 0, got ${finalSub.pendingCredits}`);
+      assert(finalSub.extraCredits === 0, `Expected extraCredits = 0 after consuming all 3 extra credits, got ${finalSub.extraCredits}`);
       assert(finalSub.creditsRemaining === 0, `Expected creditsRemaining = 0, got ${finalSub.creditsRemaining}`);
-      assert(finalSub.creditsUsed === 3, `Expected creditsUsed = 3, got ${finalSub.creditsUsed}`);
+      assert(finalSub.creditsUsed === 0, `Expected monthly creditsUsed = 0 (consumed from extraCredits bucket), got ${finalSub.creditsUsed}`);
+      const summaryRow = await prisma.aIUsageSummary.findMany({ where: { userId } });
+      assert(summaryRow.reduce((sum: number, r: any) => sum + r.creditsUsed, 0) === 3, "Expected AIUsageSummary to record 3 total credits used");
     });
 
     // -------------------------------------------------------------
@@ -702,7 +705,8 @@ async function main() {
 
       const subFinal = await getUserSubscription(userId);
       assert(subFinal.pendingCredits === 0, `Expected pendingCredits = 0, got ${subFinal.pendingCredits}`);
-      assert(subFinal.creditsUsed === 2, `Expected creditsUsed = 2, got ${subFinal.creditsUsed}`);
+      assert(subFinal.extraCredits === 0, `Expected extraCredits = 0 after consuming 2 extra credits, got ${subFinal.extraCredits}`);
+      assert(subFinal.creditsUsed === 0, `Expected monthly creditsUsed = 0 (consumed from extraCredits bucket), got ${subFinal.creditsUsed}`);
       assert(subFinal.creditsRemaining === 0, `Expected creditsRemaining = 0, got ${subFinal.creditsRemaining}`);
     });
 
@@ -1134,8 +1138,77 @@ async function main() {
       assert(afterExpire.pendingCredits === 0, `Expected pendingCredits clamped at 0 after watchdog expiry, got ${afterExpire.pendingCredits}`);
     });
 
+    // -------------------------------------------------------------
+    // SCENARIO 13: Two-bucket monthly + extra credit accounting (FIN-01)
+    // -------------------------------------------------------------
+    await runTest("13. Two-bucket credits burn monthly first, extra permanently, and preserve remaining extra on renewal", async () => {
+      const twoBucketUser = createTestUserId("fin01_two_bucket");
+      const t0 = new Date("2026-03-01T10:00:00.000Z");
+
+      await setUserSubscriptionTier(twoBucketUser, "FREE", { now: t0 });
+      await prisma.userSubscription.update({
+        where: { userId: twoBucketUser },
+        data: { extraCredits: 50 },
+      });
+
+      // Start: 10 monthly + 50 extra = 60
+      const startSub = await getUserSubscription(twoBucketUser, null, { now: t0 });
+      assert(startSub.creditsRemaining === 60, `Expected 60 start credits, got ${startSub.creditsRemaining}`);
+
+      // Spend 10 monthly credits (4 + 4 + 2 on Tutor fast)
+      for (const depth of ["advanced", "advanced", "intermediate"] as const) {
+        const res = await validateAndReserveCredit(twoBucketUser, "fast", null, "TUTOR", {
+          now: t0,
+          explanationDepth: depth,
+        });
+        assert(res.allowed === true && Boolean(res.reservationId), `Monthly spend (${depth}) must succeed`);
+        const settled = await settleCreditReservation({
+          reservationId: res.reservationId!,
+          creditsUsed: res.creditsRequired,
+          modelId: "fast",
+          options: { now: t0 },
+        });
+        assert(settled.success === true, "Monthly settle must succeed");
+        assert(settled.extraCreditsUsed === 0, `Expected 0 extra used, got ${settled.extraCreditsUsed}`);
+      }
+
+      // Now burn 33 of 50 extra credits (8 x 4 + 1 x 1)
+      for (const depth of [
+        "advanced", "advanced", "advanced", "advanced",
+        "advanced", "advanced", "advanced", "advanced",
+        "beginner",
+      ] as const) {
+        const res = await validateAndReserveCredit(twoBucketUser, "fast", null, "TUTOR", {
+          now: t0,
+          explanationDepth: depth,
+        });
+        assert(res.allowed === true && Boolean(res.reservationId), `Extra spend (${depth}) must succeed`);
+        const settled = await settleCreditReservation({
+          reservationId: res.reservationId!,
+          creditsUsed: res.creditsRequired,
+          modelId: "fast",
+          options: { now: t0 },
+        });
+        assert(settled.success === true, "Extra settle must succeed");
+        assert(settled.monthlyCreditsUsed === 0, `Expected 0 monthly used after monthly exhausted, got ${settled.monthlyCreditsUsed}`);
+        assert(settled.extraCreditsUsed === res.creditsRequired, "Overflow must come from extraCredits");
+      }
+
+      const afterSpend = await getUserSubscription(twoBucketUser, null, { now: t0 });
+      assert(afterSpend.extraCredits === 17, `Expected 17 extraCredits remaining, got ${afterSpend.extraCredits}`);
+      assert(afterSpend.creditsUsed === 10, `Expected 10 monthly creditsUsed, got ${afterSpend.creditsUsed}`);
+      assert(afterSpend.creditsRemaining === 17, `Expected 17 total remaining, got ${afterSpend.creditsRemaining}`);
+
+      // Renewal past 1 calendar month: monthly resets to 10, extra stays 17 => 27 (NOT 60!)
+      const tRenewal = new Date("2026-04-05T10:00:00.000Z");
+      const afterRenewal = await getUserSubscription(twoBucketUser, null, { now: tRenewal });
+      assert(afterRenewal.creditsUsed === 0, `Expected 0 creditsUsed after renewal, got ${afterRenewal.creditsUsed}`);
+      assert(afterRenewal.extraCredits === 17, `Expected 17 extraCredits preserved after renewal, got ${afterRenewal.extraCredits}`);
+      assert(afterRenewal.creditsRemaining === 27, `Expected 27 creditsRemaining (10 + 17), got ${afterRenewal.creditsRemaining}`);
+    });
+
     console.log("\n=======================================================");
-    console.log("ALL 11 CONCURRENCY & INTEGRITY TEST SCENARIOS PASSED!");
+    console.log("ALL 13 CONCURRENCY & INTEGRITY TEST SCENARIOS PASSED!");
     console.log("=======================================================");
   } finally {
     await cleanupTestData();

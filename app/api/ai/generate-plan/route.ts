@@ -6,8 +6,9 @@ import { AIProviderError } from "@/lib/ai/providers/types";
 import { persistValidatedStudyPlan } from "@/lib/ai/plan-persistence";
 import {
   validateAndReserveCredit,
-  settleCreditReservation,
+  settleCreditReservationOrThrow,
   releaseCreditReservation,
+  withSerializableRetry,
 } from "@/lib/ai/credit-engine";
 import { validateRequestedAIModel } from "@/lib/ai/model-registry";
 import { SubscriptionDatabaseError } from "@/lib/ai/subscription-engine";
@@ -167,16 +168,18 @@ export async function POST(request: Request) {
     const provider = getAIProvider(creditCheck.modelDef.id);
     const validatedPlan = await provider.generateStudyPlan(planningContext);
 
-    // Persist plan inside transaction
-    const activePlan = await persistValidatedStudyPlan(user.id, validatedPlan);
-
     const actualCredits = creditCheck.userSub.isAdmin ? 0 : creditCheck.creditsRequired;
 
-    // Settle reservation (PENDING -> SETTLED, upsert aggregated AIUsageSummary)
-    await settleCreditReservation({
-      reservationId,
-      creditsUsed: actualCredits,
-      modelId: creditCheck.modelDef.id,
+    // Atomically persist the study plan and settle the credit reservation in one transaction
+    const activePlan = await withSerializableRetry(async (tx) => {
+      const savedPlan = await persistValidatedStudyPlan(user.id, validatedPlan, { tx });
+      await settleCreditReservationOrThrow({
+        reservationId,
+        creditsUsed: actualCredits,
+        modelId: creditCheck.modelDef.id,
+        options: { tx },
+      });
+      return savedPlan;
     });
 
     return NextResponse.json({

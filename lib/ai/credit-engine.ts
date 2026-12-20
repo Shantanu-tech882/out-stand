@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { Prisma, AICreditReservation, ReservationStatus } from "@prisma/client";
 import {
   getUserSubscription,
+  getCommittedUsageForCycle,
   UserEntitlementStatus,
   SubscriptionDatabaseError,
   isUserAdmin,
@@ -76,6 +77,17 @@ export interface SettleReservationResult {
   alreadySettled?: boolean;
   reason?: string;
   reservation?: AICreditReservation;
+  monthlyCreditsUsed?: number;
+  extraCreditsUsed?: number;
+}
+
+export class CreditSettlementError extends Error {
+  public readonly reason?: string;
+  constructor(message: string, reason?: string) {
+    super(message);
+    this.name = "CreditSettlementError";
+    this.reason = reason;
+  }
 }
 
 export interface ReleaseReservationParams {
@@ -360,34 +372,65 @@ export async function settleCreditReservation(
       };
     }
 
+    const originalReserved = reservation.creditsReserved;
     const canonicalModelId = resolveCanonicalModelId(params.modelId || reservation.modelId);
     const canonicalFeature = resolveCanonicalFeatureKey(reservation.feature);
     const actualCreditsUsed =
       params.creditsUsed !== undefined
         ? Math.max(0, params.creditsUsed)
-        : reservation.creditsReserved;
+        : originalReserved;
+
+    // Two-bucket accounting (FIN-01):
+    // 1. Burn monthly allowance for the reservation's original billing cycle first.
+    // 2. Deduct any overflow permanently from extraCredits (never below 0).
+    // 3. Persist only the monthly portion in AICreditReservation.creditsReserved so
+    //    cycle renewal restores only monthlyCredits and never regenerates spent extraCredits.
+    const sub = await tx.userSubscription.findUnique({
+      where: { userId: reservation.userId },
+      select: {
+        monthlyCredits: true,
+        extraCredits: true,
+        pendingCredits: true,
+      },
+    });
+    const monthlyCommittedBefore = await getCommittedUsageForCycle(
+      reservation.userId,
+      reservation.billingCycleStart,
+      reservation.billingCycleEnd,
+      tx
+    );
+    const monthlyAllowance = sub?.monthlyCredits ?? 0;
+    const monthlyRemainingBefore = Math.max(0, monthlyAllowance - monthlyCommittedBefore);
+    const monthlyPortion = Math.min(actualCreditsUsed, monthlyRemainingBefore);
+    const extraPortion = Math.max(0, actualCreditsUsed - monthlyPortion);
 
     // State transition: PENDING or STALE_UNKNOWN -> SETTLED
+    // Store monthlyPortion so cycle usage queries track strictly the monthly bucket.
     const updatedReservation = await tx.aICreditReservation.update({
       where: { id: params.reservationId },
       data: {
         status: "SETTLED",
         settledAt: now,
         modelId: canonicalModelId,
-        creditsReserved: actualCreditsUsed,
+        creditsReserved: monthlyPortion,
       },
     });
 
-    // Clamp pendingCredits decrement at 0 to prevent negative drift
-    if (reservation.creditsReserved > 0) {
-      await decrementPendingCreditsInTx(
-        tx,
-        reservation.userId,
-        reservation.creditsReserved
-      );
+    // Atomically release original pending hold and permanently burn extraCredits overflow (clamped at 0)
+    if (sub && (originalReserved > 0 || extraPortion > 0)) {
+      const nextPendingCredits = Math.max(0, (sub.pendingCredits || 0) - originalReserved);
+      const nextExtraCredits = Math.max(0, (sub.extraCredits || 0) - extraPortion);
+      await tx.userSubscription.update({
+        where: { userId: reservation.userId },
+        data: {
+          pendingCredits: nextPendingCredits,
+          extraCredits: nextExtraCredits,
+          version: { increment: 1 },
+        },
+      });
     }
 
-    // Atomically increment compact AIUsageSummary counters (no per-event log row)
+    // Atomically increment compact AIUsageSummary counters with total credits consumed across both buckets
     await tx.aIUsageSummary.upsert({
       where: {
         userId_feature_modelId: {
@@ -412,6 +455,8 @@ export async function settleCreditReservation(
     return {
       success: true,
       reservation: updatedReservation,
+      monthlyCreditsUsed: monthlyPortion,
+      extraCreditsUsed: extraPortion,
     };
   };
 
@@ -420,6 +465,23 @@ export async function settleCreditReservation(
   }
 
   return withSerializableRetry(executeSettle);
+}
+
+/**
+ * Settles a credit reservation and throws CreditSettlementError if settlement fails,
+ * ensuring enclosing transactions roll back persisted AI output atomically.
+ */
+export async function settleCreditReservationOrThrow(
+  params: SettleReservationParams
+): Promise<SettleReservationResult> {
+  const result = await settleCreditReservation(params);
+  if (!result.success) {
+    throw new CreditSettlementError(
+      `Failed to settle credit reservation '${params.reservationId}': ${result.reason || "UNKNOWN"}`,
+      result.reason
+    );
+  }
+  return result;
 }
 
 /**

@@ -68,7 +68,16 @@ async function main() {
         reservationCreates++;
         return { id: "res_ai03_1", ...data };
       },
-      findUnique: async () => ({ id: "res_ai03_1", status: "PENDING", creditsReserved: 2, userId: "ai03_user_1" }),
+      findUnique: async () => ({
+        id: "res_ai03_1",
+        status: "PENDING",
+        creditsReserved: 2,
+        userId: "ai03_user_1",
+        modelId: "fast",
+        feature: "SUMMARIZE",
+        billingCycleStart: new Date(Date.now() - 86_400_000),
+        billingCycleEnd: new Date(Date.now() + 86_400_000),
+      }),
       update: async ({ data }: any) => ({ id: "res_ai03_1", ...data }),
     },
     aIUsageSummary: {

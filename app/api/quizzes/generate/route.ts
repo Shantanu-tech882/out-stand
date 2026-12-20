@@ -5,8 +5,9 @@ import { getAIProvider } from "@/lib/ai/providers/factory";
 import { AIProviderError } from "@/lib/ai/providers/types";
 import {
   validateAndReserveCredit,
-  settleCreditReservation,
+  settleCreditReservationOrThrow,
   releaseCreditReservation,
+  withSerializableRetry,
 } from "@/lib/ai/credit-engine";
 import { validateRequestedAIModel } from "@/lib/ai/model-registry";
 import { SubscriptionDatabaseError } from "@/lib/ai/subscription-engine";
@@ -127,37 +128,42 @@ export async function POST(request: Request) {
       difficulty,
     });
 
-    const createdQuiz = await prisma.quiz.create({
-      data: {
-        userId: user.id,
-        subjectId: verifiedSubjectId,
-        topicId: verifiedTopicId,
-        noteId: verifiedNoteId,
-        title: quizTitle,
-        difficulty,
-        questions: {
-          create: questionsData.map((q) => ({
-            question: q.question,
-            type: q.type || "MCQ",
-            options: JSON.stringify(q.options),
-            answer: q.answer,
-            explanation: q.explanation,
-          })),
-        },
-      },
-      include: {
-        questions: true,
-        attempts: true,
-      },
-    });
-
     const actualCredits = creditCheck.userSub.isAdmin ? 0 : creditCheck.creditsRequired;
 
-    // Settle reservation (PENDING -> SETTLED, upsert aggregated AIUsageSummary)
-    await settleCreditReservation({
-      reservationId,
-      creditsUsed: actualCredits,
-      modelId: creditCheck.modelDef.id,
+    // Atomically persist the quiz and settle the credit reservation in one transaction
+    const createdQuiz = await withSerializableRetry(async (tx) => {
+      const savedQuiz = await tx.quiz.create({
+        data: {
+          userId: user.id,
+          subjectId: verifiedSubjectId,
+          topicId: verifiedTopicId,
+          noteId: verifiedNoteId,
+          title: quizTitle,
+          difficulty,
+          questions: {
+            create: questionsData.map((q) => ({
+              question: q.question,
+              type: q.type || "MCQ",
+              options: JSON.stringify(q.options),
+              answer: q.answer,
+              explanation: q.explanation,
+            })),
+          },
+        },
+        include: {
+          questions: true,
+          attempts: true,
+        },
+      });
+
+      await settleCreditReservationOrThrow({
+        reservationId,
+        creditsUsed: actualCredits,
+        modelId: creditCheck.modelDef.id,
+        options: { tx },
+      });
+
+      return savedQuiz;
     });
 
     return NextResponse.json(createdQuiz);

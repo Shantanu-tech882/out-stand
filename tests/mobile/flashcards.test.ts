@@ -335,7 +335,10 @@ async function runAllTests() {
 
     assert.ok(genContent.includes("deckId"), "Must accept deckId in request body");
     assert.ok(genContent.includes("targetDeck"), "Must check for targetDeck when deckId is passed");
-    assert.ok(genContent.includes("prisma.flashcard.createMany"), "Must append cards to existing deck using createMany");
+    assert.ok(
+      genContent.includes("tx.flashcard.createMany") || genContent.includes("prisma.flashcard.createMany"),
+      "Must append cards to existing deck using createMany"
+    );
     assert.ok(genContent.includes("userId: user.id"), "Must verify deck ownership before generating");
   });
 

@@ -5,8 +5,9 @@ import { getAIProvider } from "@/lib/ai/providers/factory";
 import { AIProviderError } from "@/lib/ai/providers/types";
 import {
   validateAndReserveCredit,
-  settleCreditReservation,
+  settleCreditReservationOrThrow,
   releaseCreditReservation,
+  withSerializableRetry,
 } from "@/lib/ai/credit-engine";
 import { validateRequestedAIModel } from "@/lib/ai/model-registry";
 import { SubscriptionDatabaseError } from "@/lib/ai/subscription-engine";
@@ -109,24 +110,26 @@ export async function POST(request: Request) {
     const provider = getAIProvider(creditCheck.modelDef.id);
     const result = await provider.generateNoteSummary(content);
 
-    // If noteId provided (already verified above), update Note model
-    if (cleanNoteId) {
-      await prisma.note.updateMany({
-        where: { id: cleanNoteId, userId: user.id },
-        data: {
-          summary: result.summary,
-          keyConcepts: JSON.stringify(result.keyConcepts),
-        },
-      });
-    }
-
     const actualCredits = creditCheck.userSub.isAdmin ? 0 : creditCheck.creditsRequired;
 
-    // Settle reservation (PENDING -> SETTLED, upsert aggregated AIUsageSummary)
-    await settleCreditReservation({
-      reservationId,
-      creditsUsed: actualCredits,
-      modelId: creditCheck.modelDef.id,
+    // Atomically persist note summary (when linked) and settle credit reservation in one transaction
+    await withSerializableRetry(async (tx) => {
+      if (cleanNoteId) {
+        await tx.note.updateMany({
+          where: { id: cleanNoteId, userId: user.id },
+          data: {
+            summary: result.summary,
+            keyConcepts: JSON.stringify(result.keyConcepts),
+          },
+        });
+      }
+
+      await settleCreditReservationOrThrow({
+        reservationId,
+        creditsUsed: actualCredits,
+        modelId: creditCheck.modelDef.id,
+        options: { tx },
+      });
     });
 
     return NextResponse.json(result);

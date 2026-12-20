@@ -5,8 +5,9 @@ import { getAIProvider } from "@/lib/ai/providers/factory";
 import { AIProviderError } from "@/lib/ai/providers/types";
 import {
   validateAndReserveCredit,
-  settleCreditReservation,
+  settleCreditReservationOrThrow,
   releaseCreditReservation,
+  withSerializableRetry,
 } from "@/lib/ai/credit-engine";
 import { validateRequestedAIModel } from "@/lib/ai/model-registry";
 import { SubscriptionDatabaseError } from "@/lib/ai/subscription-engine";
@@ -152,54 +153,59 @@ export async function POST(request: Request) {
       count,
     });
 
-    let deck;
-    if (targetDeck) {
-      // Add cards to existing deck without overwriting previous cards
-      await prisma.flashcard.createMany({
-        data: cardsData.map((c) => ({
-          deckId: targetDeck!.id,
-          topicId: effectiveTopicId,
-          front: c.front,
-          back: c.back,
-          reviewStage: 0,
-        })),
-      });
-
-      deck = await prisma.flashcardDeck.findUnique({
-        where: { id: targetDeck.id },
-        include: {
-          cards: { orderBy: { createdAt: "asc" } },
-        },
-      });
-    } else {
-      deck = await prisma.flashcardDeck.create({
-        data: {
-          userId: user.id,
-          subjectId: effectiveSubjectId,
-          topicId: effectiveTopicId,
-          title: deckTitle,
-          cards: {
-            create: cardsData.map((c) => ({
-              topicId: effectiveTopicId,
-              front: c.front,
-              back: c.back,
-              reviewStage: 0,
-            })),
-          },
-        },
-        include: {
-          cards: true,
-        },
-      });
-    }
-
     const actualCredits = creditCheck.userSub.isAdmin ? 0 : creditCheck.creditsRequired;
 
-    // Settle reservation (PENDING -> SETTLED, upsert aggregated AIUsageSummary)
-    await settleCreditReservation({
-      reservationId,
-      creditsUsed: actualCredits,
-      modelId: creditCheck.modelDef.id,
+    // Atomically persist flashcards and settle the credit reservation in one transaction
+    const deck = await withSerializableRetry(async (tx) => {
+      let savedDeck;
+      if (targetDeck) {
+        // Add cards to existing deck without overwriting previous cards
+        await tx.flashcard.createMany({
+          data: cardsData.map((c) => ({
+            deckId: targetDeck!.id,
+            topicId: effectiveTopicId,
+            front: c.front,
+            back: c.back,
+            reviewStage: 0,
+          })),
+        });
+
+        savedDeck = await tx.flashcardDeck.findUnique({
+          where: { id: targetDeck.id },
+          include: {
+            cards: { orderBy: { createdAt: "asc" } },
+          },
+        });
+      } else {
+        savedDeck = await tx.flashcardDeck.create({
+          data: {
+            userId: user.id,
+            subjectId: effectiveSubjectId,
+            topicId: effectiveTopicId,
+            title: deckTitle,
+            cards: {
+              create: cardsData.map((c) => ({
+                topicId: effectiveTopicId,
+                front: c.front,
+                back: c.back,
+                reviewStage: 0,
+              })),
+            },
+          },
+          include: {
+            cards: true,
+          },
+        });
+      }
+
+      await settleCreditReservationOrThrow({
+        reservationId,
+        creditsUsed: actualCredits,
+        modelId: creditCheck.modelDef.id,
+        options: { tx },
+      });
+
+      return savedDeck;
     });
 
     return NextResponse.json(deck);

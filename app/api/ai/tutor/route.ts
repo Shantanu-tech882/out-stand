@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
 import { getAuthenticatedUser } from "@/lib/firebase/auth-helper";
 import { prisma } from "@/lib/prisma";
 import { getAIProvider } from "@/lib/ai/providers/factory";
@@ -7,6 +8,7 @@ import {
   validateAndReserveCredit,
   settleCreditReservation,
   releaseCreditReservation,
+  CreditSettlementError,
   computeTutorContextLength,
   normalizeExplanationDepth,
 } from "@/lib/ai/credit-engine";
@@ -284,7 +286,12 @@ export async function POST(request: Request) {
     let savedSessionId: string | null = existingSession?.id ?? null;
     let savedSessionTitle: string | null = existingSession?.title ?? null;
 
+    const actualCredits = creditCheck.userSub.isAdmin
+      ? 0
+      : creditCheck.creditsRequired;
+
     const persisted = await prisma.$transaction(async (tx) => {
+      let savedSession: { id: string; title: string };
       if (existingSession) {
         await tx.tutorMessage.create({
           data: {
@@ -300,7 +307,7 @@ export async function POST(request: Request) {
             content: reply,
           },
         });
-        const updated = await tx.tutorSession.update({
+        savedSession = await tx.tutorSession.update({
           where: { id: existingSession.id },
           data: {
             modelId: creditCheck.modelDef.id,
@@ -317,44 +324,50 @@ export async function POST(request: Request) {
           },
           select: { id: true, title: true },
         });
-        return updated;
+      } else {
+        savedSession = await tx.tutorSession.create({
+          data: {
+            userId,
+            title: buildTutorSessionTitle(latestUserMessage),
+            subjectId: validatedSubjectId,
+            topicId: validatedTopicId,
+            modelId: creditCheck.modelDef.id,
+            depth: explanationDepth,
+            messages: {
+              create: [
+                ...contextMessages.map((m) => ({
+                  role: "user" as const,
+                  content: m.content,
+                })),
+                { role: "assistant" as const, content: reply },
+              ],
+            },
+          },
+          select: { id: true, title: true },
+        });
       }
 
-      const created = await tx.tutorSession.create({
-        data: {
-          userId,
-          title: buildTutorSessionTitle(latestUserMessage),
-          subjectId: validatedSubjectId,
-          topicId: validatedTopicId,
-          modelId: creditCheck.modelDef.id,
-          depth: explanationDepth,
-          messages: {
-            create: [
-              ...contextMessages.map((m) => ({
-                role: "user" as const,
-                content: m.content,
-              })),
-              { role: "assistant" as const, content: reply },
-            ],
-          },
-        },
-        select: { id: true, title: true },
+      const settlement = await settleCreditReservation({
+        reservationId,
+        creditsUsed: actualCredits,
+        modelId: creditCheck.modelDef.id,
+        options: { tx },
       });
-      return created;
+      if (!settlement.success) {
+        throw new CreditSettlementError(
+          `Failed to settle credit reservation '${reservationId}': ${settlement.reason || "UNKNOWN"}`,
+          settlement.reason
+        );
+      }
+
+      return savedSession;
+    }, {
+      isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+      timeout: 10000,
     });
 
     savedSessionId = persisted.id;
     savedSessionTitle = persisted.title;
-
-    const actualCredits = creditCheck.userSub.isAdmin
-      ? 0
-      : creditCheck.creditsRequired;
-
-    await settleCreditReservation({
-      reservationId,
-      creditsUsed: actualCredits,
-      modelId: creditCheck.modelDef.id,
-    });
 
     return NextResponse.json({
       reply,

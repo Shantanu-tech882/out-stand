@@ -1,10 +1,12 @@
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { normalizeSubjectName } from "@/lib/study/study-task-cleanup";
 import type { AIPlanResponse, PriorityLevel } from "@smartstudy/shared";
 
 export async function persistValidatedStudyPlan(
   userId: string,
-  validatedPlan: AIPlanResponse
+  validatedPlan: AIPlanResponse,
+  options?: { tx?: Prisma.TransactionClient }
 ) {
   // 1. Fetch user's valid subject and topic IDs to verify ownership
   const userSubjects = await prisma.subject.findMany({
@@ -82,8 +84,8 @@ export async function persistValidatedStudyPlan(
 
   const taskCreateData = Array.from(taskMap.values());
 
-  // 2. Perform atomic version increment & activation in a transaction
-  return await prisma.$transaction(async (tx) => {
+  // 2. Perform atomic version increment & activation inside caller tx or a dedicated transaction
+  const writePlan = async (tx: Prisma.TransactionClient) => {
     // Find current highest version for this user
     const currentMaxPlan = await tx.studyPlan.findFirst({
       where: { userId },
@@ -100,7 +102,7 @@ export async function persistValidatedStudyPlan(
     });
 
     // Create new active StudyPlan with nested tasks
-    const newPlan = await tx.studyPlan.create({
+    return await tx.studyPlan.create({
       data: {
         userId,
         version: nextVersion,
@@ -116,7 +118,11 @@ export async function persistValidatedStudyPlan(
         },
       },
     });
+  };
 
-    return newPlan;
-  });
+  if (options?.tx) {
+    return await writePlan(options.tx);
+  }
+
+  return await prisma.$transaction(writePlan);
 }

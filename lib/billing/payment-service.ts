@@ -724,8 +724,8 @@ export async function verifyAndProcessPayment(params: VerifyPaymentParams) {
       crypto.timingSafeEqual(sigBuffer, expectedBuffer);
 
     if (!isSignatureValid) {
-      await prisma.payment.update({
-        where: { id: payment.id },
+      await prisma.payment.updateMany({
+        where: { id: payment.id, status: "PENDING" },
         data: {
           status: "FAILED",
           providerPaymentId: paymentId,
@@ -757,9 +757,9 @@ export async function verifyAndProcessPayment(params: VerifyPaymentParams) {
     });
   } catch (err: any) {
     if (err?.kind === "DEFINITIVE_MISMATCH") {
-      // Definitive payment integrity failure: mark Payment FAILED
-      await prisma.payment.update({
-        where: { id: payment.id, status: { not: "PAID" } },
+      // Definitive payment integrity failure: conditionally mark only PENDING payments FAILED
+      await prisma.payment.updateMany({
+        where: { id: payment.id, status: "PENDING" },
         data: {
           status: "FAILED",
           providerPaymentId: paymentId,

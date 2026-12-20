@@ -427,8 +427,10 @@ export async function getUserSubscription(
       getActivePendingReservationsSum(userId, db),
     ]);
 
-    const totalAllowed = sub.monthlyCredits + sub.extraCredits;
-    const creditsRemaining = Math.max(0, totalAllowed - creditsUsed - activePending);
+    const creditsRemaining = Math.max(
+      0,
+      Math.max(0, sub.monthlyCredits - creditsUsed) + sub.extraCredits - activePending
+    );
 
     if (isAdmin) {
       return {
