@@ -8,6 +8,15 @@ import OfflinePage from "@/app/offline/page";
 import RouteError from "@/app/error";
 import AppRouteError from "@/app/(app)/error";
 import GlobalError from "@/app/global-error";
+import {
+  WAVE_COLS,
+  MAX_WAVE_VELOCITY,
+  FIXED_DT,
+  MAX_SUBSTEPS,
+  computeFixedSubsteps,
+  applyWaveImpulseToColumns,
+  stepWaveColumns,
+} from "@/components/errors/aquarium-canvas";
 
 function stripHydrationComments(html: string): string {
   return html.replace(/<!--\s*-->/g, "");
@@ -177,11 +186,12 @@ function run() {
     "Aquarium must enforce strictly 75%-filled equilibrium (25% top ratio)"
   );
   assert.ok(
-    canvasSrc.includes("Math.min(rawDt, 0.033)") &&
+    canvasSrc.includes("Math.min(safeRaw, MAX_FRAME_DT)") &&
+      canvasSrc.includes("computeFixedSubsteps(") &&
       canvasSrc.includes("document.hidden") &&
       canvasSrc.includes("ResizeObserver") &&
       canvasSrc.includes("prefers-reduced-motion"),
-    "Aquarium must clamp dt, pause on document.hidden, use ResizeObserver, and respect reduced motion"
+    "Aquarium must clamp dt via fixed-timestep helper, pause on document.hidden, use ResizeObserver, and respect reduced motion"
   );
   assert.ok(
     canvasSrc.includes('"koi"') &&
@@ -196,6 +206,93 @@ function run() {
     "Aquarium canvas must have zero external network URLs"
   );
   console.log("TEST [4. Aquarium physics & offline safety contracts] ... PASSED");
+
+  // 5. Wave numerical stability regression (30 FPS mobile, 250ms lag spikes, rapid surges, NaN recovery)
+  {
+    const height = 800;
+    const maxOffset = Math.max(8, height * 0.08);
+    const offsets = new Float32Array(WAVE_COLS);
+    const velocities = new Float32Array(WAVE_COLS);
+    const leftDeltas = new Float32Array(WAVE_COLS);
+    const rightDeltas = new Float32Array(WAVE_COLS);
+
+    // Seed worst-case alternating Nyquist sawtooth (+max / -max) + rapid impulses
+    for (let i = 0; i < WAVE_COLS; i++) {
+      offsets[i] = i % 2 === 0 ? maxOffset : -maxOffset;
+      velocities[i] = i % 2 === 0 ? MAX_WAVE_VELOCITY : -MAX_WAVE_VELOCITY;
+    }
+
+    // Check fixed-timestep capping under 30 FPS (0.032s) and severe lag spike (0.25s)
+    const lagStep = computeFixedSubsteps(0.25, 0);
+    assert.ok(
+      lagStep.steps <= MAX_SUBSTEPS,
+      `250ms lag spike must cap sub-steps at ${MAX_SUBSTEPS}, got ${lagStep.steps}`
+    );
+    assert.ok(lagStep.clampedDt <= 0.05, "Raw dt must clamp to <= 0.05s");
+
+    let acc = 0;
+    let simTime = 0;
+    for (let frame = 0; frame < 400; frame++) {
+      const frameDt = frame % 25 === 0 ? 0.25 : 0.032; // Mix 30 FPS mobile + 250ms lag hitches
+      const { steps, nextAccumulator } = computeFixedSubsteps(frameDt, acc);
+      acc = nextAccumulator;
+
+      if (frame < 40 && frame % 4 === 0) {
+        applyWaveImpulseToColumns(velocities, 180, 360, 100, 6); // Oversized splash clamped
+      }
+
+      for (let s = 0; s < steps; s++) {
+        simTime += FIXED_DT;
+        stepWaveColumns(offsets, velocities, leftDeltas, rightDeltas, {
+          height,
+          time: simTime,
+          passes: 2,
+          includeAmbient: false,
+        });
+      }
+
+      for (let i = 0; i < WAVE_COLS; i++) {
+        assert.ok(Number.isFinite(offsets[i]), `Offset[${i}] became non-finite at frame ${frame}`);
+        assert.ok(Number.isFinite(velocities[i]), `Velocity[${i}] became non-finite at frame ${frame}`);
+        assert.ok(Math.abs(offsets[i]) <= maxOffset + 1e-6, `Offset[${i}] exceeded bound`);
+        assert.ok(Math.abs(velocities[i]) <= MAX_WAVE_VELOCITY + 1e-6, `Velocity[${i}] exceeded bound`);
+      }
+    }
+
+    // After decay frames, energy must shrink drastically with no alternating +max/-max spikes
+    let maxAbsOffset = 0;
+    let maxNeighborDiff = 0;
+    for (let i = 0; i < WAVE_COLS; i++) {
+      maxAbsOffset = Math.max(maxAbsOffset, Math.abs(offsets[i]));
+      if (i > 0) {
+        maxNeighborDiff = Math.max(maxNeighborDiff, Math.abs(offsets[i] - offsets[i - 1]));
+      }
+    }
+    assert.ok(
+      maxAbsOffset < maxOffset * 0.15,
+      `Expected wave to decay toward rest, maxAbsOffset=${maxAbsOffset.toFixed(3)} vs maxOffset=${maxOffset}`
+    );
+    assert.ok(
+      maxNeighborDiff < maxOffset * 0.15,
+      `Expected smooth wave without sawtooth divergence, maxNeighborDiff=${maxNeighborDiff.toFixed(3)}`
+    );
+
+    // Corrupted NaN / Infinity recovery
+    offsets[10] = Number.NaN;
+    velocities[10] = Number.POSITIVE_INFINITY;
+    offsets[20] = Number.NEGATIVE_INFINITY;
+    velocities[20] = Number.NaN;
+    stepWaveColumns(offsets, velocities, leftDeltas, rightDeltas, {
+      height,
+      time: 1.0,
+      passes: 2,
+      includeAmbient: false,
+    });
+    for (let i = 0; i < WAVE_COLS; i++) {
+      assert.ok(Number.isFinite(offsets[i]) && Number.isFinite(velocities[i]), "NaN/Infinity must recover to finite values");
+    }
+  }
+  console.log("TEST [5. Aquarium wave stability, lag-spike capping & NaN recovery] ... PASSED");
 
   console.log("\n=== ALL AQUARIUM ERROR SHELL TESTS PASSED ===");
 }

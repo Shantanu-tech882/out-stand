@@ -100,13 +100,15 @@ export function AquariumErrorShell({
           position: "fixed",
           inset: 0,
           zIndex: 20,
+          boxSizing: "border-box",
           pointerEvents: "none",
           display: "flex",
           flexDirection: "column",
           alignItems: "center",
           justifyContent: "flex-start",
-          padding: "max(24px, env(safe-area-inset-top, 0px) + 16px) max(16px, env(safe-area-inset-right, 0px)) max(96px, env(safe-area-inset-bottom, 0px) + 84px) max(16px, env(safe-area-inset-left, 0px))",
+          padding: "max(24px, env(safe-area-inset-top, 0px) + 16px) max(16px, env(safe-area-inset-right, 0px)) max(112px, env(safe-area-inset-bottom, 0px) + 96px) max(16px, env(safe-area-inset-left, 0px))",
           overflowY: "auto",
+          overflowX: "hidden",
         }}
       >
         {cardHidden ? (
@@ -148,15 +150,18 @@ export function AquariumErrorShell({
             className="pointer-events-auto"
             style={{
               pointerEvents: "auto",
+              boxSizing: "border-box",
               width: "100%",
-              maxWidth: 480,
+              maxWidth: "min(480px, 100%)",
+              minWidth: 0,
               borderRadius: 20,
               backgroundColor: "rgba(13, 17, 23, 0.9)",
               border: "1px solid rgba(255, 255, 255, 0.14)",
               boxShadow:
                 "0 24px 60px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(99, 102, 241, 0.12)",
-              padding: "22px 24px",
+              padding: "20px 20px",
               textAlign: "left",
+              overflowWrap: "anywhere",
             }}
           >
             {/* Brand + Status + Hide/Play toggle */}
@@ -238,7 +243,7 @@ export function AquariumErrorShell({
             <h1
               style={{
                 margin: "0 0 8px",
-                fontSize: 22,
+                fontSize: "clamp(19px, 5.2vw, 22px)",
                 lineHeight: 1.25,
                 fontWeight: 700,
                 color: "#ffffff",

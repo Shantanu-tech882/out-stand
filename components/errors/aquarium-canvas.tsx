@@ -121,12 +121,175 @@ interface ThemePalette {
   glassRim: string;
 }
 
-const WATER_TOP_RATIO = 0.25; // Strictly 75% water volume below, 25% air above
-const WAVE_COLS = 144;
-const SPRING_TENSION = 0.028;
-const SPRING_DAMPING = 0.022;
-const WAVE_SPREAD = 0.24;
-const WAVE_PASSES = 8;
+export const WATER_TOP_RATIO = 0.25; // Strictly 75% water volume below, 25% air above
+export const WAVE_COLS = 144;
+export const FIXED_DT = 1 / 60;
+export const MAX_FRAME_DT = 0.05; // Clamp raw frame delta so lag spikes never blow up integration
+export const MAX_SUBSTEPS = 2; // Cap physics sub-steps per rendered frame on mobile/laggy frames
+export const SPRING_TENSION = 0.025;
+export const SPRING_DAMPING = 0.045;
+export const WAVE_SPREAD = 0.08; // Strictly < 0.25 so Nyquist alternating modes monotonically contract
+export const WAVE_PASSES = 4;
+export const MAX_WAVE_VELOCITY = 9;
+export const MAX_WAVE_IMPULSE = 6;
+
+export interface WaveStepOptions {
+  height: number;
+  time: number;
+  passes?: number;
+  includeAmbient?: boolean;
+}
+
+/**
+ * Computes fixed-timestep sub-steps from a raw frame delta (seconds) so 30 FPS
+ * mobile pacing and tab/GC pauses never inject large unstable Euler steps.
+ */
+export function computeFixedSubsteps(
+  rawDtSeconds: number,
+  accumulatorSeconds: number
+): { steps: number; nextAccumulator: number; clampedDt: number } {
+  const safeRaw =
+    Number.isFinite(rawDtSeconds) && rawDtSeconds > 0 ? rawDtSeconds : FIXED_DT;
+  const clampedDt = Math.min(safeRaw, MAX_FRAME_DT);
+  const safeAcc =
+    Number.isFinite(accumulatorSeconds) && accumulatorSeconds > 0
+      ? accumulatorSeconds
+      : 0;
+  let nextAccumulator = Math.min(safeAcc + clampedDt, FIXED_DT * MAX_SUBSTEPS);
+  let steps = 0;
+  while (nextAccumulator >= FIXED_DT && steps < MAX_SUBSTEPS) {
+    nextAccumulator -= FIXED_DT;
+    steps++;
+  }
+  return { steps, nextAccumulator, clampedDt };
+}
+
+/**
+ * Applies a finite, bounded impulse across nearby wave columns.
+ */
+export function applyWaveImpulseToColumns(
+  velocities: Float32Array,
+  xPx: number,
+  width: number,
+  velocity: number,
+  radiusCols = 4
+): void {
+  if (
+    !Number.isFinite(xPx) ||
+    !Number.isFinite(width) ||
+    width <= 0 ||
+    !Number.isFinite(velocity)
+  ) {
+    return;
+  }
+  const safeImpulse = clamp(velocity, -MAX_WAVE_IMPULSE, MAX_WAVE_IMPULSE);
+  const cols = velocities.length;
+  const col = clamp(Math.round((xPx / width) * (cols - 1)), 0, cols - 1);
+  for (let i = -radiusCols; i <= radiusCols; i++) {
+    const idx = col + i;
+    if (idx >= 0 && idx < cols) {
+      const weight = Math.cos((i / (radiusCols + 1)) * (Math.PI * 0.5));
+      const baseVel = Number.isFinite(velocities[idx]) ? velocities[idx] : 0;
+      velocities[idx] = clamp(
+        baseVel + safeImpulse * weight,
+        -MAX_WAVE_VELOCITY,
+        MAX_WAVE_VELOCITY
+      );
+    }
+  }
+}
+
+/**
+ * Unconditionally stable single fixed-timestep (FIXED_DT = 1/60s) shallow-water
+ * wave integration step using symplectic Euler, conservative synchronous spread,
+ * height/velocity clamping, NaN/Infinity recovery, and volume conservation.
+ */
+export function stepWaveColumns(
+  offsets: Float32Array,
+  velocities: Float32Array,
+  leftDeltas: Float32Array,
+  rightDeltas: Float32Array,
+  options: WaveStepOptions
+): void {
+  const cols = offsets.length;
+  const safeHeight =
+    Number.isFinite(options.height) && options.height > 0 ? options.height : 600;
+  const maxOffset = Math.max(8, safeHeight * 0.08);
+  const safeTime = Number.isFinite(options.time) ? options.time : 0;
+  const passes = clamp(
+    Math.floor(options.passes ?? WAVE_PASSES),
+    1,
+    WAVE_PASSES
+  );
+  const includeAmbient = options.includeAmbient !== false;
+
+  // 1. Finite guard + symplectic Euler restoring spring & damping (fixed dtScale = 1)
+  for (let i = 0; i < cols; i++) {
+    if (!Number.isFinite(offsets[i]) || !Number.isFinite(velocities[i])) {
+      offsets[i] = 0;
+      velocities[i] = 0;
+    }
+
+    const ambientForce = includeAmbient
+      ? Math.sin(safeTime * 1.3 + i * 0.14) * 0.012 +
+        Math.cos(safeTime * 2.1 - i * 0.09) * 0.007
+      : 0;
+
+    const accel =
+      -SPRING_TENSION * offsets[i] -
+      SPRING_DAMPING * velocities[i] +
+      ambientForce;
+    velocities[i] = clamp(
+      velocities[i] + accel,
+      -MAX_WAVE_VELOCITY,
+      MAX_WAVE_VELOCITY
+    );
+    offsets[i] = clamp(offsets[i] + velocities[i], -maxOffset, maxOffset);
+  }
+
+  // 2. Conservative synchronous neighbor diffusion (no dtScale double-amplification)
+  for (let pass = 0; pass < passes; pass++) {
+    for (let i = 0; i < cols; i++) {
+      leftDeltas[i] =
+        i > 0 ? WAVE_SPREAD * (offsets[i] - offsets[i - 1]) : 0;
+      rightDeltas[i] =
+        i < cols - 1 ? WAVE_SPREAD * (offsets[i] - offsets[i + 1]) : 0;
+    }
+    for (let i = 0; i < cols; i++) {
+      if (i > 0) {
+        velocities[i - 1] = clamp(
+          velocities[i - 1] + leftDeltas[i],
+          -MAX_WAVE_VELOCITY,
+          MAX_WAVE_VELOCITY
+        );
+        offsets[i - 1] = clamp(offsets[i - 1] + leftDeltas[i], -maxOffset, maxOffset);
+      }
+      if (i < cols - 1) {
+        velocities[i + 1] = clamp(
+          velocities[i + 1] + rightDeltas[i],
+          -MAX_WAVE_VELOCITY,
+          MAX_WAVE_VELOCITY
+        );
+        offsets[i + 1] = clamp(offsets[i + 1] + rightDeltas[i], -maxOffset, maxOffset);
+      }
+    }
+  }
+
+  // 3. Volume conservation + final NaN/Infinity guard
+  let sumOffset = 0;
+  for (let i = 0; i < cols; i++) {
+    if (!Number.isFinite(offsets[i]) || !Number.isFinite(velocities[i])) {
+      offsets[i] = 0;
+      velocities[i] = 0;
+    }
+    sumOffset += offsets[i];
+  }
+  const meanOffset = Number.isFinite(sumOffset) ? sumOffset / cols : 0;
+  for (let i = 0; i < cols; i++) {
+    offsets[i] = clamp(offsets[i] - meanOffset, -maxOffset, maxOffset);
+    velocities[i] = clamp(velocities[i], -MAX_WAVE_VELOCITY, MAX_WAVE_VELOCITY);
+  }
+}
 
 const PALETTES: Record<AquariumLightingMode, ThemePalette> = {
   midnight: {
@@ -1096,18 +1259,7 @@ function applyWaveSplash(
   dropletCount = 5
 ) {
   if (sim.width <= 0 || sim.height <= 0) return;
-  const col = clamp(
-    Math.round((xPx / sim.width) * (WAVE_COLS - 1)),
-    0,
-    WAVE_COLS - 1
-  );
-  for (let i = -radiusCols; i <= radiusCols; i++) {
-    const idx = col + i;
-    if (idx >= 0 && idx < WAVE_COLS) {
-      const weight = Math.cos((i / (radiusCols + 1)) * (Math.PI * 0.5));
-      sim.velocities[idx] += velocity * weight;
-    }
-  }
+  applyWaveImpulseToColumns(sim.velocities, xPx, sim.width, velocity, radiusCols);
 
   if (sim.reducedMotion || dropletCount <= 0) return;
   const surfaceY = sampleSurfaceY(
@@ -1123,7 +1275,7 @@ function applyWaveSplash(
       x: xPx + (Math.random() - 0.5) * 14,
       y: surfaceY - 2,
       vx: spread,
-      vy: -Math.abs(velocity) * (10 + Math.random() * 14) - 45,
+      vy: -Math.abs(clamp(velocity, -MAX_WAVE_IMPULSE, MAX_WAVE_IMPULSE)) * (10 + Math.random() * 14) - 45,
       radius: 1.5 + Math.random() * 2.1,
       alpha: 0.9,
     });
@@ -1134,9 +1286,14 @@ function applyWaveSurge(sim: AquariumSimState) {
   if (sim.width <= 0) return;
   for (let i = 0; i < WAVE_COLS; i++) {
     const t = i / (WAVE_COLS - 1);
-    sim.velocities[i] += Math.sin(t * Math.PI * 2.5) * 5.2;
+    const baseVel = Number.isFinite(sim.velocities[i]) ? sim.velocities[i] : 0;
+    sim.velocities[i] = clamp(
+      baseVel + Math.sin(t * Math.PI * 2.5) * 3.2,
+      -MAX_WAVE_VELOCITY,
+      MAX_WAVE_VELOCITY
+    );
   }
-  applyWaveSplash(sim, sim.width * 0.14, 7.5, 6, 8);
+  applyWaveSplash(sim, sim.width * 0.14, 4.5, 6, 8);
 }
 
 function dropFoodPelletBurst(sim: AquariumSimState, xPx: number, yPx: number) {
@@ -1272,6 +1429,7 @@ export function AquariumCanvas({
     let rafId = 0;
     let lastTimestamp = 0;
     let lastRenderTimestamp = 0;
+    let physicsAccumulator = 0;
 
     // Use opaque 2D context to skip alpha compositing overhead on mobile GPUs
     sim.ctx = canvas.getContext("2d", { alpha: false }) || canvas.getContext("2d");
@@ -1366,51 +1524,21 @@ export function AquariumCanvas({
       if (w <= 0 || h <= 0) return;
 
       const baseSurfaceY = h * WATER_TOP_RATIO;
-      const dtScale = dt * 60;
       sim.time += dt;
 
-      // 1. Ambient breeze micro-undulation + 1D shallow-water wave integration
-      for (let i = 0; i < WAVE_COLS; i++) {
-        const ambientForce =
-          Math.sin(sim.time * 1.3 + i * 0.14) * 0.012 +
-          Math.cos(sim.time * 2.1 - i * 0.09) * 0.007;
-        const accel =
-          -SPRING_TENSION * sim.offsets[i] -
-          SPRING_DAMPING * sim.velocities[i] +
-          ambientForce;
-        sim.velocities[i] += accel * dtScale;
-        sim.offsets[i] += sim.velocities[i] * dtScale;
-      }
-
-      const activeWavePasses = sim.isCompact ? 3 : WAVE_PASSES;
-      for (let pass = 0; pass < activeWavePasses; pass++) {
-        for (let i = 0; i < WAVE_COLS; i++) {
-          if (i > 0) {
-            sim.leftDeltas[i] = WAVE_SPREAD * (sim.offsets[i] - sim.offsets[i - 1]);
-            sim.velocities[i - 1] += sim.leftDeltas[i] * dtScale;
-          }
-          if (i < WAVE_COLS - 1) {
-            sim.rightDeltas[i] =
-              WAVE_SPREAD * (sim.offsets[i] - sim.offsets[i + 1]);
-            sim.velocities[i + 1] += sim.rightDeltas[i] * dtScale;
-          }
+      // 1. Stabilized fixed-timestep 1D shallow-water wave integration
+      const activeWavePasses = sim.isCompact ? 2 : WAVE_PASSES;
+      stepWaveColumns(
+        sim.offsets,
+        sim.velocities,
+        sim.leftDeltas,
+        sim.rightDeltas,
+        {
+          height: h,
+          time: sim.time,
+          passes: activeWavePasses,
         }
-        for (let i = 0; i < WAVE_COLS; i++) {
-          if (i > 0) sim.offsets[i - 1] += sim.leftDeltas[i];
-          if (i < WAVE_COLS - 1) sim.offsets[i + 1] += sim.rightDeltas[i];
-        }
-      }
-
-      // Volume conservation: subtract mean column offset so equilibrium stays strictly at 75% filled
-      let sumOffset = 0;
-      for (let i = 0; i < WAVE_COLS; i++) {
-        sim.offsets[i] = clamp(sim.offsets[i], -h * 0.08, h * 0.08);
-        sumOffset += sim.offsets[i];
-      }
-      const meanOffset = sumOffset / WAVE_COLS;
-      for (let i = 0; i < WAVE_COLS; i++) {
-        sim.offsets[i] -= meanOffset;
-      }
+      );
 
       // 2. Splash droplets in top 25% air space
       for (let i = sim.droplets.length - 1; i >= 0; i--) {
@@ -2010,11 +2138,17 @@ export function AquariumCanvas({
         lastTimestamp = timestamp;
         lastRenderTimestamp = timestamp;
 
-        const dt = Math.min(rawDt, 0.033);
         const instantFps = 1 / rawDt;
         sim.fpsSmooth = lerp(sim.fpsSmooth, clamp(instantFps, 1, 120), 0.12);
 
-        updateSimulation(dt);
+        const { steps, nextAccumulator } = computeFixedSubsteps(
+          rawDt,
+          physicsAccumulator
+        );
+        physicsAccumulator = nextAccumulator;
+        for (let s = 0; s < steps; s++) {
+          updateSimulation(FIXED_DT);
+        }
         renderFrame();
       } catch {
         // Defensive frame guard: never propagate canvas exceptions
@@ -2042,6 +2176,7 @@ export function AquariumCanvas({
       if (!document.hidden && !rafId) {
         lastTimestamp = 0;
         lastRenderTimestamp = 0;
+        physicsAccumulator = 0;
         rafId = window.requestAnimationFrame(tick);
       }
     };
@@ -2186,7 +2321,9 @@ export function AquariumCanvas({
           style={{
             position: "fixed",
             bottom: "max(76px, calc(64px + env(safe-area-inset-bottom, 0px)))",
-            right: "max(16px, env(safe-area-inset-right, 0px))",
+            right: "max(12px, env(safe-area-inset-right, 0px))",
+            maxWidth: "calc(100vw - 24px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px))",
+            boxSizing: "border-box",
             zIndex: 30,
             pointerEvents: "none",
             backgroundColor: "rgba(13, 17, 23, 0.9)",
@@ -2213,15 +2350,16 @@ export function AquariumCanvas({
         className="pointer-events-auto"
         style={{
           position: "fixed",
-          bottom: "max(16px, env(safe-area-inset-bottom, 0px))",
-          right: "max(16px, env(safe-area-inset-right, 0px))",
+          bottom: "max(12px, env(safe-area-inset-bottom, 0px))",
+          right: "max(12px, env(safe-area-inset-right, 0px))",
           zIndex: 30,
+          boxSizing: "border-box",
           display: "flex",
           flexWrap: "wrap",
           alignItems: "center",
           justifyContent: "flex-end",
           gap: 6,
-          maxWidth: "calc(100vw - 32px)",
+          maxWidth: "calc(100vw - 24px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px))",
           padding: "6px 8px",
           borderRadius: 14,
           backgroundColor: "rgba(13, 17, 23, 0.9)",
@@ -2233,6 +2371,8 @@ export function AquariumCanvas({
         <div
           style={{
             display: "inline-flex",
+            flexWrap: "wrap",
+            maxWidth: "100%",
             borderRadius: 9,
             backgroundColor: "rgba(255, 255, 255, 0.05)",
             padding: 2,
