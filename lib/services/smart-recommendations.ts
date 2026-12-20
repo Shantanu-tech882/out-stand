@@ -5,7 +5,10 @@
  * Detects upcoming exams, pending spaced repetition reviews, and low-confidence topics.
  */
 
-import { prisma } from "@/lib/db/prisma";
+import {
+  getRequestSubjectsWithTopics,
+  type RequestSubjectWithTopics,
+} from "@/lib/services/request-cache";
 import { formatAcademicName } from "@/lib/utils";
 
 export interface SmartRecommendation {
@@ -18,32 +21,43 @@ export interface SmartRecommendation {
   priority: "HIGH" | "MEDIUM" | "LOW";
 }
 
-export async function generateSmartRecommendations(userId: string): Promise<SmartRecommendation[]> {
+export async function generateSmartRecommendations(
+  userId: string,
+  preloadedSubjects?: RequestSubjectWithTopics[]
+): Promise<SmartRecommendation[]> {
   const recommendations: SmartRecommendation[] = [];
   const now = new Date();
 
-  // Parallelize database queries for exam proximity, pending reviews, and weak topics
-  const [upcomingSubjects, pendingReviews, weakTopics] = await Promise.all([
-    prisma.subject.findMany({
-      where: { userId },
-      orderBy: { examDate: "asc" },
-      include: { topics: true },
-    }),
-    prisma.topic.count({
-      where: {
-        subject: { userId },
-        nextReviewAt: { lte: now },
-      },
-    }),
-    prisma.topic.findMany({
-      where: {
-        subject: { userId },
-        confidence: { lte: 2 },
-      },
-      include: { subject: true },
-      take: 1,
-    }),
-  ]);
+  // Derive exam proximity, pending reviews, and weak topics from a single subject+topics load
+  const upcomingSubjects = preloadedSubjects
+    ? preloadedSubjects
+    : await getRequestSubjectsWithTopics(userId);
+
+  let pendingReviews = 0;
+  let weakTopic: {
+    id: string;
+    subjectId: string;
+    name: string;
+    confidence: number;
+    subjectName: string;
+  } | null = null;
+
+  for (const subject of upcomingSubjects) {
+    for (const topic of subject.topics) {
+      if (topic.nextReviewAt && topic.nextReviewAt.getTime() <= now.getTime()) {
+        pendingReviews++;
+      }
+      if (!weakTopic && topic.confidence <= 2) {
+        weakTopic = {
+          id: topic.id,
+          subjectId: topic.subjectId,
+          name: topic.name,
+          confidence: topic.confidence,
+          subjectName: subject.name,
+        };
+      }
+    }
+  }
 
   // 1. Exam Proximity Check
   for (const subject of upcomingSubjects) {
@@ -91,17 +105,16 @@ export async function generateSmartRecommendations(userId: string): Promise<Smar
   }
 
   // 3. Lowest Confidence Topic
-  if (weakTopics.length > 0) {
-    const weak = weakTopics[0];
-    const formattedTopic = formatAcademicName(weak.name);
-    const formattedSubject = formatAcademicName(weak.subject.name);
+  if (weakTopic) {
+    const formattedTopic = formatAcademicName(weakTopic.name);
+    const formattedSubject = formatAcademicName(weakTopic.subjectName);
     recommendations.push({
-      id: `weak-${weak.id}`,
+      id: `weak-${weakTopic.id}`,
       type: "WEAK_TOPIC",
       title: `Low Confidence Topic: "${formattedTopic}"`,
-      description: `Current confidence level is ${weak.confidence}/5 in ${formattedSubject}. Target a focused review session.`,
+      description: `Current confidence level is ${weakTopic.confidence}/5 in ${formattedSubject}. Target a focused review session.`,
       actionText: "Open AI Tutor",
-      actionHref: `/tutor?subjectId=${weak.subjectId}&topicId=${weak.id}`,
+      actionHref: `/tutor?subjectId=${weakTopic.subjectId}&topicId=${weakTopic.id}`,
       priority: "MEDIUM",
     });
   }

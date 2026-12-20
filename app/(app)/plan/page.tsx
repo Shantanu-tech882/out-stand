@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { getAuthenticatedUser } from "@/lib/firebase/auth-helper";
 import { prisma } from "@/lib/prisma";
+import { getRequestSubjectsWithTopics } from "@/lib/services/request-cache";
 import { PlanClient } from "./plan-client";
 import {
   buildActiveSubjectTaskIndex,
@@ -61,15 +62,7 @@ export default async function PlanPage() {
           },
         },
       }),
-      prisma.subject.findMany({
-        where: { userId: user.id },
-        include: {
-          topics: {
-            orderBy: { createdAt: "asc" },
-          },
-        },
-        orderBy: { examDate: "asc" },
-      }),
+      getRequestSubjectsWithTopics(user.id),
       prisma.studyPreference.findUnique({
         where: { userId: user.id },
       }),

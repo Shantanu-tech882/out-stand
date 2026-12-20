@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { getAuthenticatedUser } from "@/lib/firebase/auth-helper";
-import { prisma } from "@/lib/prisma";
+import { getRequestSubjectsWithTopics } from "@/lib/services/request-cache";
 import { SubjectsClient } from "./subjects-client";
 
 export default async function SubjectsPage() {
@@ -13,11 +13,7 @@ export default async function SubjectsPage() {
     topics: Array<{ id: string; status: string; confidence: number }>;
   }> = [];
   try {
-    const dbSubjects = await prisma.subject.findMany({
-      where: { userId: user.id },
-      include: { topics: true },
-      orderBy: { examDate: "asc" },
-    });
+    const dbSubjects = await getRequestSubjectsWithTopics(user.id);
     subjects = dbSubjects.map((subject) => ({
       id: subject.id,
       name: subject.name,

@@ -11,7 +11,10 @@ import { usePathname } from "next/navigation";
 import { Sidebar } from "@/components/layout/sidebar";
 import { MobileNav } from "@/components/layout/mobile-nav";
 import { TopBar } from "@/components/layout/top-bar";
-import { UserDataProvider } from "@/components/providers/user-data-provider";
+import {
+  UserDataProvider,
+  type InitialUserData,
+} from "@/components/providers/user-data-provider";
 
 const SIDEBAR_STORAGE_KEY = "smartstudy_desktop_sidebar_open";
 const DESKTOP_MEDIA_QUERY = "(min-width: 1024px)";
@@ -38,9 +41,10 @@ export function useAppLayout() {
 
 interface AppShellProps {
   children: React.ReactNode;
+  initialUserData?: InitialUserData;
 }
 
-export function AppShell({ children }: AppShellProps) {
+export function AppShell({ children, initialUserData }: AppShellProps) {
   const pathname = usePathname();
   const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
@@ -124,7 +128,7 @@ export function AppShell({ children }: AppShellProps) {
   }, []);
 
   return (
-    <UserDataProvider>
+    <UserDataProvider initialData={initialUserData}>
       <AppLayoutContext.Provider
         value={{
           desktopSidebarOpen,

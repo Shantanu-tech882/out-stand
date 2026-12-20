@@ -1,11 +1,12 @@
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { getAuthenticatedUser } from "@/lib/firebase/auth-helper";
-import {
-  getUserSubscription,
-  toClientSubscriptionDTO,
-} from "@/lib/ai/subscription-engine";
+import { toClientSubscriptionDTO } from "@/lib/ai/subscription-engine";
 import { listUserTutorSessions } from "@/lib/ai/tutor-sessions";
+import {
+  getRequestSubjectsWithTopics,
+  getRequestUserSubscription,
+} from "@/lib/services/request-cache";
 import { TutorClient } from "./tutor-client";
 
 export default async function TutorPage() {
@@ -15,20 +16,12 @@ export default async function TutorPage() {
     redirect("/login");
   }
 
-  const [subjects, subscription, initialSessions] = await Promise.all([
-    prisma.subject
-      .findMany({
-        where: { userId: user.id },
-        include: { topics: true },
-        orderBy: { name: "asc" },
-      })
-      .catch((err) => {
-        console.warn("[Tutor] Non-fatal error loading subjects:", err);
-        return [];
-      }),
-    getUserSubscription(user.id, user.email, {
-      isEmailVerified: user.emailVerified,
-    }).catch((err) => {
+  const [rawSubjects, subscription, initialSessions] = await Promise.all([
+    getRequestSubjectsWithTopics(user.id).catch((err) => {
+      console.warn("[Tutor] Non-fatal error loading subjects:", err);
+      return [];
+    }),
+    getRequestUserSubscription(user.id, user.email, user.emailVerified).catch((err) => {
       console.warn("[Tutor] Non-fatal error loading subscription:", err);
       return {
         tier: "FREE" as const,
@@ -50,6 +43,8 @@ export default async function TutorPage() {
       return [];
     }),
   ]);
+
+  const subjects = [...rawSubjects].sort((a, b) => a.name.localeCompare(b.name));
 
   return (
     <TutorClient

@@ -157,7 +157,7 @@ export function TopBar() {
 
   return (
     <>
-      <header className="sticky top-0 z-30 w-full min-h-[4rem] lg:min-h-[5rem] safe-header-px bg-background/90 backdrop-blur-sm border-b border-border/40 flex items-center justify-between gap-2">
+      <header className="sticky top-0 z-30 w-full min-h-[4rem] lg:min-h-[5rem] safe-header-px bg-background/95 md:bg-background/90 md:backdrop-blur-sm border-b border-border/40 flex items-center justify-between gap-2">
         {/* Left: Unified Hamburger Menu + Conditional Compact Brand Mark */}
         <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
           <button

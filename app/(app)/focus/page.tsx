@@ -34,7 +34,7 @@ export default async function FocusPage({ searchParams }: FocusPageProps) {
     }),
     prisma.studyTask.findMany({
       where: {
-        plan: { userId: user.id },
+        plan: { userId: user.id, isActive: true },
         completed: false,
       },
       orderBy: { date: "asc" },

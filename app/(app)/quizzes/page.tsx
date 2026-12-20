@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { getAuthenticatedUser } from "@/lib/firebase/auth-helper";
 import { prisma } from "@/lib/prisma";
+import { getRequestSubjectsWithTopics } from "@/lib/services/request-cache";
 import { QuizzesClient } from "./quizzes-client";
 
 export default async function QuizzesPage() {
@@ -15,12 +16,27 @@ export default async function QuizzesPage() {
   let notes: any[] = [];
 
   try {
-    [quizzes, subjects, notes] = await Promise.all([
+    const [loadedQuizzes, loadedSubjects, loadedNotes] = await Promise.all([
       prisma.quiz.findMany({
         where: { userId: user.id },
         include: {
-          questions: true,
+          questions: {
+            select: {
+              id: true,
+              question: true,
+              type: true,
+              options: true,
+              answer: true,
+              explanation: true,
+            },
+          },
           attempts: {
+            select: {
+              id: true,
+              score: true,
+              totalQuestions: true,
+              createdAt: true,
+            },
             orderBy: { createdAt: "desc" },
             take: 1,
           },
@@ -28,11 +44,7 @@ export default async function QuizzesPage() {
         orderBy: { createdAt: "desc" },
         take: 50,
       }),
-      prisma.subject.findMany({
-        where: { userId: user.id },
-        include: { topics: true },
-        orderBy: { name: "asc" },
-      }),
+      getRequestSubjectsWithTopics(user.id),
       prisma.note.findMany({
         where: { userId: user.id },
         select: { id: true, title: true },
@@ -40,6 +52,9 @@ export default async function QuizzesPage() {
         take: 100,
       }),
     ]);
+    quizzes = loadedQuizzes;
+    subjects = [...loadedSubjects].sort((a, b) => a.name.localeCompare(b.name));
+    notes = loadedNotes;
   } catch (err) {
     console.warn("QuizzesPage: Parallel query failed:", err);
   }

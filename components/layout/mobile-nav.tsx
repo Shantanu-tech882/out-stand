@@ -42,7 +42,7 @@ export function MobileNav() {
       {/* Backdrop */}
       {isMoreOpen && (
         <div
-          className="fixed inset-0 bg-black/60 backdrop-blur-sm z-40 transition-opacity"
+          className="fixed inset-0 bg-black/70 z-40 transition-opacity"
           onClick={() => setIsMoreOpen(false)}
           aria-hidden="true"
         />
@@ -152,7 +152,7 @@ export function MobileNav() {
           "md:hidden fixed bottom-0 left-0 w-full z-50",
           "flex justify-around items-center gap-1",
           "pt-1.5",
-          "bg-muted/95 backdrop-blur-md border-t border-border",
+          "bg-muted border-t border-border",
           "shadow-lg dark:shadow-none"
         )}
         style={{

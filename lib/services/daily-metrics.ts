@@ -10,6 +10,10 @@ import {
   buildActiveSubjectTaskIndex,
   isStudyTaskLinkedToActiveSubject,
 } from "@/lib/study/study-task-cleanup";
+import {
+  getRequestSubjectsWithTopics,
+  type RequestSubjectWithTopics,
+} from "@/lib/services/request-cache";
 
 export interface DailyMetricsResult {
   profileName: string;
@@ -61,21 +65,29 @@ export interface DailyMetricsResult {
   completedTopicsCount: number;
 }
 
+export interface DailyMetricsOptions {
+  preloadedSubjects?: RequestSubjectWithTopics[];
+}
+
 export async function calculateDailyMetrics(
-  userId: string
+  userId: string,
+  options?: DailyMetricsOptions
 ): Promise<DailyMetricsResult> {
+  // Bound streak history lookup to the last 365 days while preserving exact recent streaks
+  const streakCutoff = new Date(Date.now() - 365 * 86400000);
+
   // Parallelize all independent database queries across profile, subjects, active plan, and streak tasks
   const [profile, subjects, activePlan, completedTaskDates] = await Promise.all([
     prisma.profile.findUnique({
       where: { userId },
-    }),
-    prisma.subject.findMany({
-      where: { userId },
-      include: {
-        topics: { orderBy: { createdAt: "asc" } },
+      select: {
+        name: true,
+        onboardingCompleted: true,
       },
-      orderBy: { examDate: "asc" },
     }),
+    options?.preloadedSubjects
+      ? Promise.resolve(options.preloadedSubjects)
+      : getRequestSubjectsWithTopics(userId),
     prisma.studyPlan.findFirst({
       where: { userId, isActive: true },
       include: {
@@ -86,6 +98,10 @@ export async function calculateDailyMetrics(
       where: {
         plan: { userId },
         completed: true,
+        OR: [
+          { completedAt: { gte: streakCutoff } },
+          { completedAt: null, date: { gte: streakCutoff } },
+        ],
       },
       select: {
         date: true,

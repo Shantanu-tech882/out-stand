@@ -34,6 +34,14 @@ interface UserProfile {
   email?: string | null;
 }
 
+export interface InitialUserData {
+  userId?: string;
+  subscription?: UserEntitlementStatus | null;
+  profile?: UserProfile | null;
+  subjects?: any[];
+  models?: AIModelDefinition[];
+}
+
 interface UserDataContextType {
   subscription: UserEntitlementStatus | null;
   profile: UserProfile | null;
@@ -113,14 +121,83 @@ async function fetchDeduplicated<T>(
   return promise as Promise<T>;
 }
 
-export function UserDataProvider({ children }: { children: ReactNode }) {
-  const [subscription, setSubscription] = useState<UserEntitlementStatus | null>(null);
-  const [profile, setProfile] = useState<UserProfile | null>(null);
-  const [subjects, setSubjects] = useState<any[]>([]);
-  const [models, setModels] = useState<AIModelDefinition[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [userKey, setUserKey] = useState<string>("__default__");
-  const activeUserKeyRef = useRef<string>("__default__");
+export function UserDataProvider({
+  children,
+  initialData,
+}: {
+  children: ReactNode;
+  initialData?: InitialUserData;
+}) {
+  const hasInitialSubscription = Boolean(initialData?.subscription);
+  const hasInitialModels = Array.isArray(initialData?.models);
+  const hasInitialProfile = Boolean(initialData?.profile);
+  const hasInitialSubjects = Array.isArray(initialData?.subjects);
+  const initialUserKey = initialData?.userId || "__default__";
+
+  const [subscription, setSubscription] = useState<UserEntitlementStatus | null>(
+    initialData?.subscription ?? null
+  );
+  const [profile, setProfile] = useState<UserProfile | null>(
+    initialData?.profile ?? null
+  );
+  const [subjects, setSubjects] = useState<any[]>(
+    initialData?.subjects ?? []
+  );
+  const [models, setModels] = useState<AIModelDefinition[]>(
+    initialData?.models ?? []
+  );
+  const [isLoading, setIsLoading] = useState(
+    !(hasInitialSubscription && hasInitialModels)
+  );
+  const [userKey, setUserKey] = useState<string>(initialUserKey);
+  const activeUserKeyRef = useRef<string>(initialUserKey);
+  const hydratedKeysRef = useRef<{
+    userKey: string;
+    subscriptionAndModels: boolean;
+    profile: boolean;
+    subjects: boolean;
+  }>({
+    userKey: initialUserKey,
+    subscriptionAndModels: hasInitialSubscription && hasInitialModels,
+    profile: hasInitialProfile,
+    subjects: hasInitialSubjects,
+  });
+
+  // Keep client-side cache primed with server-hydrated data for immediate reuse
+  useEffect(() => {
+    if (!initialData?.userId) return;
+    const now = Date.now();
+    if (initialData.subscription && Array.isArray(initialData.models)) {
+      dataCache.set(
+        getScopedCacheKey(initialData.userId, "/api/user/subscription"),
+        {
+          data: {
+            subscription: initialData.subscription,
+            models: initialData.models,
+          },
+          timestamp: now,
+        }
+      );
+    }
+    if (initialData.profile) {
+      dataCache.set(
+        getScopedCacheKey(initialData.userId, "/api/onboarding"),
+        {
+          data: { profile: initialData.profile },
+          timestamp: now,
+        }
+      );
+    }
+    if (Array.isArray(initialData.subjects)) {
+      dataCache.set(
+        getScopedCacheKey(initialData.userId, "/api/subjects"),
+        {
+          data: initialData.subjects,
+          timestamp: now,
+        }
+      );
+    }
+  }, [initialData]);
 
   const fetchSubscriptionAndModels = useCallback(
     async (force = false, targetKey = activeUserKeyRef.current) => {
@@ -176,17 +253,28 @@ export function UserDataProvider({ children }: { children: ReactNode }) {
     if (isFirebaseClientConfigured()) {
       try {
         const auth = getFirebaseAuth();
-        const resolveKey = (uid?: string | null) => uid || "__anonymous__";
+        const resolveKey = (uid?: string | null) =>
+          uid || initialData?.userId || "__anonymous__";
         const initialKey = resolveKey(auth.currentUser?.uid);
-        activeUserKeyRef.current = initialKey;
-        setUserKey(initialKey);
+        if (initialKey !== activeUserKeyRef.current) {
+          activeUserKeyRef.current = initialKey;
+          setUserKey(initialKey);
+        }
 
         unsubscribeAuth = onAuthStateChanged(auth, (fbUser) => {
-          const nextKey = resolveKey(fbUser?.uid);
+          // Avoid wiping server-hydrated state before Firebase client finishes session restore
+          if (!fbUser && initialData?.userId) return;
+          const nextKey = fbUser?.uid || "__anonymous__";
           if (nextKey !== activeUserKeyRef.current) {
             dataCache.clear();
             inFlightRequests.clear();
             activeUserKeyRef.current = nextKey;
+            hydratedKeysRef.current = {
+              userKey: nextKey,
+              subscriptionAndModels: false,
+              profile: false,
+              subjects: false,
+            };
             setUserKey(nextKey);
             handleCacheCleared();
           }
@@ -200,16 +288,38 @@ export function UserDataProvider({ children }: { children: ReactNode }) {
       window.removeEventListener(USER_DATA_CACHE_CLEARED_EVENT, handleCacheCleared);
       if (unsubscribeAuth) unsubscribeAuth();
     };
-  }, []);
+  }, [initialData?.userId]);
 
   useEffect(() => {
+    const hydrated =
+      hydratedKeysRef.current.userKey === userKey
+        ? hydratedKeysRef.current
+        : {
+            userKey,
+            subscriptionAndModels: false,
+            profile: false,
+            subjects: false,
+          };
+
+    const tasks: Array<Promise<void>> = [];
+    if (!hydrated.subscriptionAndModels) {
+      tasks.push(fetchSubscriptionAndModels(false, userKey));
+    }
+    if (!hydrated.profile) {
+      tasks.push(fetchProfile(false, userKey));
+    }
+    if (!hydrated.subjects) {
+      tasks.push(fetchSubjects(false, userKey));
+    }
+
+    if (tasks.length === 0) {
+      setIsLoading(false);
+      return;
+    }
+
     let isMounted = true;
     setIsLoading(true);
-    Promise.all([
-      fetchSubscriptionAndModels(false, userKey),
-      fetchProfile(false, userKey),
-      fetchSubjects(false, userKey),
-    ]).finally(() => {
+    Promise.all(tasks).finally(() => {
       if (isMounted) setIsLoading(false);
     });
 

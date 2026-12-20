@@ -9,6 +9,10 @@
 import { prisma } from "@/lib/db/prisma";
 import { calculateDailyMetrics, type DailyMetricsResult } from "@/lib/services/daily-metrics";
 import {
+  getRequestSubjectsWithTopics,
+  type RequestSubjectWithTopics,
+} from "@/lib/services/request-cache";
+import {
   buildActiveSubjectTaskIndex,
   isStudyTaskLinkedToActiveSubject,
 } from "@/lib/study/study-task-cleanup";
@@ -68,22 +72,21 @@ export interface AdvancedAnalyticsResult {
 
 export async function calculateAdvancedAnalytics(
   userId: string,
-  existingBasicMetrics?: DailyMetricsResult
+  existingBasicMetrics?: DailyMetricsResult,
+  preloadedSubjects?: RequestSubjectWithTopics[]
 ): Promise<AdvancedAnalyticsResult> {
   const now = new Date();
   const thirtyDaysAgo = new Date(now.getTime() - 30 * 86400000);
 
-  // Parallelize basicMetrics (if not already provided) alongside subjects and 30-day tasks
+  // Share a single per-request subject query across daily metrics and analytics
+  const subjectsPromise = preloadedSubjects
+    ? Promise.resolve(preloadedSubjects)
+    : getRequestSubjectsWithTopics(userId);
   const basicMetricsPromise: Promise<DailyMetricsResult> = existingBasicMetrics
     ? Promise.resolve(existingBasicMetrics)
-    : calculateDailyMetrics(userId);
-  const subjectsPromise = prisma.subject.findMany({
-    where: { userId },
-    include: {
-      topics: true,
-    },
-    orderBy: { examDate: "asc" },
-  });
+    : subjectsPromise.then((subs) =>
+        calculateDailyMetrics(userId, { preloadedSubjects: subs })
+      );
   const tasks30DaysPromise = prisma.studyTask.findMany({
     where: {
       plan: { userId },

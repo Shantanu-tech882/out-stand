@@ -8,6 +8,7 @@
  * 2. Web clients: HTTP-only __session cookie
  */
 
+import { cache } from "react";
 import { headers, cookies } from "next/headers";
 import {
   isFirebaseAdminConfigured,
@@ -161,6 +162,39 @@ function normalizeFirebaseUser(decoded: DecodedFirebaseTokenLike): Authenticated
 }
 
 /**
+ * Per-request memoized Firebase session cookie verification for Server Components.
+ * Shares a single verifySessionCookie(cookie, true) revocation check between
+ * app/(app)/layout.tsx and child page.tsx renders without weakening security.
+ */
+const verifySessionCookiePerRequest = cache(
+  async (sessionCookie: string): Promise<AuthUserResult> => {
+    try {
+      const decoded = await verifySessionCookie(sessionCookie, true);
+
+      if (decoded?.uid) {
+        return {
+          user: normalizeFirebaseUser(decoded),
+          error: null,
+          authMethod: "firebase",
+        };
+      }
+
+      return {
+        user: null,
+        error: new Error("Firebase session verification produced empty user"),
+        authMethod: "none",
+      };
+    } catch (err: unknown) {
+      return {
+        user: null,
+        error: normalizeAuthVerificationError(err),
+        authMethod: "none",
+      };
+    }
+  }
+);
+
+/**
  * Extracts and verifies the authenticated user from a Request or Next.js server context
  * using Firebase Authentication (ID Token or __session cookie).
  */
@@ -249,9 +283,12 @@ export async function getAuthenticatedUser(
       };
     }
 
+    if (!options?.verifyFirebaseSessionCookie) {
+      return await verifySessionCookiePerRequest(sessionCookie);
+    }
+
     try {
-      const verifyFn = options?.verifyFirebaseSessionCookie || verifySessionCookie;
-      const decoded = await verifyFn(sessionCookie, true);
+      const decoded = await options.verifyFirebaseSessionCookie(sessionCookie, true);
 
       if (decoded?.uid) {
         return {
