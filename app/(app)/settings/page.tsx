@@ -17,6 +17,7 @@ import { UserAvatar } from "@/components/ui/user-avatar";
 import { AvatarPickerModal } from "@/components/ui/avatar-picker-modal";
 import { clearNotificationCache } from "@/components/layout/notification-center";
 import { clearUserDataCache } from "@/components/providers/user-data-provider";
+import { usePwa } from "@/components/providers/pwa-provider";
 import { isPaymentsEnabled } from "@/lib/billing/payments-config";
 import { performClientLogout } from "@/lib/auth/client-logout";
 import {
@@ -28,6 +29,7 @@ import {
 export default function SettingsPage() {
   const router = useRouter();
   const { theme, setTheme } = useTheme();
+  const { isInstallable, isStandalone, installApp } = usePwa();
   const paymentsEnabled = isPaymentsEnabled();
   const [mounted, setMounted] = useState(false);
   const [userEmail, setUserEmail] = useState<string | null>(null);
@@ -128,6 +130,30 @@ export default function SettingsPage() {
       />
 
       <div className="max-w-2xl space-y-6">
+        {/* Install App (visible only when browser marks app installable) */}
+        {isInstallable && !isStandalone && (
+          <Card className="p-6 border-primary/30 bg-primary/5 flex flex-wrap items-center justify-between gap-4">
+            <div className="min-w-0">
+              <h3 className="text-label-md font-bold text-foreground mb-1">
+                Install OUT-STAND App
+              </h3>
+              <p className="text-body-sm text-muted-foreground">
+                Add OUT-STAND to your home screen for full-screen access and offline fallback support.
+              </p>
+            </div>
+            <Button
+              type="button"
+              onClick={installApp}
+              className="gap-2 shrink-0 min-h-[44px]"
+            >
+              <span className="material-symbols-outlined text-[18px]">
+                download
+              </span>
+              <span>Install App</span>
+            </Button>
+          </Card>
+        )}
+
         {/* Appearance Theme */}
         <Card className="p-6 border-border bg-card">
           <h3 className="text-label-md font-bold text-foreground mb-1">

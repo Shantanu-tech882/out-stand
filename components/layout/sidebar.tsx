@@ -9,10 +9,12 @@ import { NAV_ITEMS, APP_NAME, APP_TAGLINE } from "@smartstudy/shared";
 import { useUserData } from "@/components/providers/user-data-provider";
 import { useAppLayout } from "@/components/layout/app-shell";
 import { BrandLogo } from "@/components/ui/brand-logo";
+import { usePwa } from "@/components/providers/pwa-provider";
 
 export function Sidebar() {
   const pathname = usePathname();
   const { subjects } = useUserData();
+  const { isInstallable, isStandalone, installApp } = usePwa();
   const {
     desktopSidebarOpen,
     mobileDrawerOpen,
@@ -258,7 +260,22 @@ export function Sidebar() {
           </div>
 
           {/* Bottom Account Settings Link (Pinned) */}
-          <div className="shrink-0 px-3 pt-3 safe-drawer-bottom border-t border-border/60 bg-sidebar">
+          <div className="shrink-0 px-3 pt-3 safe-drawer-bottom border-t border-border/60 bg-sidebar space-y-1">
+            {isInstallable && !isStandalone && (
+              <button
+                type="button"
+                onClick={() => {
+                  closeMobileDrawer();
+                  void installApp();
+                }}
+                className="w-full flex items-center gap-3 px-3.5 py-2.5 min-h-[44px] rounded-lg transition-colors text-primary bg-primary/10 hover:bg-primary/20 border border-primary/30 font-semibold"
+              >
+                <span className="material-symbols-outlined text-[20px]">
+                  download
+                </span>
+                <span className="text-label-md truncate">Install App</span>
+              </button>
+            )}
             <Link
               href="/settings"
               onClick={closeMobileDrawer}

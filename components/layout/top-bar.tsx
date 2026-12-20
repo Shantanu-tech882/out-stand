@@ -35,7 +35,7 @@ import {
 
 export function TopBar() {
   const router = useRouter();
-  const { isInstallable, installApp } = usePwa();
+  const { isInstallable, isStandalone, installApp } = usePwa();
   const { subscription, profile } = useUserData();
   const { desktopSidebarOpen, mobileDrawerOpen, isDesktop, toggleMenu } =
     useAppLayout();
@@ -241,17 +241,18 @@ export function TopBar() {
             </Link>
           )}
 
-          {isInstallable && (
+          {isInstallable && !isStandalone && (
             <button
               type="button"
               onClick={installApp}
-              className="hidden sm:flex px-3 py-1.5 rounded-lg border border-primary/40 bg-primary/10 text-primary hover:bg-primary/20 text-label-sm font-semibold transition-colors items-center gap-1.5 whitespace-nowrap"
+              aria-label="Install OUT-STAND App"
+              className="flex items-center justify-center gap-1.5 w-11 h-11 sm:w-auto sm:h-10 sm:px-3 rounded-lg border border-primary/40 bg-primary/10 text-primary hover:bg-primary/20 text-label-sm font-semibold transition-colors whitespace-nowrap shrink-0"
               title="Install OUT-STAND App"
             >
               <span className="material-symbols-outlined text-[18px]">
                 download
               </span>
-              <span>Install App</span>
+              <span className="hidden sm:inline">Install App</span>
             </button>
           )}
 

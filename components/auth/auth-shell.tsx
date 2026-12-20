@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { APP_NAME, APP_TAGLINE } from "@smartstudy/shared";
 import { Card } from "@/components/ui/card";
 import { BrandLogo } from "@/components/ui/brand-logo";
+import { InstallAppButton } from "@/components/pwa/install-app-button";
 
 export const AUTH_LABEL_CLASS = "block text-label-md text-slate-200";
 
@@ -41,6 +42,11 @@ export function AuthPageShell({ children }: { children: ReactNode }) {
         <Card className="p-8 bg-slate-950/65 backdrop-blur-xl border-white/15 text-slate-100 shadow-2xl">
           {children}
         </Card>
+
+        {/* Subtle PWA Install trigger on mobile/desktop auth views when eligible */}
+        <div className="flex justify-center">
+          <InstallAppButton />
+        </div>
       </div>
     </div>
   );

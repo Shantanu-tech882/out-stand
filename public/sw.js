@@ -1,4 +1,4 @@
-const CACHE_NAME = "outstand-v4";
+const CACHE_NAME = "outstand-v5";
 
 const STATIC_PRECACHE_ASSETS = [
   "/offline",

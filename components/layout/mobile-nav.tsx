@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
+import { usePwa } from "@/components/providers/pwa-provider";
 
 const PRIMARY_NAV_ITEMS = [
   { href: "/dashboard", label: "Dashboard", icon: "home" },
@@ -24,6 +25,7 @@ const MORE_NAV_ITEMS = [
 
 export function MobileNav() {
   const pathname = usePathname();
+  const { isInstallable, isStandalone, installApp } = usePwa();
   const [isMoreOpen, setIsMoreOpen] = useState(false);
 
   // Close drawer on navigation
@@ -71,6 +73,33 @@ export function MobileNav() {
           </div>
 
           <div className="grid grid-cols-1 gap-2">
+            {isInstallable && !isStandalone && (
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMoreOpen(false);
+                  void installApp();
+                }}
+                className="flex items-center gap-3 p-3 min-h-[44px] rounded-xl transition-all bg-primary/10 border border-primary/40 text-primary hover:bg-primary/20 text-left w-full"
+              >
+                <div className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 bg-primary text-primary-foreground">
+                  <span className="material-symbols-outlined text-lg">
+                    download
+                  </span>
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-label-sm font-semibold truncate">
+                    Install App
+                  </p>
+                  <p className="text-[11px] text-primary/80 truncate">
+                    Add OUT-STAND to your home screen
+                  </p>
+                </div>
+                <span className="material-symbols-outlined text-sm text-primary">
+                  chevron_right
+                </span>
+              </button>
+            )}
             {MORE_NAV_ITEMS.map((item) => {
               const isActive =
                 pathname === item.href || pathname?.startsWith(`${item.href}/`);

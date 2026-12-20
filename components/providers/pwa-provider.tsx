@@ -31,7 +31,11 @@ export function PwaProvider({ children }: { children: ReactNode }) {
     // "Cannot read properties of undefined (reading 'call')" at runtime.
     if (typeof window !== "undefined" && "serviceWorker" in navigator) {
       if (process.env.NODE_ENV === "production") {
-        navigator.serviceWorker.register("/sw.js").catch(() => {});
+        navigator.serviceWorker
+          .register("/sw.js", { scope: "/" })
+          .catch((err) => {
+            console.warn("[PWA] Service worker registration failed:", err);
+          });
       } else {
         // Development: unregister any stale SW to prevent cached chunk conflicts
         navigator.serviceWorker.getRegistrations().then((registrations) => {
@@ -40,13 +44,26 @@ export function PwaProvider({ children }: { children: ReactNode }) {
       }
     }
 
-    // Detect standalone display mode
-    if (typeof window !== "undefined") {
+    // Detect standalone display mode and react to changes
+    const standaloneQuery =
+      typeof window !== "undefined"
+        ? window.matchMedia("(display-mode: standalone)")
+        : null;
+
+    const updateStandalone = () => {
+      if (typeof window === "undefined") return;
       const isStandaloneMode =
-        window.matchMedia("(display-mode: standalone)").matches ||
+        Boolean(standaloneQuery?.matches) ||
         (navigator as unknown as { standalone?: boolean }).standalone === true;
-      setIsStandalone(Boolean(isStandaloneMode));
-    }
+      setIsStandalone(isStandaloneMode);
+      if (isStandaloneMode) {
+        setIsInstallable(false);
+        setDeferredPrompt(null);
+      }
+    };
+
+    updateStandalone();
+    standaloneQuery?.addEventListener("change", updateStandalone);
 
     // Listen for native install prompt
     const handleBeforeInstallPrompt = (e: Event) => {
@@ -55,18 +72,29 @@ export function PwaProvider({ children }: { children: ReactNode }) {
       setIsInstallable(true);
     };
 
+    const handleAppInstalled = () => {
+      setIsStandalone(true);
+      setIsInstallable(false);
+      setDeferredPrompt(null);
+    };
+
     window.addEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
+    window.addEventListener("appinstalled", handleAppInstalled);
 
     return () => {
+      standaloneQuery?.removeEventListener("change", updateStandalone);
       window.removeEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
+      window.removeEventListener("appinstalled", handleAppInstalled);
     };
   }, []);
 
   const installApp = async () => {
     if (!deferredPrompt) return;
-    await deferredPrompt.prompt();
-    const choice = await deferredPrompt.userChoice;
-    if (choice.outcome === "accepted") {
+    try {
+      await deferredPrompt.prompt();
+      await deferredPrompt.userChoice;
+    } finally {
+      // Chromium allows prompt() only once per beforeinstallprompt event.
       setIsInstallable(false);
       setDeferredPrompt(null);
     }
