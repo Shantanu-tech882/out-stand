@@ -205,7 +205,7 @@ export function TopBar() {
                   : `${isFocusBreakMode ? "Break" : "Focus"} session running • Click to open`
               }
               className={cn(
-                "px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-lg border text-xs sm:text-label-sm font-mono tabular-nums font-semibold transition-colors flex items-center gap-1.5 shadow-sm whitespace-nowrap shrink-0",
+                "px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-lg border text-[11px] sm:text-label-sm font-mono tabular-nums tracking-tight font-semibold transition-colors flex items-center gap-1 sm:gap-1.5 shadow-sm whitespace-nowrap shrink-0",
                 isFocusPaused
                   ? "border-amber-500/40 bg-amber-500/10 text-amber-400 hover:bg-amber-500/20"
                   : isFocusBreakMode

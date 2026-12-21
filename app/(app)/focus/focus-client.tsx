@@ -1,12 +1,23 @@
 "use client";
 
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { formatAcademicName } from "@/lib/utils";
 import { AppIcon } from "@/components/ui/app-icon";
 import { useFocusTimer } from "@/components/providers/focus-timer-provider";
+import {
+  FOCUS_PRESETS,
+  getFocusPresetTagline,
+  MAX_DISTRACTIONS,
+  MAX_FOCUS_MINUTES,
+  MAX_RELAX_MINUTES,
+  MIN_FOCUS_MINUTES,
+  MIN_RELAX_MINUTES,
+  RELAX_PRESETS,
+  validateCustomDuration,
+} from "@/lib/focus/focus-timer";
 
 export interface FocusStudyTask {
   id: string;
@@ -63,6 +74,8 @@ export function FocusClient({
   const allTasks = useMemo(() => tasks || todayTasks || [], [tasks, todayTasks]);
 
   const {
+    mode,
+    status,
     durationMinutes: focusMinutes,
     overrideDuration,
     formattedTime,
@@ -79,13 +92,22 @@ export function FocusClient({
     notificationPermission,
     toggleTimer,
     resetTimer,
+    switchMode,
     selectPreset,
+    setCustomDuration,
     selectTask,
     syncInitialTask,
     retrySaveSession,
     dismissSessionStatus,
     dismissBreakMessage,
   } = useFocusTimer();
+
+  const [customInput, setCustomInput] = useState<string>("");
+  const [customError, setCustomError] = useState<string | null>(null);
+
+  const isIdle = status === "idle";
+  const minCustom = isBreakMode ? MIN_RELAX_MINUTES : MIN_FOCUS_MINUTES;
+  const maxCustom = isBreakMode ? MAX_RELAX_MINUTES : MAX_FOCUS_MINUTES;
 
   // Format and sort tasks with day labels, capitalizing subjects and titles
   const formattedTasks = useMemo(() => {
@@ -118,12 +140,12 @@ export function FocusClient({
     syncInitialTask(matched.id, matched.durationMinutes || 30, matched.displayLabel);
   }, [initialTaskId, formattedTasks, syncInitialTask]);
 
-  // Currently selected task object (if still present in active task list)
   const selectedTask = useMemo(() => {
     return formattedTasks.find((t) => t.id === selectedTaskId) || null;
   }, [formattedTasks, selectedTaskId]);
 
   const handleTaskChange = (newTaskId: string) => {
+    setCustomError(null);
     if (!newTaskId) {
       selectTask("");
       return;
@@ -133,32 +155,41 @@ export function FocusClient({
   };
 
   const handleSelectPreset = (mins: number, breakMode = false) => {
+    setCustomError(null);
     selectPreset(mins, breakMode);
   };
 
-  // Determine which preset highlight should be active
-  const is30Active =
-    !isBreakMode &&
-    focusMinutes === 30 &&
-    (overrideDuration === 30 || (!overrideDuration && (!selectedTask || selectedTask.durationMinutes === 30)));
+  const handleCustomSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!isIdle) return;
 
-  const is60Active =
-    !isBreakMode &&
-    focusMinutes === 60 &&
-    (overrideDuration === 60 || (!overrideDuration && selectedTask?.durationMinutes === 60));
+    const result = validateCustomDuration(customInput, mode);
+    if (!result.ok) {
+      setCustomError(result.error);
+      return;
+    }
 
+    setCustomError(null);
+    setCustomDuration(result.minutes, mode);
+    setCustomInput("");
+  };
+
+  const activeFocusTagline = getFocusPresetTagline(focusMinutes);
+  const presetMinutesSet = new Set(FOCUS_PRESETS.map((p) => p.minutes));
   const hasCustomTaskDuration =
     !isBreakMode &&
     selectedTask !== null &&
     overrideDuration === null &&
-    selectedTask.durationMinutes !== 30 &&
-    selectedTask.durationMinutes !== 60;
+    !presetMinutesSet.has(selectedTask.durationMinutes);
+  const hasHoursDisplay = formattedTime.length > 5;
+  const isFinalDistractionWarning =
+    !isBreakMode && distractionCount >= MAX_DISTRACTIONS;
 
   return (
-    <div className="max-w-2xl mx-auto space-y-6">
+    <div className="max-w-2xl mx-auto space-y-5">
       <PageHeader
         title="Focus Mode"
-        description="Distraction-free timer to execute deep study sessions and log actual minutes."
+        description="Deep study presets, custom timers, and distraction guard to keep you locked in."
       />
 
       {sessionStatus && (
@@ -170,7 +201,10 @@ export function FocusClient({
           }`}
         >
           <div className="flex items-center gap-2 min-w-0">
-            <AppIcon name={sessionStatus.type === "error" ? "warning" : "check_circle"} className="text-lg shrink-0" />
+            <AppIcon
+              name={sessionStatus.type === "error" ? "warning" : "check_circle"}
+              className="text-lg shrink-0"
+            />
             <span className="font-semibold break-words">{sessionStatus.text}</span>
           </div>
           <div className="flex items-center gap-3 shrink-0">
@@ -199,7 +233,12 @@ export function FocusClient({
         <Card className="p-4 bg-emerald-500/10 border-emerald-500/30 text-emerald-400 text-body-sm flex flex-wrap items-center justify-between gap-3 animate-in fade-in duration-200">
           <div className="flex items-center gap-2 min-w-0">
             <AppIcon name="self_improvement" className="text-lg shrink-0" />
-            <span className="font-semibold break-words">{breakCompleteMessage}</span>
+            <div className="min-w-0">
+              <p className="font-semibold break-words">Feel fresh, start best</p>
+              <p className="text-xs text-emerald-300/90 break-words">
+                {breakCompleteMessage}
+              </p>
+            </div>
           </div>
           <Button
             size="sm"
@@ -214,51 +253,163 @@ export function FocusClient({
         </Card>
       )}
 
-      <Card className="p-6 sm:p-8 text-center bg-card border-border shadow-xl space-y-6">
-        {/* Preset Selector */}
-        <div className="flex flex-wrap justify-center items-center gap-2">
-          <button
-            type="button"
-            onClick={() => handleSelectPreset(30, false)}
-            className={`px-4 py-2 rounded-lg text-xs font-semibold border transition-all ${
-              is30Active
-                ? "bg-primary text-primary-foreground border-primary shadow-sm"
-                : "bg-surface-1 border-border text-muted-foreground hover:text-foreground"
-            }`}
+      <Card className="p-5 sm:p-7 text-center bg-card border-border shadow-xl space-y-5">
+        {/* Focus / Relax Mode Switch */}
+        <div className="flex justify-center">
+          <div
+            role="tablist"
+            aria-label="Timer mode"
+            className="inline-flex rounded-xl border border-border bg-background p-1 gap-1"
           >
-            30 min
-          </button>
-          <button
-            type="button"
-            onClick={() => handleSelectPreset(60, false)}
-            className={`px-4 py-2 rounded-lg text-xs font-semibold border transition-all ${
-              is60Active
-                ? "bg-primary text-primary-foreground border-primary shadow-sm"
-                : "bg-surface-1 border-border text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            60 min
-          </button>
-          <button
-            type="button"
-            onClick={() => handleSelectPreset(15, true)}
-            className={`px-4 py-2 rounded-lg text-xs font-semibold border transition-all ${
-              isBreakMode
-                ? "bg-emerald-600 text-white border-emerald-600 shadow-sm"
-                : "bg-surface-1 border-border text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            Relax 15 min
-          </button>
-
-          {/* Custom Task Duration Pill */}
-          {hasCustomTaskDuration && (
-            <div className="px-3 py-2 rounded-lg text-xs font-semibold border border-primary/40 bg-primary/10 text-primary flex items-center gap-1.5 shadow-sm">
-              <AppIcon name="schedule" className="text-sm" />
-              <span>Task: {focusMinutes} min</span>
-            </div>
-          )}
+            <button
+              type="button"
+              role="tab"
+              aria-selected={!isBreakMode}
+              onClick={() => {
+                setCustomError(null);
+                switchMode("focus");
+              }}
+              className={`min-h-[38px] px-5 rounded-lg text-xs font-semibold transition-all ${
+                !isBreakMode
+                  ? "bg-primary text-primary-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              Focus
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={isBreakMode}
+              onClick={() => {
+                setCustomError(null);
+                switchMode("break");
+              }}
+              className={`min-h-[38px] px-5 rounded-lg text-xs font-semibold transition-all ${
+                isBreakMode
+                  ? "bg-emerald-600 text-white shadow-sm"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              Relax
+            </button>
+          </div>
         </div>
+
+        {/* Recommended Presets */}
+        {!isBreakMode ? (
+          <div className="space-y-2.5">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {FOCUS_PRESETS.map((preset) => {
+                const isSelected = focusMinutes === preset.minutes;
+                return (
+                  <button
+                    key={preset.minutes}
+                    type="button"
+                    onClick={() => handleSelectPreset(preset.minutes, false)}
+                    className={`rounded-xl border px-3 py-2.5 text-left transition-all min-w-0 ${
+                      isSelected
+                        ? "bg-primary/15 border-primary text-foreground shadow-sm"
+                        : "bg-surface-1 border-border text-muted-foreground hover:text-foreground hover:border-border-hover"
+                    }`}
+                  >
+                    <div
+                      className={`text-sm font-bold leading-tight ${
+                        isSelected ? "text-primary" : "text-foreground"
+                      }`}
+                    >
+                      {preset.label}
+                    </div>
+                    <div className="text-[11px] leading-snug text-muted-foreground mt-0.5 line-clamp-2">
+                      {preset.tagline}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Active Motivational Tagline + Optional Custom Task Duration Pill */}
+            <div className="flex flex-wrap items-center justify-center gap-2 text-xs">
+              <span className="text-muted-foreground italic">
+                &ldquo;{activeFocusTagline}&rdquo;
+              </span>
+              {hasCustomTaskDuration && (
+                <span className="px-2.5 py-0.5 rounded-full font-semibold border border-primary/40 bg-primary/10 text-primary inline-flex items-center gap-1">
+                  <AppIcon name="schedule" className="text-xs" />
+                  Task: {focusMinutes} min
+                </span>
+              )}
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-2.5">
+            <div className="flex flex-wrap justify-center items-center gap-2">
+              {RELAX_PRESETS.map((preset) => {
+                const isSelected = focusMinutes === preset.minutes;
+                return (
+                  <button
+                    key={preset.minutes}
+                    type="button"
+                    onClick={() => handleSelectPreset(preset.minutes, true)}
+                    className={`min-h-[40px] px-4 py-2 rounded-lg text-xs font-semibold border transition-all ${
+                      isSelected
+                        ? "bg-emerald-600 text-white border-emerald-600 shadow-sm"
+                        : "bg-surface-1 border-border text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-xs text-emerald-400/90">
+              Recharge guilt-free — distraction resets are paused during Relax mode.
+            </p>
+          </div>
+        )}
+
+        {/* Compact Custom Duration Input (Editable while Idle) */}
+        <form
+          onSubmit={handleCustomSubmit}
+          className="max-w-xs mx-auto space-y-1.5"
+          noValidate
+        >
+          <div className="flex items-center gap-2">
+            <label htmlFor="custom-duration-input" className="sr-only">
+              Custom {isBreakMode ? "relax" : "focus"} duration in minutes
+            </label>
+            <input
+              id="custom-duration-input"
+              type="number"
+              inputMode="numeric"
+              min={minCustom}
+              max={maxCustom}
+              step={1}
+              value={customInput}
+              onChange={(e) => {
+                setCustomInput(e.target.value);
+                if (customError) setCustomError(null);
+              }}
+              disabled={!isIdle}
+              placeholder={`Custom (${minCustom}–${maxCustom} min)`}
+              className="flex-1 min-w-0 min-h-[40px] bg-background border border-border rounded-lg px-3 py-1.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-50"
+            />
+            <Button
+              type="submit"
+              size="sm"
+              variant="secondary"
+              disabled={!isIdle || !customInput.trim()}
+              className="min-h-[40px] px-3.5 shrink-0"
+            >
+              Set
+            </Button>
+          </div>
+          {customError && (
+            <p role="alert" className="text-[11px] text-destructive text-left px-1">
+              {customError}
+            </p>
+          )}
+        </form>
 
         {/* Task Linker */}
         <div className="max-w-md mx-auto text-left">
@@ -267,14 +418,16 @@ export function FocusClient({
               Link to Study Task (Optional)
             </label>
             {isBreakMode && (
-              <span className="text-xs text-emerald-400 font-medium">Break mode active</span>
+              <span className="text-xs text-emerald-400 font-medium">
+                Relax mode active
+              </span>
             )}
           </div>
           <select
             value={selectedTaskId}
             onChange={(e) => handleTaskChange(e.target.value)}
             disabled={isActive || isBreakMode}
-            className="w-full bg-background border border-border rounded-lg px-3 py-2 text-body-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-50"
+            className="w-full min-h-[42px] bg-background border border-border rounded-lg px-3 py-2 text-body-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-50"
           >
             <option value="">-- Independent Session --</option>
             {selectedTaskId && !selectedTask && (
@@ -288,25 +441,26 @@ export function FocusClient({
               </option>
             ))}
           </select>
-          {isBreakMode && (
-            <p className="text-xs text-muted-foreground mt-1.5 text-center">
-              Break timer active. Select a study preset (30m / 60m) or choose a task to resume study tracking.
-            </p>
-          )}
         </div>
 
         {/* Timer Circle View */}
-        <div className="py-6 sm:py-8 flex flex-col items-center justify-center gap-3">
+        <div className="py-4 sm:py-6 flex flex-col items-center justify-center gap-3">
           <div
-            className={`w-64 h-64 rounded-full border-4 flex flex-col items-center justify-center shadow-2xl relative transition-all duration-300 ${
+            className={`w-60 h-60 sm:w-64 sm:h-64 rounded-full border-4 flex flex-col items-center justify-center shadow-2xl relative transition-all duration-300 px-3 ${
               isBreakMode
                 ? "border-emerald-500/50 bg-emerald-950/20"
                 : isPaused
                 ? "border-amber-500/40 bg-surface-1"
+                : isFinalDistractionWarning
+                ? "border-destructive/50 bg-surface-1"
                 : "border-primary/30 bg-surface-1"
             }`}
           >
-            <span className="text-6xl font-black font-mono tabular-nums text-foreground tracking-tight">
+            <span
+              className={`${
+                hasHoursDisplay ? "text-4xl sm:text-5xl" : "text-5xl sm:text-6xl"
+              } font-black font-mono tabular-nums text-foreground tracking-tight`}
+            >
               {formattedTime}
             </span>
             <span
@@ -315,6 +469,8 @@ export function FocusClient({
                   ? "text-emerald-400"
                   : isPaused
                   ? "text-amber-400"
+                  : isFinalDistractionWarning
+                  ? "text-destructive"
                   : "text-primary"
               }`}
             >
@@ -325,7 +481,7 @@ export function FocusClient({
                   ? "Break Paused"
                   : isCompleted
                   ? "Break Complete!"
-                  : "BREAK TIMER"
+                  : "RELAX TIMER"
                 : isActive
                 ? "Deep Focus Active"
                 : isPaused
@@ -337,23 +493,36 @@ export function FocusClient({
           </div>
 
           {!isBreakMode && distractionCount > 0 && (
-            <div className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 text-xs font-medium text-amber-400">
+            <div
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium ${
+                isFinalDistractionWarning
+                  ? "border-destructive/40 bg-destructive/10 text-destructive"
+                  : "border-amber-500/30 bg-amber-500/10 text-amber-400"
+              }`}
+            >
               <AppIcon name="warning" className="text-sm" />
               <span>
-                Distractions: {distractionCount}
+                Distractions: {distractionCount}/{MAX_DISTRACTIONS}
+                {isFinalDistractionWarning ? " — final warning" : ""}
               </span>
             </div>
+          )}
+
+          {!isBreakMode && isActive && (
+            <p className="text-[11px] text-muted-foreground max-w-sm leading-relaxed">
+              Limit: {MAX_DISTRACTIONS} distractions max &bull; stay back within 2 min or timer resets.
+            </p>
           )}
         </div>
 
         {/* Controls */}
-        <div className="flex justify-center items-center gap-4">
+        <div className="flex justify-center items-center gap-3 sm:gap-4">
           <Button
             type="button"
             variant="secondary"
             onClick={resetTimer}
             disabled={submitting}
-            className="w-28"
+            className="w-28 min-h-[44px]"
           >
             Reset
           </Button>
@@ -362,7 +531,7 @@ export function FocusClient({
             type="button"
             onClick={toggleTimer}
             disabled={submitting || (isCompleted && !isBreakMode)}
-            className={`w-36 gap-2 text-label-md ${
+            className={`w-36 min-h-[44px] gap-2 text-label-md ${
               isActive
                 ? "bg-amber-600 hover:bg-amber-500 text-white"
                 : isBreakMode
@@ -384,11 +553,11 @@ export function FocusClient({
         </div>
 
         {/* Subtle blocked-notifications hint */}
-        {!isBreakMode && notificationPermission === "denied" && (
+        {notificationPermission === "denied" && (
           <p className="text-xs text-muted-foreground flex items-center justify-center gap-1.5 pt-1">
             <AppIcon name="notifications_off" className="text-sm shrink-0" />
             <span>
-              Browser notifications are blocked. Enable them in your browser site settings to receive alerts when you leave this tab.
+              Browser notifications are blocked. Enable them in your browser site settings to receive Focus and Relax alerts.
             </span>
           </p>
         )}
