@@ -15,6 +15,7 @@ import {
   UserDataProvider,
   type InitialUserData,
 } from "@/components/providers/user-data-provider";
+import { FocusTimerProvider } from "@/components/providers/focus-timer-provider";
 
 const SIDEBAR_STORAGE_KEY = "smartstudy_desktop_sidebar_open";
 const DESKTOP_MEDIA_QUERY = "(min-width: 1024px)";
@@ -129,28 +130,30 @@ export function AppShell({ children, initialUserData }: AppShellProps) {
 
   return (
     <UserDataProvider initialData={initialUserData}>
-      <AppLayoutContext.Provider
-        value={{
-          desktopSidebarOpen,
-          mobileDrawerOpen,
-          isDesktop,
-          toggleMenu,
-          closeMobileDrawer,
-        }}
-      >
-        <div className="flex min-h-dvh w-full bg-background overflow-x-clip">
-          <Sidebar />
-          <div className="flex-1 min-w-0 flex flex-col min-h-dvh transition-all duration-200 ease-in-out">
-            <TopBar />
-            <main className="flex-1 min-w-0 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:pb-0">
-              <div className="safe-main-px py-lg md:py-xl max-w-7xl w-full mx-auto">
-                {children}
-              </div>
-            </main>
+      <FocusTimerProvider>
+        <AppLayoutContext.Provider
+          value={{
+            desktopSidebarOpen,
+            mobileDrawerOpen,
+            isDesktop,
+            toggleMenu,
+            closeMobileDrawer,
+          }}
+        >
+          <div className="flex min-h-dvh w-full bg-background overflow-x-clip">
+            <Sidebar />
+            <div className="flex-1 min-w-0 flex flex-col min-h-dvh transition-all duration-200 ease-in-out">
+              <TopBar />
+              <main className="flex-1 min-w-0 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:pb-0">
+                <div className="safe-main-px py-lg md:py-xl max-w-7xl w-full mx-auto">
+                  {children}
+                </div>
+              </main>
+            </div>
+            <MobileNav />
           </div>
-          <MobileNav />
-        </div>
-      </AppLayoutContext.Provider>
+        </AppLayoutContext.Provider>
+      </FocusTimerProvider>
     </UserDataProvider>
   );
 }

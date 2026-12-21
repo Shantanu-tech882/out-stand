@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Menu } from "lucide-react";
 import {
   isFirebaseClientConfigured,
@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { usePwa } from "@/components/providers/pwa-provider";
+import { useFocusTimer } from "@/components/providers/focus-timer-provider";
 import {
   clearUserDataCache,
   useUserData,
@@ -36,7 +37,14 @@ import {
 
 export function TopBar() {
   const router = useRouter();
+  const pathname = usePathname();
   const { isInstallable, isStandalone, installApp } = usePwa();
+  const {
+    isRunning: isFocusRunning,
+    isPaused: isFocusPaused,
+    isBreakMode: isFocusBreakMode,
+    formattedTime: focusFormattedTime,
+  } = useFocusTimer();
   const { subscription, profile } = useUserData();
   const { desktopSidebarOpen, mobileDrawerOpen, isDesktop, toggleMenu } =
     useAppLayout();
@@ -185,8 +193,41 @@ export function TopBar() {
           </Link>
         </div>
 
-        {/* Right: Credits Pill, Install App, Notification Center, Profile Menu */}
+        {/* Right: Focus Pill, Credits Pill, Install App, Notification Center, Profile Menu */}
         <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
+          {(isFocusRunning || isFocusPaused) && pathname !== "/focus" && (
+            <Link
+              href="/focus"
+              aria-label={`Return to ${isFocusBreakMode ? "break" : "focus"} timer (${focusFormattedTime}${isFocusPaused ? ", paused" : ""})`}
+              title={
+                isFocusPaused
+                  ? `${isFocusBreakMode ? "Break" : "Focus"} timer paused • Click to open`
+                  : `${isFocusBreakMode ? "Break" : "Focus"} session running • Click to open`
+              }
+              className={cn(
+                "px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-lg border text-xs sm:text-label-sm font-mono tabular-nums font-semibold transition-colors flex items-center gap-1.5 shadow-sm whitespace-nowrap shrink-0",
+                isFocusPaused
+                  ? "border-amber-500/40 bg-amber-500/10 text-amber-400 hover:bg-amber-500/20"
+                  : isFocusBreakMode
+                    ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20"
+                    : "border-primary/40 bg-primary/10 text-primary hover:bg-primary/20"
+              )}
+            >
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "w-2 h-2 rounded-full shrink-0",
+                  isFocusPaused
+                    ? "bg-amber-400"
+                    : isFocusBreakMode
+                      ? "bg-emerald-400 animate-pulse"
+                      : "bg-primary animate-pulse"
+                )}
+              />
+              <span>{focusFormattedTime}</span>
+            </Link>
+          )}
+
           {subscription && (
             <Link
               href="/billing"

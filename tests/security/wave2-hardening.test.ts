@@ -138,13 +138,16 @@ async function main() {
   // 4. AUD-17: Focus, Notes, Flashcards, Quizzes UI error & dialog cleanup
   {
     const focusSrc = fs.readFileSync(path.resolve("app/(app)/focus/focus-client.tsx"), "utf8");
+    const focusProviderSrc = fs.readFileSync(path.resolve("components/providers/focus-timer-provider.tsx"), "utf8");
     const notesSrc = fs.readFileSync(path.resolve("app/(app)/notes/notes-client.tsx"), "utf8");
     const flashSrc = fs.readFileSync(path.resolve("app/(app)/flashcards/flashcards-client.tsx"), "utf8");
     const quizSrc = fs.readFileSync(path.resolve("app/(app)/quizzes/quizzes-client.tsx"), "utf8");
 
     assert.ok(!focusSrc.includes("alert("), "FocusClient must not use window.alert");
+    assert.ok(!focusProviderSrc.includes("alert("), "FocusTimerProvider must not use window.alert");
     assert.ok(!focusSrc.includes("xpAwarded"), "FocusClient must not display XP copy");
-    assert.ok(focusSrc.includes("Unable to save your focus session right now"));
+    assert.ok(!focusProviderSrc.includes("xpAwarded"), "FocusTimerProvider must not display XP copy");
+    assert.ok(focusProviderSrc.includes("Unable to save your focus session right now"));
 
     assert.ok(!notesSrc.includes("confirm("), "NotesClient must use ConfirmDeleteModal instead of window.confirm");
     assert.ok(notesSrc.includes("<ConfirmDeleteModal"));

@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { formatAcademicName } from "@/lib/utils";
 import { AppIcon } from "@/components/ui/app-icon";
+import { useFocusTimer } from "@/components/providers/focus-timer-provider";
 
 export interface FocusStudyTask {
   id: string;
@@ -61,6 +62,31 @@ export function FocusClient({
 }: FocusClientProps) {
   const allTasks = useMemo(() => tasks || todayTasks || [], [tasks, todayTasks]);
 
+  const {
+    durationMinutes: focusMinutes,
+    overrideDuration,
+    formattedTime,
+    selectedTaskId,
+    selectedTaskLabel,
+    distractionCount,
+    isBreakMode,
+    isRunning: isActive,
+    isPaused,
+    isCompleted,
+    submitting,
+    sessionStatus,
+    breakCompleteMessage,
+    notificationPermission,
+    toggleTimer,
+    resetTimer,
+    selectPreset,
+    selectTask,
+    syncInitialTask,
+    retrySaveSession,
+    dismissSessionStatus,
+    dismissBreakMessage,
+  } = useFocusTimer();
+
   // Format and sort tasks with day labels, capitalizing subjects and titles
   const formattedTasks = useMemo(() => {
     return allTasks
@@ -84,161 +110,31 @@ export function FocusClient({
       });
   }, [allTasks]);
 
-  // Determine initial task and initial duration
-  const matchedInitialTask = useMemo(() => {
-    if (!initialTaskId) return null;
-    return formattedTasks.find((t) => t.id === initialTaskId) || null;
-  }, [initialTaskId, formattedTasks]);
+  // Pre-select ?taskId=... ONLY when timer is idle (never clobbers active/paused sessions)
+  useEffect(() => {
+    if (!initialTaskId) return;
+    const matched = formattedTasks.find((t) => t.id === initialTaskId);
+    if (!matched) return;
+    syncInitialTask(matched.id, matched.durationMinutes || 30, matched.displayLabel);
+  }, [initialTaskId, formattedTasks, syncInitialTask]);
 
-  const [selectedTaskId, setSelectedTaskId] = useState<string>(
-    matchedInitialTask ? matchedInitialTask.id : ""
-  );
-  const [overrideDuration, setOverrideDuration] = useState<number | null>(null);
-  const [isBreakMode, setIsBreakMode] = useState<boolean>(false);
-
-  const initialMinutes = matchedInitialTask ? matchedInitialTask.durationMinutes || 30 : 30;
-  const [focusMinutes, setFocusMinutes] = useState<number>(initialMinutes);
-  const [timeLeft, setTimeLeft] = useState<number>(initialMinutes * 60);
-
-  const [isActive, setIsActive] = useState<boolean>(false);
-  const [isCompleted, setIsCompleted] = useState<boolean>(false);
-  const [submitting, setSubmitting] = useState<boolean>(false);
-  const [breakCompleteMessage, setBreakCompleteMessage] = useState<string | null>(null);
-  const [sessionStatus, setSessionStatus] = useState<{
-    type: "success" | "error";
-    text: string;
-  } | null>(null);
-
-  // Currently selected task object
+  // Currently selected task object (if still present in active task list)
   const selectedTask = useMemo(() => {
     return formattedTasks.find((t) => t.id === selectedTaskId) || null;
   }, [formattedTasks, selectedTaskId]);
 
-  // Handle task selection changes
   const handleTaskChange = (newTaskId: string) => {
-    setIsActive(false);
-    setIsCompleted(false);
-    setBreakCompleteMessage(null);
-    setIsBreakMode(false);
-    setOverrideDuration(null);
-
     if (!newTaskId) {
-      setSelectedTaskId("");
-      setFocusMinutes(30);
-      setTimeLeft(30 * 60);
-      setSessionStatus(null);
+      selectTask("");
       return;
     }
-
-    setSelectedTaskId(newTaskId);
     const task = formattedTasks.find((t) => t.id === newTaskId);
-    const taskMinutes = task?.durationMinutes || 30;
-    setFocusMinutes(taskMinutes);
-    setTimeLeft(taskMinutes * 60);
-    setSessionStatus(null);
+    selectTask(newTaskId, task?.durationMinutes || 30, task?.displayLabel || null);
   };
 
-  // Handle preset selection (30 min, 60 min, Relax 15 min)
   const handleSelectPreset = (mins: number, breakMode = false) => {
-    setIsActive(false);
-    setIsCompleted(false);
-    setBreakCompleteMessage(null);
-    setSessionStatus(null);
-
-    if (breakMode) {
-      setIsBreakMode(true);
-      setFocusMinutes(15);
-      setTimeLeft(15 * 60);
-      setOverrideDuration(null);
-    } else {
-      setIsBreakMode(false);
-      setFocusMinutes(mins);
-      setTimeLeft(mins * 60);
-      if (selectedTaskId) {
-        setOverrideDuration(mins);
-      } else {
-        setOverrideDuration(null);
-      }
-    }
+    selectPreset(mins, breakMode);
   };
-
-  // Finish study session and log time to backend (guarded against break mode)
-  const handleFinishSession = useCallback(async () => {
-    if (isBreakMode) {
-      setIsActive(false);
-      setIsCompleted(true);
-      setBreakCompleteMessage("Break complete! Ready to focus?");
-      return;
-    }
-
-    if (submitting) return;
-    setSubmitting(true);
-    setSessionStatus(null);
-
-    try {
-      const res = await fetch("/api/tasks/session", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          taskId: selectedTaskId || null,
-          actualMinutes: focusMinutes,
-          completed: true,
-        }),
-      });
-
-      if (res.ok) {
-        setSessionStatus({
-          type: "success",
-          text: `Focus session completed! ${focusMinutes} minutes logged.`,
-        });
-      } else {
-        setSessionStatus({
-          type: "error",
-          text: "Unable to save your focus session right now. Please try again.",
-        });
-      }
-    } catch (e) {
-      console.error("Error logging focus session:", e);
-      setSessionStatus({
-        type: "error",
-        text: "Network error while saving your focus session. Please check your connection and try again.",
-      });
-    } finally {
-      setSubmitting(false);
-    }
-  }, [isBreakMode, submitting, selectedTaskId, focusMinutes]);
-
-  // Countdown timer effect
-  useEffect(() => {
-    let timer: NodeJS.Timeout;
-    if (isActive && timeLeft > 0) {
-      timer = setInterval(() => {
-        setTimeLeft((prev) => prev - 1);
-      }, 1000);
-    } else if (isActive && timeLeft === 0) {
-      setIsActive(false);
-      setIsCompleted(true);
-      handleFinishSession();
-    }
-    return () => clearInterval(timer);
-  }, [isActive, timeLeft, handleFinishSession]);
-
-  const toggleTimer = () => {
-    setBreakCompleteMessage(null);
-    setSessionStatus(null);
-    setIsActive(!isActive);
-  };
-
-  const resetTimer = () => {
-    setIsActive(false);
-    setIsCompleted(false);
-    setBreakCompleteMessage(null);
-    setSessionStatus(null);
-    setTimeLeft(focusMinutes * 60);
-  };
-
-  const minutesStr = String(Math.floor(timeLeft / 60)).padStart(2, "0");
-  const secondsStr = String(timeLeft % 60).padStart(2, "0");
 
   // Determine which preset highlight should be active
   const is30Active =
@@ -277,13 +173,25 @@ export function FocusClient({
             <AppIcon name={sessionStatus.type === "error" ? "warning" : "check_circle"} className="text-lg shrink-0" />
             <span className="font-semibold break-words">{sessionStatus.text}</span>
           </div>
-          <button
-            type="button"
-            onClick={() => setSessionStatus(null)}
-            className="text-xs underline hover:no-underline shrink-0"
-          >
-            Dismiss
-          </button>
+          <div className="flex items-center gap-3 shrink-0">
+            {sessionStatus.type === "error" && (
+              <button
+                type="button"
+                onClick={retrySaveSession}
+                disabled={submitting}
+                className="text-xs font-semibold underline hover:no-underline"
+              >
+                Retry
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={dismissSessionStatus}
+              className="text-xs underline hover:no-underline"
+            >
+              Dismiss
+            </button>
+          </div>
         </Card>
       )}
 
@@ -297,7 +205,7 @@ export function FocusClient({
             size="sm"
             variant="secondary"
             onClick={() => {
-              setBreakCompleteMessage(null);
+              dismissBreakMessage();
               handleSelectPreset(30, false);
             }}
           >
@@ -306,7 +214,7 @@ export function FocusClient({
         </Card>
       )}
 
-      <Card className="p-8 text-center bg-card border-border shadow-xl space-y-6">
+      <Card className="p-6 sm:p-8 text-center bg-card border-border shadow-xl space-y-6">
         {/* Preset Selector */}
         <div className="flex flex-wrap justify-center items-center gap-2">
           <button
@@ -369,6 +277,11 @@ export function FocusClient({
             className="w-full bg-background border border-border rounded-lg px-3 py-2 text-body-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-50"
           >
             <option value="">-- Independent Session --</option>
+            {selectedTaskId && !selectedTask && (
+              <option value={selectedTaskId}>
+                {selectedTaskLabel || "Linked Study Task"}
+              </option>
+            )}
             {formattedTasks.map((t) => (
               <option key={t.id} value={t.id}>
                 {t.displayLabel}
@@ -383,35 +296,54 @@ export function FocusClient({
         </div>
 
         {/* Timer Circle View */}
-        <div className="py-8 flex flex-col items-center justify-center">
+        <div className="py-6 sm:py-8 flex flex-col items-center justify-center gap-3">
           <div
             className={`w-64 h-64 rounded-full border-4 flex flex-col items-center justify-center shadow-2xl relative transition-all duration-300 ${
               isBreakMode
                 ? "border-emerald-500/50 bg-emerald-950/20"
+                : isPaused
+                ? "border-amber-500/40 bg-surface-1"
                 : "border-primary/30 bg-surface-1"
             }`}
           >
-            <span className="text-6xl font-black font-mono text-foreground tracking-tight">
-              {minutesStr}:{secondsStr}
+            <span className="text-6xl font-black font-mono tabular-nums text-foreground tracking-tight">
+              {formattedTime}
             </span>
             <span
               className={`text-xs font-semibold uppercase mt-2 tracking-wide ${
-                isBreakMode ? "text-emerald-400" : "text-primary"
+                isBreakMode
+                  ? "text-emerald-400"
+                  : isPaused
+                  ? "text-amber-400"
+                  : "text-primary"
               }`}
             >
               {isBreakMode
                 ? isActive
                   ? "RELAX & RECHARGE"
+                  : isPaused
+                  ? "Break Paused"
                   : isCompleted
                   ? "Break Complete!"
                   : "BREAK TIMER"
                 : isActive
                 ? "Deep Focus Active"
+                : isPaused
+                ? "Focus Paused"
                 : isCompleted
                 ? "Session Complete!"
                 : "Ready to Start"}
             </span>
           </div>
+
+          {!isBreakMode && distractionCount > 0 && (
+            <div className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 text-xs font-medium text-amber-400">
+              <AppIcon name="warning" className="text-sm" />
+              <span>
+                Distractions: {distractionCount}
+              </span>
+            </div>
+          )}
         </div>
 
         {/* Controls */}
@@ -441,6 +373,8 @@ export function FocusClient({
             <AppIcon name={isActive ? "pause" : "play_arrow"} className="text-lg" />
             {isActive
               ? "Pause"
+              : isPaused
+              ? "Resume"
               : isBreakMode
               ? "Start Break"
               : isCompleted
@@ -448,6 +382,16 @@ export function FocusClient({
               : "Start Focus"}
           </Button>
         </div>
+
+        {/* Subtle blocked-notifications hint */}
+        {!isBreakMode && notificationPermission === "denied" && (
+          <p className="text-xs text-muted-foreground flex items-center justify-center gap-1.5 pt-1">
+            <AppIcon name="notifications_off" className="text-sm shrink-0" />
+            <span>
+              Browser notifications are blocked. Enable them in your browser site settings to receive alerts when you leave this tab.
+            </span>
+          </p>
+        )}
       </Card>
     </div>
   );
