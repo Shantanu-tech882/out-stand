@@ -148,10 +148,10 @@ export function MobileNav() {
       <nav
         aria-label="Mobile navigation"
         className={cn(
-          "md:hidden fixed bottom-0 left-0 w-full z-50",
+          "glass-bar md:hidden fixed bottom-0 left-0 w-full z-50",
           "flex justify-around items-center gap-1",
           "pt-1.5",
-          "bg-muted border-t border-border",
+          "border-t border-border",
           "shadow-lg dark:shadow-none"
         )}
         style={{

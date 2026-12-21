@@ -166,7 +166,7 @@ export function TopBar() {
 
   return (
     <>
-      <header className="sticky top-0 z-30 w-full min-h-[4rem] lg:min-h-[5rem] safe-header-px bg-background/95 md:bg-background/90 md:backdrop-blur-sm border-b border-border/40 flex items-center justify-between gap-2">
+      <header className="glass-bar glass-bar-top sticky top-0 z-30 w-full min-h-[4rem] lg:min-h-[5rem] safe-header-px border-b border-border flex items-center justify-between gap-2">
         {/* Left: Unified Hamburger Menu + Conditional Compact Brand Mark */}
         <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
           <button
@@ -174,7 +174,7 @@ export function TopBar() {
             onClick={toggleMenu}
             aria-label="Toggle navigation menu"
             aria-expanded={isExpanded}
-            className="shrink-0 w-11 h-11 md:w-10 md:h-10 rounded-lg border border-border/80 bg-card/60 flex items-center justify-center text-foreground hover:bg-accent hover:border-border-hover transition-colors"
+            className="shrink-0 w-11 h-11 md:w-10 md:h-10 rounded-lg border border-border bg-card flex items-center justify-center text-foreground hover:bg-accent hover:border-border-hover transition-colors"
           >
             <Menu className="w-5 h-5" />
           </button>
