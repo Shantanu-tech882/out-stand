@@ -244,6 +244,14 @@ async function run() {
     assert.ok(systemPrompt.includes("OUT-STAND AI Tutor"));
     assert.ok(systemPrompt.includes("EDUCATION-ONLY SCOPE"));
     assert.ok(systemPrompt.includes("ZERO PROVIDER IDENTITY LEAKAGE"));
+    assert.ok(systemPrompt.includes("never self-introduce on normal study replies"));
+    assert.ok(systemPrompt.includes("Start immediately with the answer on the very first sentence"));
+    assert.ok(systemPrompt.includes("Avoid decorative horizontal rules (---)"));
+    assert.ok(systemPrompt.includes("POSITIVE STYLE EXAMPLES:"));
+    assert.ok(systemPrompt.includes("<student_attachment"));
+    assert.ok(systemPrompt.includes("EXPLANATION DEPTH: INTERMEDIATE"));
+    assert.ok(!systemPrompt.includes("ready to help you master your coursework"));
+    assert.ok(!systemPrompt.includes("Format responses cleanly in Markdown with clear headings and bullet points where helpful."));
 
     const leaks = [
       "I am an AI language model developed by Google.",
