@@ -2,6 +2,10 @@ import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import { ThemeProvider } from "@/components/providers/theme-provider";
 import { PwaProvider } from "@/components/providers/pwa-provider";
+import {
+  ReloadLoader,
+  RELOAD_BOOTSTRAP_SCRIPT,
+} from "@/components/layout/reload-loader";
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import "./globals.css";
@@ -68,6 +72,8 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning className={hankenGrotesk.variable}>
       <body className="font-sans antialiased bg-background text-foreground min-h-dvh overflow-x-clip">
+        <script dangerouslySetInnerHTML={{ __html: RELOAD_BOOTSTRAP_SCRIPT }} />
+        <ReloadLoader />
         <ThemeProvider
           attribute="class"
           defaultTheme="dark"
