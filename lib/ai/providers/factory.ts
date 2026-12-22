@@ -51,6 +51,37 @@ export function markNvidiaAuthFailed(): void {
   }
 }
 
+export function markNvidiaModelsExhausted(status: number): void {
+  if (!failedAuthProviders.has("NVIDIA_NIM")) {
+    failedAuthProviders.add("NVIDIA_NIM");
+    console.warn(
+      `[AI-PROVIDER-FACTORY] All configured NVIDIA NIM models are retired or unavailable (HTTP ${status}). Caching disable to route future requests directly to Gemini.`
+    );
+  }
+}
+
+function handleNvidiaFailure(err: unknown): void {
+  const errStatus = (err as AIProviderError)?.status;
+  const allUnavailable =
+    Boolean((err as { allModelsUnavailable?: boolean })?.allModelsUnavailable);
+
+  if (errStatus === 401 || errStatus === 403) {
+    markNvidiaAuthFailed();
+    return;
+  }
+
+  if (errStatus === 410 || errStatus === 404) {
+    console.warn(
+      errStatus === 410
+        ? "[AI-PROVIDER-FACTORY] NVIDIA NIM model retired (HTTP 410)."
+        : "[AI-PROVIDER-FACTORY] NVIDIA NIM model not found (HTTP 404)."
+    );
+    if (allUnavailable) {
+      markNvidiaModelsExhausted(errStatus);
+    }
+  }
+}
+
 export function isNvidiaAuthFailed(): boolean {
   return failedAuthProviders.has("NVIDIA_NIM");
 }
@@ -136,13 +167,8 @@ export class ResilientAIProvider implements AIProvider {
       if (this.fallback) {
         const errStatus = (err as AIProviderError)?.status;
 
-        if (
-          this.primaryName === "NVIDIA_NIM" &&
-          (errStatus === 401 ||
-            errStatus === 403 ||
-            errStatus === 410)
-        ) {
-          markNvidiaAuthFailed();
+        if (this.primaryName === "NVIDIA_NIM") {
+          handleNvidiaFailure(err);
         }
 
         if (this.primaryName === "GEMINI" && this.fallbackName === "NVIDIA_NIM") {
@@ -182,12 +208,8 @@ export class ResilientAIProvider implements AIProvider {
           this.lastUsedProvider = this.fallback;
           return res;
         } catch (fallbackErr: unknown) {
-          const fbStatus = (fallbackErr as AIProviderError)?.status;
-          if (
-            this.fallbackName === "NVIDIA_NIM" &&
-            (fbStatus === 401 || fbStatus === 403 || fbStatus === 410)
-          ) {
-            markNvidiaAuthFailed();
+          if (this.fallbackName === "NVIDIA_NIM") {
+            handleNvidiaFailure(fallbackErr);
           }
           throw fallbackErr;
         }

@@ -118,6 +118,7 @@ export class NvidiaNimProvider implements AIProvider {
       messages: [{ role: "system", content: systemPrompt }, ...sanitizedMessages],
       temperature: callConfig.temperature,
       maxTokens: callConfig.maxOutputTokens,
+      disableThinking: this.modelId !== "thinking",
     });
   }
 

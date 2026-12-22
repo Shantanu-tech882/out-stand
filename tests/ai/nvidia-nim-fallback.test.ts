@@ -10,10 +10,12 @@
 import assert from "node:assert/strict";
 import {
   DEFAULT_NVIDIA_NIM_BASE_URL,
+  DEFAULT_NVIDIA_NIM_FALLBACK_MODELS,
   DEFAULT_NVIDIA_NIM_MODEL,
   DEFAULT_NVIDIA_NIM_TIMEOUT_MS,
   callNvidiaNimChatCompletion,
   getNvidiaNimConfig,
+  getNvidiaNimModelCandidates,
   hasBinaryOrMultimodalParts,
   isRetryableGeminiFailure,
   sanitizeJsonOutput,
@@ -24,6 +26,7 @@ import {
   ResilientAIProvider,
   __resetProviderFactoryWarnings,
   getAIProvider,
+  isNvidiaAuthFailed,
 } from "../../lib/ai/providers/factory";
 import { GeminiProvider } from "../../lib/ai/providers/gemini-provider";
 import { NvidiaNimProvider } from "../../lib/ai/providers/nvidia-provider";
@@ -49,6 +52,7 @@ function resetEnv() {
   delete process.env.NVIDIA_API_KEY;
   delete process.env.NVIDIA_NIM_BASE_URL;
   delete process.env.NVIDIA_NIM_MODEL;
+  delete process.env.NVIDIA_NIM_FALLBACK_MODELS;
   delete process.env.NVIDIA_NIM_TIMEOUT_MS;
   delete process.env.ANTHROPIC_API_KEY;
   delete process.env.AI_THINKING_PROVIDER;
@@ -97,20 +101,30 @@ async function runAll() {
   console.log("==================================================\n");
 
   try {
-    await runTest("1. Config defaults and timeout clamping", () => {
+    await runTest("1. Config defaults, fallback list deduplication, and timeout clamping", () => {
       const defaults = getNvidiaNimConfig();
       assert.equal(defaults.baseUrl, DEFAULT_NVIDIA_NIM_BASE_URL);
+      assert.equal(defaults.model, "nvidia/nemotron-3.5-super-vl-120b-a12b");
       assert.equal(defaults.model, DEFAULT_NVIDIA_NIM_MODEL);
+      assert.deepEqual(defaults.fallbackModels, ["nvidia/nemotron-3.5-bolt-e4b"]);
+      assert.deepEqual(defaults.fallbackModels, [...DEFAULT_NVIDIA_NIM_FALLBACK_MODELS]);
       assert.equal(defaults.timeoutMs, DEFAULT_NVIDIA_NIM_TIMEOUT_MS);
       assert.equal(defaults.apiKey, "");
 
       process.env.NVIDIA_NIM_API_KEY = FAKE_NIM_KEY;
       process.env.NVIDIA_NIM_BASE_URL = "https://custom.nvidia.example/v1///";
-      process.env.NVIDIA_NIM_MODEL = "meta/llama-3.1-70b-instruct";
+      process.env.NVIDIA_NIM_MODEL = "nvidia/nemotron-3.5-bolt-e4b";
+      process.env.NVIDIA_NIM_FALLBACK_MODELS =
+        " nvidia/nemotron-3.5-bolt-e4b , nvidia/nemotron-3.5-lightning-30b-a3b , nvidia/nemotron-3.5-lightning-30b-a3b ";
       process.env.NVIDIA_NIM_TIMEOUT_MS = "999999";
       const clampedHigh = getNvidiaNimConfig();
       assert.equal(clampedHigh.baseUrl, "https://custom.nvidia.example/v1");
-      assert.equal(clampedHigh.model, "meta/llama-3.1-70b-instruct");
+      assert.equal(clampedHigh.model, "nvidia/nemotron-3.5-bolt-e4b");
+      assert.deepEqual(clampedHigh.fallbackModels, ["nvidia/nemotron-3.5-lightning-30b-a3b"]);
+      assert.deepEqual(getNvidiaNimModelCandidates(), [
+        "nvidia/nemotron-3.5-bolt-e4b",
+        "nvidia/nemotron-3.5-lightning-30b-a3b",
+      ]);
       assert.equal(clampedHigh.timeoutMs, 60_000);
 
       process.env.NVIDIA_NIM_TIMEOUT_MS = "50";
@@ -475,6 +489,197 @@ async function runAll() {
           return true;
         }
       );
+    });
+
+    await runTest("14. NIM model #1 returns 410 Gone -> automatically fails over to fallback model #2 and stays enabled", async () => {
+      process.env.GEMINI_API_KEY = FAKE_GEMINI_KEY;
+      process.env.NVIDIA_NIM_API_KEY = FAKE_NIM_KEY;
+
+      const nimModelsTried: string[] = [];
+      global.fetch = (async (url: any, init: any) => {
+        if (String(url).includes("generativelanguage.googleapis.com")) {
+          return new Response("Gemini overloaded", { status: 503 });
+        }
+        const body = JSON.parse(init.body);
+        nimModelsTried.push(body.model);
+        if (body.model === "nvidia/nemotron-3.5-super-vl-120b-a12b") {
+          return new Response("Model reached end of life", { status: 410 });
+        }
+        return new Response(
+          JSON.stringify({
+            choices: [{ message: { content: "Recovered on Bolt fallback model." } }],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }) as any;
+
+      fastRetryTimers();
+      const provider = getAIProvider("fast");
+      const reply = await provider.generateTutorResponse({
+        messages: [{ role: "user", content: "What is ATP?" }],
+        mode: "beginner",
+      });
+
+      assert.equal(reply, "Recovered on Bolt fallback model.");
+      assert.deepEqual(nimModelsTried, [
+        "nvidia/nemotron-3.5-super-vl-120b-a12b",
+        "nvidia/nemotron-3.5-bolt-e4b",
+      ]);
+      assert.equal(isNvidiaAuthFailed(), false, "NIM must remain enabled when fallback model #2 succeeded");
+    });
+
+    await runTest("15. chat_template_kwargs rejected with 400/422 -> retries once without it and succeeds", async () => {
+      process.env.NVIDIA_NIM_API_KEY = FAKE_NIM_KEY;
+
+      const bodies: any[] = [];
+      global.fetch = (async (_url: any, init: any) => {
+        const body = JSON.parse(init.body);
+        bodies.push(body);
+        if (body.chat_template_kwargs) {
+          return new Response(
+            JSON.stringify({ error: { message: "Extra fields not permitted: chat_template_kwargs" } }),
+            { status: 422 }
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            choices: [{ message: { content: '{"summary":"Clean retry"}' } }],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }) as any;
+
+      const out = await callNvidiaNimChatCompletion({
+        messages: [{ role: "user", content: "Summarize" }],
+        jsonMode: true,
+      });
+
+      assert.equal(bodies.length, 2);
+      assert.deepEqual(bodies[0].chat_template_kwargs, { enable_thinking: false });
+      assert.equal(bodies[1].chat_template_kwargs, undefined);
+      assert.equal(out, '{"summary":"Clean retry"}');
+    });
+
+    await runTest("16. Empty message.content with reasoning_content is handled cleanly", async () => {
+      process.env.NVIDIA_NIM_API_KEY = FAKE_NIM_KEY;
+
+      global.fetch = (async () =>
+        new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  content: "",
+                  reasoning_content: "Momentum equals mass times velocity (p = mv).",
+                },
+              },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )) as any;
+
+      const textOut = await callNvidiaNimChatCompletion({
+        messages: [{ role: "user", content: "Define momentum" }],
+        jsonMode: false,
+      });
+      assert.equal(textOut, "Momentum equals mass times velocity (p = mv).");
+
+      global.fetch = (async () =>
+        new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  content: null,
+                  reasoning_content: 'Working through options... {"answer":"42"}',
+                },
+              },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )) as any;
+
+      const jsonOut = await callNvidiaNimChatCompletion({
+        messages: [{ role: "user", content: "JSON answer" }],
+        jsonMode: true,
+      });
+      assert.equal(jsonOut, '{"answer":"42"}');
+    });
+
+    await runTest("17. factory.ts separates 410 retired logging from 401/403 auth cache behavior", async () => {
+      const warnLines: string[] = [];
+      const origWarnInner = console.warn;
+      console.warn = (...args: any[]) =>
+        warnLines.push(args.map((a) => (typeof a === "string" ? a : JSON.stringify(a))).join(" "));
+
+      try {
+        // Case A: Single 410 error where NOT all models are exhausted -> must NOT cache-disable NIM or log 401/403
+        const singleRetired = new AIProviderError("Model retired", "API_REQUEST_FAILED", 410);
+        const resilientSingle = new ResilientAIProvider(
+          {
+            generateTutorResponse: async () => {
+              throw new AIProviderError("Gemini down", "API_REQUEST_FAILED", 503);
+            },
+          } as any,
+          "GEMINI",
+          {
+            generateTutorResponse: async () => {
+              throw singleRetired;
+            },
+          } as any,
+          "NVIDIA_NIM"
+        );
+        await assert.rejects(() =>
+          resilientSingle.generateTutorResponse({ messages: [{ role: "user", content: "hi" }] })
+        );
+        assert.equal(isNvidiaAuthFailed(), false, "Single 410 must not permanently disable NIM");
+        assert.ok(warnLines.some((l) => l.includes("NVIDIA NIM model retired (HTTP 410)")));
+        assert.equal(warnLines.some((l) => l.includes("authorization failed (HTTP 401/403)")), false);
+
+        // Case B: All configured NIM models return 410 -> DOES cache-disable NIM without misreporting auth failure
+        warnLines.length = 0;
+        process.env.GEMINI_API_KEY = FAKE_GEMINI_KEY;
+        process.env.NVIDIA_NIM_API_KEY = FAKE_NIM_KEY;
+        fastRetryTimers();
+        global.fetch = (async (url: any) => {
+          if (String(url).includes("generativelanguage.googleapis.com")) {
+            return new Response("Gemini down", { status: 503 });
+          }
+          return new Response("End of life", { status: 410 });
+        }) as any;
+
+        const providerAllRetired = getAIProvider("fast");
+        await assert.rejects(
+          () => providerAllRetired.generateTutorResponse({ messages: [{ role: "user", content: "hi" }] }),
+          (err: unknown) => err instanceof AIProviderError && err.status === 410
+        );
+        assert.equal(isNvidiaAuthFailed(), true, "Exhausted 410 across all NIM models should cache disable");
+        assert.ok(warnLines.some((l) => l.includes("NVIDIA NIM model retired (HTTP 410)")));
+        assert.equal(warnLines.some((l) => l.includes("authorization failed (HTTP 401/403)")), false);
+
+        // Case C: 401 invalid key -> stops immediately on model #1 and caches auth failure
+        __resetProviderFactoryWarnings();
+        warnLines.length = 0;
+        let nimAttemptsOn401 = 0;
+        global.fetch = (async (url: any) => {
+          if (String(url).includes("generativelanguage.googleapis.com")) {
+            return new Response("Gemini down", { status: 503 });
+          }
+          nimAttemptsOn401++;
+          return new Response("Unauthorized", { status: 401 });
+        }) as any;
+
+        const provider401 = getAIProvider("fast");
+        await assert.rejects(
+          () => provider401.generateTutorResponse({ messages: [{ role: "user", content: "hi" }] }),
+          (err: unknown) => err instanceof AIProviderError && err.status === 401
+        );
+        assert.equal(nimAttemptsOn401, 1, "401 must not waste time trying secondary fallback models");
+        assert.equal(isNvidiaAuthFailed(), true);
+        assert.ok(warnLines.some((l) => l.includes("authorization failed (HTTP 401/403)")));
+      } finally {
+        console.warn = origWarnInner;
+      }
     });
   } finally {
     process.env = { ...originalEnv };
