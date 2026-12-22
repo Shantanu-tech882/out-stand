@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type KeyboardEvent } from "react";
-import { CheckCircle2, Lock, MessageSquare, ShieldCheck, Star } from "lucide-react";
+import { CheckCircle2, MessageSquare, ShieldCheck, Star } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import {
@@ -76,6 +76,7 @@ export function FeedbackRatingSection() {
   const [selectedStar, setSelectedStar] = useState<number>(0);
   const [hoveredStar, setHoveredStar] = useState<number>(0);
   const [savingRating, setSavingRating] = useState(false);
+  const [justSubmittedRating, setJustSubmittedRating] = useState(false);
   const [ratingNotice, setRatingNotice] = useState<string | null>(null);
   const [ratingError, setRatingError] = useState<string | null>(null);
 
@@ -167,14 +168,27 @@ export function FeedbackRatingSection() {
         | null;
 
       if (!res.ok || !data?.userRating) {
-        setRatingError(data?.error || "Unable to save your rating right now.");
+        setRatingError(data?.error || "Unable to submit your rating right now.");
+        if (res.status === 409) {
+          // Sync existing rating from server so one-time UI hides cleanly
+          const refreshRes = await fetch("/api/ratings", { cache: "no-store" }).catch(() => null);
+          const refreshed = refreshRes?.ok
+            ? ((await refreshRes.json().catch(() => null)) as RatingsPayload | null)
+            : null;
+          if (refreshed?.userRating) {
+            setSavedRating(refreshed.userRating);
+            setSelectedStar(refreshed.userRating.rating);
+            setRatingError(null);
+          }
+        }
         return;
       }
 
       setSavedRating(data.userRating);
       setSelectedStar(data.userRating.rating);
+      setJustSubmittedRating(true);
       setRatingNotice(
-        data.message || "Saved. Included in the next 24-hour community update."
+        data.message || "Thanks for rating! Included in the next 24-hour community update."
       );
     } catch {
       setRatingError("Network error while saving your rating. Please try again.");
@@ -215,7 +229,7 @@ export function FeedbackRatingSection() {
       }
 
       setMessage("");
-      setFeedbackSuccess("Thank you — your private feedback was sent to the OUT-STAND team.");
+      setFeedbackSuccess("Thank you — your feedback was sent.");
     } catch {
       setFeedbackError("Network error while sending feedback. Please try again.");
     } finally {
@@ -225,110 +239,97 @@ export function FeedbackRatingSection() {
 
   const activePreviewStar = hoveredStar > 0 ? hoveredStar : selectedStar;
   const trimmedLength = message.trim().length;
+  const categoryQuote =
+    category === "BUG_REPORT"
+      ? "We'll try to fix this within 2–5 days."
+      : category === "FEATURE_REQUEST"
+        ? "Your order, our task."
+        : null;
 
   return (
-    <Card className="p-6 border-border bg-card space-y-6">
+    <Card className="p-5 sm:p-6 border-border bg-card space-y-6">
       <div>
         <h3 className="text-label-md font-bold text-foreground mb-1">
           Feedback &amp; Rating
         </h3>
         <p className="text-body-sm text-muted-foreground">
-          Rate your experience with OUT-STAND or send private feedback directly to the team.
+          Send your valuable feedback and we will try to improve.
         </p>
       </div>
 
-      {/* 1. User's Editable 1–5 Star Rating */}
-      <div className="space-y-3 pb-6 border-b border-border/70">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-body-sm font-semibold text-foreground">
-            Rate OUT-STAND (Your Rating)
-          </span>
-          {savedRating && (
-            <span className="text-xs text-muted-foreground">
-              Your rating:{" "}
-              <span className="font-semibold text-foreground">
-                {savedRating.rating} / 5 ★
-              </span>
+      {/* 1. One-Time 1–5 Star Rating Picker (strictly hidden once submitted) */}
+      {!loading && !savedRating && (
+        <div className="space-y-3 pb-6 border-b border-border/70">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-body-sm font-semibold text-foreground">
+              Rate OUT-STAND
             </span>
-          )}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3">
-          <div
-            role="radiogroup"
-            aria-label="Rate OUT-STAND from 1 to 5 stars"
-            onMouseLeave={() => setHoveredStar(0)}
-            className="inline-flex items-center gap-1"
-          >
-            {STAR_VALUES.map((star) => {
-              const checked = selectedStar === star;
-              const filled = star <= activePreviewStar;
-              return (
-                <button
-                  key={star}
-                  type="button"
-                  role="radio"
-                  aria-checked={checked}
-                  aria-label={`${star} star${star === 1 ? "" : "s"}`}
-                  tabIndex={checked || (selectedStar === 0 && star === 1) ? 0 : -1}
-                  onMouseEnter={() => setHoveredStar(star)}
-                  onFocus={() => setHoveredStar(star)}
-                  onBlur={() => setHoveredStar(0)}
-                  onClick={() => {
-                    setSelectedStar(star);
-                    setRatingNotice(null);
-                    setRatingError(null);
-                  }}
-                  onKeyDown={(e) => handleStarKeyDown(e, star)}
-                  className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-lg border border-transparent hover:bg-accent/70 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <Star
-                    className={cn(
-                      "w-6 h-6 transition-colors",
-                      filled
-                        ? "fill-amber-400 text-amber-400"
-                        : "text-muted-foreground/60"
-                    )}
-                  />
-                </button>
-              );
-            })}
           </div>
 
-          <Button
-            type="button"
-            variant="primary"
-            size="sm"
-            disabled={savingRating || selectedStar < 1 || loading}
-            onClick={handleSaveRating}
-            className="min-h-[40px]"
-          >
-            {savingRating
-              ? "Saving..."
-              : savedRating
-                ? "Update Rating"
-                : "Save Rating"}
-          </Button>
-        </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <div
+              role="radiogroup"
+              aria-label="Rate OUT-STAND from 1 to 5 stars"
+              onMouseLeave={() => setHoveredStar(0)}
+              className="inline-flex items-center gap-0.5 sm:gap-1"
+            >
+              {STAR_VALUES.map((star) => {
+                const checked = selectedStar === star;
+                const filled = star <= activePreviewStar;
+                return (
+                  <button
+                    key={star}
+                    type="button"
+                    role="radio"
+                    aria-checked={checked}
+                    aria-label={`${star} star${star === 1 ? "" : "s"}`}
+                    tabIndex={checked || (selectedStar === 0 && star === 1) ? 0 : -1}
+                    onMouseEnter={() => setHoveredStar(star)}
+                    onFocus={() => setHoveredStar(star)}
+                    onBlur={() => setHoveredStar(0)}
+                    onClick={() => {
+                      setSelectedStar(star);
+                      setRatingNotice(null);
+                      setRatingError(null);
+                    }}
+                    onKeyDown={(e) => handleStarKeyDown(e, star)}
+                    className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-lg border border-transparent hover:bg-accent/70 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <Star
+                      className={cn(
+                        "w-6 h-6 transition-colors",
+                        filled
+                          ? "fill-amber-400 text-amber-400"
+                          : "text-muted-foreground/60"
+                      )}
+                    />
+                  </button>
+                );
+              })}
+            </div>
 
-        {savedRating && (
-          <p className="text-xs text-muted-foreground">
-            {ratingNotice ||
-              `Your rating: ${savedRating.rating} / 5 ★ — Saved. Reflected in the next 24-hour community update.`}
-          </p>
-        )}
-        {!savedRating && ratingNotice && (
-          <p className="text-xs text-primary">{ratingNotice}</p>
-        )}
-        {ratingError && (
-          <p
-            role="alert"
-            className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive"
-          >
-            {ratingError}
-          </p>
-        )}
-      </div>
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              disabled={savingRating || selectedStar < 1}
+              onClick={handleSaveRating}
+              className="min-h-[40px]"
+            >
+              {savingRating ? "Submitting..." : "Submit Rating"}
+            </Button>
+          </div>
+
+          {ratingError && (
+            <p
+              role="alert"
+              className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+            >
+              {ratingError}
+            </p>
+          )}
+        </div>
+      )}
 
       {/* 2. Daily Community Rating Card */}
       <div className="rounded-xl border border-border bg-surface-0/70 p-4 sm:p-5 space-y-3">
@@ -337,10 +338,24 @@ export function FeedbackRatingSection() {
             <ShieldCheck className="w-4 h-4 text-primary shrink-0" />
             <span>Daily Community Rating</span>
           </div>
-          <span className="text-[11px] text-muted-foreground">
-            Refreshes every 24h
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            {savedRating && (
+              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full border border-amber-500/30 bg-amber-500/10 text-[11px] font-semibold text-foreground tabular-nums">
+                Your rating: {savedRating.rating} / 5 ★
+              </span>
+            )}
+            <span className="text-[11px] text-muted-foreground">
+              Refreshes every 24h
+            </span>
+          </div>
         </div>
+
+        {justSubmittedRating && ratingNotice && (
+          <p className="inline-flex items-center gap-1.5 text-xs text-success">
+            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+            <span>{ratingNotice}</span>
+          </p>
+        )}
 
         {loading ? (
           <div className="h-12 rounded-lg bg-surface-2/60 animate-pulse" />
@@ -404,17 +419,11 @@ export function FeedbackRatingSection() {
         ) : null}
       </div>
 
-      {/* 3. Private Feedback Form */}
+      {/* 3. Feedback Form (kept strictly private in database) */}
       <form onSubmit={handleSendFeedback} className="space-y-4 pt-2 border-t border-border/70">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="inline-flex items-center gap-2 text-body-sm font-semibold text-foreground">
-            <MessageSquare className="w-4 h-4 text-primary shrink-0" />
-            <span>Send Private Feedback</span>
-          </div>
-          <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
-            <Lock className="w-3 h-3 shrink-0" />
-            Private to the OUT-STAND team — never shown publicly
-          </span>
+        <div className="inline-flex items-center gap-2 text-body-sm font-semibold text-foreground">
+          <MessageSquare className="w-4 h-4 text-primary shrink-0" />
+          <span>Send Feedback</span>
         </div>
 
         <div className="flex flex-wrap gap-2" role="group" aria-label="Feedback category">
@@ -439,12 +448,18 @@ export function FeedbackRatingSection() {
           })}
         </div>
 
+        {categoryQuote && (
+          <p className="rounded-lg border border-border/70 bg-surface-0/60 px-3 py-2 text-xs italic text-muted-foreground">
+            &ldquo;{categoryQuote}&rdquo;
+          </p>
+        )}
+
         <div className="space-y-1.5">
-          <label htmlFor="private-feedback-message" className="sr-only">
-            Private feedback message
+          <label htmlFor="feedback-message" className="sr-only">
+            Feedback message
           </label>
           <textarea
-            id="private-feedback-message"
+            id="feedback-message"
             value={message}
             onChange={(e) => {
               setMessage(e.target.value);

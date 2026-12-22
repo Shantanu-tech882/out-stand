@@ -258,7 +258,46 @@ async function main() {
   {
     const ratingsRoute = fs.readFileSync(path.join(ROOT, "app/api/ratings/route.ts"), "utf8");
     assert.ok(ratingsRoute.includes("getAuthenticatedUser") && ratingsRoute.includes("USER_RATING"));
-    assert.ok(!ratingsRoute.includes("recomputeDailyRatingSnapshot"), "PUT /api/ratings must NOT recompute snapshot early");
+    assert.ok(
+      ratingsRoute.includes("prisma.userRating.create(") &&
+        !ratingsRoute.includes("prisma.userRating.upsert("),
+      "app/api/ratings/route.ts must enforce one-time create and NOT upsert"
+    );
+    assert.ok(
+      ratingsRoute.includes("P2002") &&
+        ratingsRoute.includes("status: 409") &&
+        ratingsRoute.includes("You have already submitted your rating."),
+      "app/api/ratings/route.ts must handle existing rating / P2002 with HTTP 409"
+    );
+    assert.ok(
+      ratingsRoute.includes("export async function PUT") &&
+        ratingsRoute.includes("export async function POST"),
+      "app/api/ratings/route.ts must export both PUT and POST handlers"
+    );
+    assert.ok(!ratingsRoute.includes("recomputeDailyRatingSnapshot"), "PUT/POST /api/ratings must NOT recompute snapshot early");
+
+    const feedbackUi = fs.readFileSync(
+      path.join(ROOT, "components/settings/feedback-rating-section.tsx"),
+      "utf8"
+    );
+    assert.ok(
+      feedbackUi.includes("!loading && !savedRating") &&
+        feedbackUi.includes("Submit Rating") &&
+        !feedbackUi.includes("Update Rating"),
+      "FeedbackRatingSection must hide the interactive rating picker once userRating exists"
+    );
+    assert.ok(
+      !feedbackUi.includes("Send Private Feedback") &&
+        !feedbackUi.includes("never shown publicly") &&
+        feedbackUi.includes("Send Feedback") &&
+        feedbackUi.includes("Send your valuable feedback and we will try to improve."),
+      "FeedbackRatingSection must use simplified feedback copy without privacy callout text"
+    );
+    assert.ok(
+      feedbackUi.includes("We'll try to fix this within 2–5 days.") &&
+        feedbackUi.includes("Your order, our task."),
+      "FeedbackRatingSection must render Bug Report and Feature Request contextual quotes"
+    );
 
     const feedbackRoute = fs.readFileSync(path.join(ROOT, "app/api/feedback/route.ts"), "utf8");
     assert.ok(feedbackRoute.includes("getAuthenticatedUser") && feedbackRoute.includes("USER_FEEDBACK"));

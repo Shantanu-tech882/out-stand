@@ -57,7 +57,7 @@ export async function GET(request: Request) {
   }
 }
 
-export async function PUT(request: Request) {
+async function handleSubmitRating(request: Request) {
   try {
     const { user } = await getAuthenticatedUser(request);
     if (!user) {
@@ -82,14 +82,22 @@ export async function PUT(request: Request) {
       return NextResponse.json({ error: parsed.error }, { status: 400 });
     }
 
-    // Upsert strictly 1 rating per user without mutating the 24-hour RatingSnapshot early.
-    const saved = await prisma.userRating.upsert({
+    // Enforce strictly one-time rating per account before insert and via P2002 fallback.
+    const existing = await prisma.userRating.findUnique({
       where: { userId: user.id },
-      create: {
+      select: { id: true },
+    });
+    if (existing) {
+      return NextResponse.json(
+        { error: "You have already submitted your rating." },
+        { status: 409 }
+      );
+    }
+
+    // Insert strictly 1 rating per user without mutating the 24-hour RatingSnapshot early.
+    const saved = await prisma.userRating.create({
+      data: {
         userId: user.id,
-        rating: parsed.value,
-      },
-      update: {
         rating: parsed.value,
       },
       select: {
@@ -98,18 +106,40 @@ export async function PUT(request: Request) {
       },
     });
 
-    return NextResponse.json({
-      userRating: {
-        rating: saved.rating,
-        updatedAt: saved.updatedAt.toISOString(),
+    return NextResponse.json(
+      {
+        userRating: {
+          rating: saved.rating,
+          updatedAt: saved.updatedAt.toISOString(),
+        },
+        message: "Thanks for rating! Included in the next 24-hour community update.",
       },
-      message: "Saved. Included in the next 24-hour community update.",
-    });
+      { status: 201 }
+    );
   } catch (error) {
+    if (
+      typeof error === "object" &&
+      error !== null &&
+      "code" in error &&
+      (error as { code?: unknown }).code === "P2002"
+    ) {
+      return NextResponse.json(
+        { error: "You have already submitted your rating." },
+        { status: 409 }
+      );
+    }
     logRouteError("PUT /api/ratings", error);
     return NextResponse.json(
       { error: "Unable to save your rating right now. Please try again." },
       { status: 500 }
     );
   }
+}
+
+export async function PUT(request: Request) {
+  return handleSubmitRating(request);
+}
+
+export async function POST(request: Request) {
+  return handleSubmitRating(request);
 }
