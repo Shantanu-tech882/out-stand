@@ -3,6 +3,11 @@ import { cookies } from "next/headers";
 import { getAuthenticatedUser } from "@/lib/firebase/auth-helper";
 import { FIREBASE_SESSION_COOKIE_NAME } from "@/lib/firebase/auth-constants";
 import { isPaymentsEnabled } from "@/lib/billing/payments-config";
+import {
+  getDailyRatingSnapshot,
+  toPublicRatingSummary,
+} from "@/lib/ratings/rating-snapshot";
+import type { PublicRatingSummary } from "@/lib/ratings/validation";
 import { LandingPage } from "@/components/landing/landing-page";
 
 export const metadata: Metadata = {
@@ -45,20 +50,25 @@ export default async function Home() {
     cookieStore.get(FIREBASE_SESSION_COOKIE_NAME)?.value
   );
 
+  const [authResult, ratingResult] = await Promise.allSettled([
+    hasSessionCookie
+      ? getAuthenticatedUser()
+      : Promise.resolve({ user: null }),
+    getDailyRatingSnapshot().then((snapshot) => toPublicRatingSummary(snapshot)),
+  ]);
+
   let isAuthenticated = false;
-  if (hasSessionCookie) {
-    try {
-      const { user } = await getAuthenticatedUser();
-      isAuthenticated = Boolean(user);
-    } catch {
-      isAuthenticated = false;
-    }
+  if (authResult.status === "fulfilled" && authResult.value.user) {
+    isAuthenticated = true;
   }
+  const ratingSummary: PublicRatingSummary | null =
+    ratingResult.status === "fulfilled" ? ratingResult.value : null;
 
   return (
     <LandingPage
       paymentsEnabled={isPaymentsEnabled()}
       isAuthenticated={isAuthenticated}
+      ratingSummary={ratingSummary}
     />
   );
 }

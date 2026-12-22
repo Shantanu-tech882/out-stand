@@ -68,6 +68,12 @@ export const RATE_LIMIT_POLICIES = {
 
   // Standard authenticated read endpoints: 60 requests per minute per user
   API_READ: { limit: 60, windowMs: 60_000 } as const,
+
+  // Community star ratings: 15 updates per hour per authenticated user
+  USER_RATING: { limit: 15, windowMs: 60 * 60_000 } as const,
+
+  // Private feedback submissions: 5 per 24 hours per authenticated user
+  USER_FEEDBACK: { limit: 5, windowMs: 24 * 60 * 60_000 } as const,
 } as const;
 
 /**

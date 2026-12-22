@@ -370,3 +370,51 @@ model TutorMessage {
 
   @@index([sessionId, createdAt])
 }
+
+// ── Community Ratings & Private Feedback ──
+// Note: Like all other user-owned models above, userId stores the Firebase Auth UID
+// directly (there is no Prisma User table in this repository).
+
+enum FeedbackCategory {
+  GENERAL
+  AI_TUTOR
+  FOCUS_PLANNER
+  BUG_REPORT
+  FEATURE_REQUEST
+}
+
+model UserRating {
+  id        String   @id @default(uuid())
+  userId    String   @unique
+  rating    Int
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([rating])
+}
+
+model UserFeedback {
+  id        String           @id @default(uuid())
+  userId    String
+  category  FeedbackCategory @default(GENERAL)
+  message   String           @db.Text
+  pagePath  String?
+  createdAt DateTime         @default(now())
+
+  @@index([userId, createdAt])
+  @@index([category, createdAt])
+}
+
+model RatingSnapshot {
+  id            String   @id
+  averageRating Float    @default(0)
+  totalRatings  Int      @default(0)
+  star1Count    Int      @default(0)
+  star2Count    Int      @default(0)
+  star3Count    Int      @default(0)
+  star4Count    Int      @default(0)
+  star5Count    Int      @default(0)
+  computedAt    DateTime @default(now())
+  nextRefreshAt DateTime
+  updatedAt     DateTime @updatedAt
+}

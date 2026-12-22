@@ -21,6 +21,7 @@ import { usePwa } from "@/components/providers/pwa-provider";
 import { isPaymentsEnabled } from "@/lib/billing/payments-config";
 import { performClientLogout } from "@/lib/auth/client-logout";
 import { AppIcon } from "@/components/ui/app-icon";
+import { FeedbackRatingSection } from "@/components/settings/feedback-rating-section";
 import {
   getStoredAvatar,
   getStoredAvatarSync,
@@ -231,6 +232,9 @@ export default function SettingsPage() {
             </Link>
           </div>
         </Card>
+
+        {/* Feedback & Community Rating */}
+        <FeedbackRatingSection />
 
         {/* Account Info & Profile */}
         <Card className="p-6 border-border bg-card space-y-5">
