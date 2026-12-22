@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 interface ScrollRevealProps {
@@ -10,8 +10,9 @@ interface ScrollRevealProps {
 }
 
 /**
- * Lightweight IntersectionObserver reveal wrapper using pure CSS transitions.
- * Immediately displays content under prefers-reduced-motion or when IO is unavailable.
+ * Progressive-enhancement IntersectionObserver reveal wrapper using pure CSS transitions.
+ * Renders fully visible on SSR/no-JS, skips hiding elements already at or above the fold,
+ * and respects prefers-reduced-motion: reduce.
  */
 export function ScrollReveal({
   children,
@@ -19,7 +20,6 @@ export function ScrollReveal({
   delayMs = 0,
 }: ScrollRevealProps) {
   const ref = useRef<HTMLDivElement>(null);
-  const [visible, setVisible] = useState(false);
 
   useEffect(() => {
     const el = ref.current;
@@ -31,36 +31,45 @@ export function ScrollReveal({
       (typeof window.matchMedia === "function" &&
         window.matchMedia("(prefers-reduced-motion: reduce)").matches)
     ) {
-      setVisible(true);
       return;
     }
+
+    if (el.getBoundingClientRect().top < window.innerHeight) {
+      return;
+    }
+
+    el.dataset.reveal = "pending";
 
     const observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
-          if (entry.isIntersecting) {
-            setVisible(true);
+          if (
+            entry.isIntersecting ||
+            entry.boundingClientRect.top < window.innerHeight
+          ) {
+            el.dataset.reveal = "visible";
             observer.disconnect();
             break;
           }
         }
       },
-      { threshold: 0.12, rootMargin: "0px 0px -32px 0px" }
+      { threshold: 0 }
     );
 
     observer.observe(el);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      if (el.dataset.reveal === "pending") {
+        el.dataset.reveal = "visible";
+      }
+    };
   }, []);
 
   return (
     <div
       ref={ref}
       style={delayMs > 0 ? { transitionDelay: `${delayMs}ms` } : undefined}
-      className={cn(
-        "landing-reveal",
-        visible && "landing-reveal-visible",
-        className
-      )}
+      className={cn("landing-reveal", className)}
     >
       {children}
     </div>

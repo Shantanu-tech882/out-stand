@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import {
   CheckCircle2,
   FileText,
@@ -47,6 +47,8 @@ export function TutorDemoSection() {
   >("idle");
   const [elapsedSeconds, setElapsedSeconds] = useState<number>(0);
   const [speed, setSpeed] = useState<PlaybackSpeed>(1);
+  const elapsedRef = useRef<number>(0);
+  const lastTickRef = useRef<number>(0);
 
   const activeSample =
     TUTOR_DEMO_SAMPLES.find((item) => item.id === sampleId) ??
@@ -55,6 +57,7 @@ export function TutorDemoSection() {
   const totalSeconds = activeSample.audioDurationSeconds;
 
   const stopPlayback = () => {
+    elapsedRef.current = 0;
     setPlaybackStatus("idle");
     setElapsedSeconds(0);
   };
@@ -62,20 +65,48 @@ export function TutorDemoSection() {
   useEffect(() => {
     if (playbackStatus !== "playing") return;
 
+    lastTickRef.current = Date.now();
     const tickMs = 200;
     const timer = window.setInterval(() => {
-      setElapsedSeconds((prev) => {
-        const next = prev + (tickMs / 1000) * speed;
-        if (next >= totalSeconds) {
-          setPlaybackStatus("idle");
-          return 0;
-        }
-        return next;
-      });
+      const now = Date.now();
+      const deltaSec = Math.max(0, (now - lastTickRef.current) / 1000);
+      lastTickRef.current = now;
+
+      const next = elapsedRef.current + deltaSec * speed;
+      if (next >= totalSeconds) {
+        elapsedRef.current = 0;
+        setElapsedSeconds(0);
+        setPlaybackStatus("idle");
+        return;
+      }
+
+      elapsedRef.current = next;
+      setElapsedSeconds(next);
     }, tickMs);
 
     return () => window.clearInterval(timer);
   }, [playbackStatus, speed, totalSeconds]);
+
+  const handleDepthKeyDown = (
+    event: KeyboardEvent<HTMLButtonElement>,
+    currentIdx: number
+  ) => {
+    let nextIdx: number | null = null;
+    if (event.key === "ArrowRight") nextIdx = (currentIdx + 1) % DEPTH_OPTIONS.length;
+    else if (event.key === "ArrowLeft")
+      nextIdx = (currentIdx - 1 + DEPTH_OPTIONS.length) % DEPTH_OPTIONS.length;
+    else if (event.key === "Home") nextIdx = 0;
+    else if (event.key === "End") nextIdx = DEPTH_OPTIONS.length - 1;
+    if (nextIdx === null) return;
+
+    event.preventDefault();
+    const nextOption = DEPTH_OPTIONS[nextIdx];
+    handleSelectDepth(nextOption.id);
+    const tabs = event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>(
+      '[role="tab"]'
+    );
+    tabs?.[nextIdx]?.focus();
+  };
 
   const handleSelectSample = (nextId: string) => {
     setSampleId(nextId);
@@ -161,15 +192,19 @@ export function TutorDemoSection() {
                   aria-label="Tutor explanation depth"
                   className="inline-flex items-center p-1 rounded-lg bg-surface-0 border border-border"
                 >
-                  {DEPTH_OPTIONS.map((opt) => (
+                  {DEPTH_OPTIONS.map((opt, idx) => (
                     <button
                       key={opt.id}
+                      id={`demo-depth-tab-${opt.id}`}
                       type="button"
                       role="tab"
                       aria-selected={depth === opt.id}
+                      aria-controls="demo-depth-panel"
+                      tabIndex={depth === opt.id ? 0 : -1}
                       onClick={() => handleSelectDepth(opt.id)}
+                      onKeyDown={(e) => handleDepthKeyDown(e, idx)}
                       className={cn(
-                        "px-3 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap",
+                        "px-3 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                         depth === opt.id
                           ? "bg-primary text-primary-foreground shadow-sm"
                           : "text-muted-foreground hover:text-foreground"
@@ -234,6 +269,9 @@ export function TutorDemoSection() {
               {/* Tutor Response Card (smooth cross-fade on sample/depth change) */}
               <div
                 key={`${activeSample.id}-${depth}`}
+                id="demo-depth-panel"
+                role="tabpanel"
+                aria-labelledby={`demo-depth-tab-${depth}`}
                 className="landing-crossfade flex items-start gap-3 sm:gap-4 min-w-0"
               >
                 <BrandLogo size={24} boxed className="mt-0.5 shrink-0" />

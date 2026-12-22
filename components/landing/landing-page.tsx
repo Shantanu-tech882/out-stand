@@ -12,7 +12,10 @@ interface LandingPageProps {
 
 export function LandingPage({ paymentsEnabled }: LandingPageProps) {
   return (
-    <div className="dark min-h-dvh bg-background text-foreground overflow-x-clip selection:bg-primary/30 selection:text-foreground">
+    <div
+      style={{ colorScheme: "dark" }}
+      className="dark min-h-dvh bg-background text-foreground overflow-x-clip selection:bg-primary/30 selection:text-foreground"
+    >
       <LandingNavbar />
       <main>
         <HeroSection />

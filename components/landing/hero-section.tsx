@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type KeyboardEvent } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -42,9 +42,35 @@ const HERO_DEPTH_PREVIEWS: Record<
   },
 };
 
+const HERO_DEPTH_LEVELS: readonly DemoDepth[] = [
+  "beginner",
+  "intermediate",
+  "advanced",
+];
+
 export function HeroSection() {
   const [depth, setDepth] = useState<DemoDepth>("intermediate");
   const preview = HERO_DEPTH_PREVIEWS[depth];
+
+  const handleDepthKeyDown = (
+    event: KeyboardEvent<HTMLButtonElement>,
+    currentIdx: number
+  ) => {
+    let nextIdx: number | null = null;
+    if (event.key === "ArrowRight") nextIdx = (currentIdx + 1) % HERO_DEPTH_LEVELS.length;
+    else if (event.key === "ArrowLeft")
+      nextIdx = (currentIdx - 1 + HERO_DEPTH_LEVELS.length) % HERO_DEPTH_LEVELS.length;
+    else if (event.key === "Home") nextIdx = 0;
+    else if (event.key === "End") nextIdx = HERO_DEPTH_LEVELS.length - 1;
+    if (nextIdx === null) return;
+
+    event.preventDefault();
+    setDepth(HERO_DEPTH_LEVELS[nextIdx]);
+    const tabs = event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>(
+      '[role="tab"]'
+    );
+    tabs?.[nextIdx]?.focus();
+  };
 
   return (
     <section className="relative pt-10 pb-16 sm:pt-14 sm:pb-20 lg:pt-16 lg:pb-24 overflow-x-clip">
@@ -193,16 +219,19 @@ export function HeroSection() {
                     aria-label="Preview explanation depth"
                     className="inline-flex items-center p-1 rounded-lg bg-surface-0 border border-border"
                   >
-                    {(["beginner", "intermediate", "advanced"] as const).map(
-                      (level) => (
+                    {HERO_DEPTH_LEVELS.map((level, idx) => (
                         <button
                           key={level}
+                          id={`hero-depth-tab-${level}`}
                           type="button"
                           role="tab"
                           aria-selected={depth === level}
+                          aria-controls="hero-depth-panel"
+                          tabIndex={depth === level ? 0 : -1}
                           onClick={() => setDepth(level)}
+                          onKeyDown={(e) => handleDepthKeyDown(e, idx)}
                           className={cn(
-                            "px-2.5 py-1 rounded-md text-[11px] font-semibold capitalize transition-colors",
+                            "px-2.5 py-1 rounded-md text-[11px] font-semibold capitalize transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                             depth === level
                               ? "bg-primary text-primary-foreground shadow-sm"
                               : "text-muted-foreground hover:text-foreground"
@@ -210,8 +239,7 @@ export function HeroSection() {
                         >
                           {level}
                         </button>
-                      )
-                    )}
+                      ))}
                   </div>
                 </div>
 
@@ -223,6 +251,9 @@ export function HeroSection() {
                 {/* Assistant response snippet */}
                 <div
                   key={depth}
+                  id="hero-depth-panel"
+                  role="tabpanel"
+                  aria-labelledby={`hero-depth-tab-${depth}`}
                   className="landing-crossfade flex items-start gap-3 min-w-0"
                 >
                   <BrandLogo size={20} boxed className="mt-0.5" />

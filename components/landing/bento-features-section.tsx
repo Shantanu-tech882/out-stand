@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   BookOpen,
   CalendarCheck2,
@@ -98,25 +98,52 @@ export function BentoFeaturesSection() {
     FOCUS_DEMO_PRESETS[0].minutes * 60
   );
   const [timerRunning, setTimerRunning] = useState<boolean>(false);
+  const remainingRef = useRef<number>(FOCUS_DEMO_PRESETS[0].minutes * 60);
+  const endsAtRef = useRef<number>(0);
+
+  const setSyncedRemaining = (seconds: number) => {
+    remainingRef.current = seconds;
+    setRemainingSeconds(seconds);
+  };
 
   useEffect(() => {
     if (!timerRunning) return;
+
+    endsAtRef.current = Date.now() + remainingRef.current * 1000;
     const id = window.setInterval(() => {
-      setRemainingSeconds((prev) => {
-        if (prev <= 1) {
-          setTimerRunning(false);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
+      const next = Math.max(0, Math.ceil((endsAtRef.current - Date.now()) / 1000));
+      if (next <= 0) {
+        remainingRef.current = 0;
+        setRemainingSeconds(0);
+        setTimerRunning(false);
+        return;
+      }
+      if (next !== remainingRef.current) {
+        remainingRef.current = next;
+        setRemainingSeconds(next);
+      }
+    }, 250);
     return () => window.clearInterval(id);
   }, [timerRunning]);
+
+  const activeTotalSeconds =
+    (focusMode === "break" ? DEFAULT_RELAX_MINUTES : focusMinutes) * 60;
+
+  const handleToggleTimer = () => {
+    if (timerRunning) {
+      setTimerRunning(false);
+      return;
+    }
+    if (remainingRef.current <= 0) {
+      setSyncedRemaining(activeTotalSeconds);
+    }
+    setTimerRunning(true);
+  };
 
   const handleSwitchFocusMode = (nextMode: "focus" | "break") => {
     setTimerRunning(false);
     setFocusMode(nextMode);
-    setRemainingSeconds(
+    setSyncedRemaining(
       (nextMode === "break" ? DEFAULT_RELAX_MINUTES : focusMinutes) * 60
     );
   };
@@ -125,18 +152,16 @@ export function BentoFeaturesSection() {
     setTimerRunning(false);
     setFocusMode("focus");
     setFocusMinutes(minutes);
-    setRemainingSeconds(minutes * 60);
+    setSyncedRemaining(minutes * 60);
   };
 
   const handleResetTimer = () => {
     setTimerRunning(false);
-    setRemainingSeconds(
+    setSyncedRemaining(
       (focusMode === "break" ? DEFAULT_RELAX_MINUTES : focusMinutes) * 60
     );
   };
 
-  const activeTotalSeconds =
-    (focusMode === "break" ? DEFAULT_RELAX_MINUTES : focusMinutes) * 60;
   const focusProgress =
     activeTotalSeconds > 0
       ? Math.min(100, ((activeTotalSeconds - remainingSeconds) / activeTotalSeconds) * 100)
@@ -323,10 +348,10 @@ export function BentoFeaturesSection() {
                   <div className="grid grid-cols-3 gap-2">
                     <button
                       type="button"
-                      onClick={() => handleRateCard("Again", "today")}
+                      onClick={() => handleRateCard("Again", "in 1d")}
                       className="h-8 rounded-lg border border-destructive/40 bg-destructive/10 text-[12px] font-medium text-foreground hover:bg-destructive/20 transition-colors"
                     >
-                      Again
+                      Again · 1d
                     </button>
                     <button
                       type="button"
@@ -344,34 +369,38 @@ export function BentoFeaturesSection() {
                     </button>
                   </div>
                 ) : (
-                  <div className="flex items-center justify-between gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handleStepCard(-1)}
-                      aria-label="Previous flashcard"
-                      className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-border bg-surface-0 text-[12px] text-muted-foreground hover:text-foreground transition-colors"
-                    >
-                      <ChevronLeft className="w-3.5 h-3.5" />
-                      Prev
-                    </button>
-                    {ratingNotice ? (
-                      <span className="text-[11px] text-cyan-300 truncate">
-                        {ratingNotice}
-                      </span>
-                    ) : (
-                      <span className="text-[11px] text-muted-foreground">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleStepCard(-1)}
+                        aria-label="Previous flashcard"
+                        className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-border bg-surface-0 text-[12px] text-muted-foreground hover:text-foreground transition-colors shrink-0"
+                      >
+                        <ChevronLeft className="w-3.5 h-3.5" />
+                        Prev
+                      </button>
+                      <span className="text-[11px] text-muted-foreground text-center">
                         SM-2 review queue
                       </span>
+                      <button
+                        type="button"
+                        onClick={() => handleStepCard(1)}
+                        aria-label="Next flashcard"
+                        className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-border bg-surface-0 text-[12px] text-muted-foreground hover:text-foreground transition-colors shrink-0"
+                      >
+                        Next
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    {ratingNotice && (
+                      <p
+                        aria-live="polite"
+                        className="text-[11px] text-cyan-300 text-center"
+                      >
+                        {ratingNotice}
+                      </p>
                     )}
-                    <button
-                      type="button"
-                      onClick={() => handleStepCard(1)}
-                      aria-label="Next flashcard"
-                      className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-border bg-surface-0 text-[12px] text-muted-foreground hover:text-foreground transition-colors"
-                    >
-                      Next
-                      <ChevronRight className="w-3.5 h-3.5" />
-                    </button>
                   </div>
                 )}
               </div>
@@ -557,7 +586,7 @@ export function BentoFeaturesSection() {
                 <div className="flex items-center gap-2 shrink-0">
                   <button
                     type="button"
-                    onClick={() => setTimerRunning((prev) => !prev)}
+                    onClick={handleToggleTimer}
                     className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-lg bg-primary text-primary-foreground text-body-sm font-semibold hover:bg-primary-hover transition-colors"
                   >
                     {timerRunning ? (

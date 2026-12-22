@@ -211,7 +211,8 @@ async function main(): Promise<void> {
     { label: "ElevenLabs", regex: /ElevenLabs/i },
     { label: "NVIDIA NIM", regex: /NVIDIA\s+NIM/i },
     { label: "gemini-", regex: /gemini-/i },
-    { label: "fake Anthropic/Claude mention", regex: /\bClaude\b/i },
+    { label: "fake Anthropic/Claude mention", regex: /\b(Claude|Anthropic)\b/i },
+    { label: "OpenAI mention", regex: /\bOpenAI\b/i },
   ];
 
   for (const file of landingFiles) {
@@ -240,6 +241,84 @@ async function main(): Promise<void> {
     "pricing-section.tsx must import from @smartstudy/shared/types/ai-models"
   );
   console.log("TEST [7. Pricing section wired to canonical entitlements & packs] ... PASSED");
+
+  // 8. Regression checks for SSR visibility, true HTTP 307 redirects, and React 19 timer safety
+  assert.equal(
+    fs.existsSync(path.join(ROOT, "app/loading.tsx")),
+    false,
+    "Root app/loading.tsx must stay removed so '/' renders unhidden SSR HTML and auth redirects return HTTP 307"
+  );
+  assert.ok(
+    fs.existsSync(path.join(ROOT, "app/(app)/loading.tsx")),
+    "app/(app)/loading.tsx must remain intact for authenticated app routes"
+  );
+
+  const globalsCss = fs.readFileSync(path.join(ROOT, "app/globals.css"), "utf8");
+  const revealBlockMatch = globalsCss.match(/\.landing-reveal\s*\{([^}]*)\}/);
+  assert.ok(revealBlockMatch, "globals.css must define .landing-reveal");
+  assert.ok(
+    revealBlockMatch[1].includes("opacity: 1"),
+    ".landing-reveal must default to opacity: 1 so SSR/no-JS visitors never see invisible sections"
+  );
+  assert.ok(
+    globalsCss.includes('.landing-reveal[data-reveal="pending"]') &&
+      globalsCss.includes('.landing-reveal[data-reveal="visible"]'),
+    "globals.css must gate scroll-reveal hiding behind data-reveal='pending'"
+  );
+  assert.ok(
+    globalsCss.includes('prefers-reduced-motion: reduce') &&
+      globalsCss.includes('.landing-reveal[data-reveal="pending"]'),
+    "prefers-reduced-motion must override data-reveal='pending' to remain visible"
+  );
+
+  const scrollRevealSrc = fs.readFileSync(
+    path.join(ROOT, "components/landing/scroll-reveal.tsx"),
+    "utf8"
+  );
+  assert.ok(
+    scrollRevealSrc.includes("getBoundingClientRect().top < window.innerHeight"),
+    "ScrollReveal must skip hiding elements already visible or scrolled past on mount"
+  );
+
+  const tutorDemoSrc = fs.readFileSync(
+    path.join(ROOT, "components/landing/tutor-demo-section.tsx"),
+    "utf8"
+  );
+  assert.ok(
+    !/setElapsedSeconds\s*\(\s*(?:[a-zA-Z_$][\w$]*|\([^)]*\))\s*=>/.test(tutorDemoSrc),
+    "TutorDemoSection must not nest side effects inside a setElapsedSeconds updater callback"
+  );
+  assert.ok(
+    tutorDemoSrc.includes('role="tabpanel"') && tutorDemoSrc.includes("handleDepthKeyDown"),
+    "TutorDemoSection must wire WAI-ARIA tabpanel and keyboard navigation"
+  );
+
+  const bentoSrc = fs.readFileSync(
+    path.join(ROOT, "components/landing/bento-features-section.tsx"),
+    "utf8"
+  );
+  assert.ok(
+    !/setRemainingSeconds\s*\(\s*(?:[a-zA-Z_$][\w$]*|\([^)]*\))\s*=>/.test(bentoSrc),
+    "BentoFeaturesSection must not nest side effects inside a setRemainingSeconds updater callback"
+  );
+  assert.ok(
+    bentoSrc.includes("remainingRef.current <= 0") && bentoSrc.includes("setSyncedRemaining(activeTotalSeconds)"),
+    "Focus timer Start must reset to full preset duration when starting from 00:00"
+  );
+  assert.ok(
+    bentoSrc.includes('handleRateCard("Again", "in 1d")') && !bentoSrc.includes('handleRateCard("Again", "today")'),
+    "Flashcard Again rating must match the app's 1-day reset interval"
+  );
+
+  const landingPageSrc = fs.readFileSync(
+    path.join(ROOT, "components/landing/landing-page.tsx"),
+    "utf8"
+  );
+  assert.ok(
+    landingPageSrc.includes('colorScheme: "dark"'),
+    "LandingPage wrapper must enforce colorScheme: 'dark' even when light theme was previously saved"
+  );
+  console.log("TEST [8. SSR non-hidden HTML, ScrollReveal, React 19 timer safety & a11y] ... PASSED");
 
   console.log("\n=== ALL PUBLIC LANDING PAGE CONTRACT TESTS PASSED ===");
 }
