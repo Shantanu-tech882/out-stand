@@ -3,6 +3,20 @@ export interface TutorChatMessage {
   content: string;
 }
 
+export type TutorAttachmentInput =
+  | {
+      name: string;
+      mimeType: string;
+      kind: "image" | "pdf";
+      base64Data: string;
+    }
+  | {
+      name: string;
+      mimeType: string;
+      kind: "docx" | "text";
+      extractedText: string;
+    };
+
 export interface NoteSummaryResult {
   summary: string;
   keyConcepts: string[];
@@ -52,6 +66,7 @@ import type { AIModelDefinition } from "@smartstudy/shared";
 export interface AIProvider {
   generateTutorResponse(params: {
     messages: TutorChatMessage[];
+    attachments?: TutorAttachmentInput[];
     subjectName?: string;
     topicName?: string;
     mode?: "beginner" | "intermediate" | "advanced";

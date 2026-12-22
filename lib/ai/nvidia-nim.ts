@@ -200,8 +200,24 @@ export function hasBinaryOrMultimodalParts(
   if ("inline_data" in record && record.inline_data != null) return true;
   if ("fileData" in record && record.fileData != null) return true;
   if ("file_data" in record && record.file_data != null) return true;
-  if ("attachments" in record && Array.isArray(record.attachments) && record.attachments.length > 0) {
+  if ("base64Data" in record && typeof record.base64Data === "string" && record.base64Data.length > 0) {
     return true;
+  }
+  if ("attachments" in record && Array.isArray(record.attachments)) {
+    for (const att of record.attachments) {
+      if (!att || typeof att !== "object") continue;
+      const attRec = att as Record<string, unknown>;
+      // Extracted .docx / plain-text attachments are text-compatible and CAN fail over to NIM
+      if (attRec.kind === "docx" || attRec.kind === "text") {
+        continue;
+      }
+      if (attRec.kind === "image" || attRec.kind === "pdf") {
+        return true;
+      }
+      if (hasBinaryOrMultimodalParts(att, seen, depth + 1)) {
+        return true;
+      }
+    }
   }
 
   const mime =
@@ -232,7 +248,8 @@ export function hasBinaryOrMultimodalParts(
     return true;
   }
 
-  for (const val of Object.values(record)) {
+  for (const [key, val] of Object.entries(record)) {
+    if (key === "attachments") continue;
     if (val && typeof val === "object" && hasBinaryOrMultimodalParts(val, seen, depth + 1)) {
       return true;
     }

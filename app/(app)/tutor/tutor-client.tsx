@@ -2,13 +2,39 @@
 
 import { useState, useEffect, useRef, useCallback } from "react";
 import Link from "next/link";
-import { History, Plus, Trash2, X, MessageSquare, Pencil, Check } from "lucide-react";
+import {
+  History,
+  Plus,
+  Trash2,
+  X,
+  MessageSquare,
+  Pencil,
+  Check,
+  Paperclip,
+  FileText,
+  FileType2,
+  Image as ImageIcon,
+} from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { TutorMarkdown } from "@/components/study/tutor-markdown";
 import { useUserData } from "@/components/providers/user-data-provider";
 import type { TutorSessionSummaryDTO } from "@/lib/ai/tutor-sessions";
+import {
+  ATTACHMENT_ACCEPT_ATTR,
+  DEFAULT_ATTACHMENT_PROMPT,
+  MAX_TUTOR_ATTACHMENTS,
+  MAX_TUTOR_ATTACHMENTS_BYTES,
+  formatFileSize,
+  inferClientAttachmentKind,
+  isSupportedClientExtensionOrMime,
+  parseMessageWithAttachments,
+  sanitizeAttachmentFilename,
+  type TutorAttachmentKind,
+  type TutorAttachmentMeta,
+} from "@/lib/ai/attachment-markers";
+import { compressImageForUpload } from "@/lib/ai/client-image-compress";
 import { AppIcon } from "@/components/ui/app-icon";
 import {
   DEFAULT_AI_MODELS,
@@ -35,8 +61,22 @@ interface Message {
   sender: "user" | "tutor";
   text: string;
   time: string;
+  attachments?: TutorAttachmentMeta[];
   isGreeting?: boolean;
   excludeFromContext?: boolean;
+}
+
+interface PendingAttachment {
+  id: string;
+  file: File;
+  meta: TutorAttachmentMeta;
+  previewUrl?: string;
+}
+
+function renderAttachmentIcon(kind: TutorAttachmentKind, className = "w-3.5 h-3.5 shrink-0") {
+  if (kind === "image") return <ImageIcon className={className} />;
+  if (kind === "pdf" || kind === "docx") return <FileText className={className} />;
+  return <FileType2 className={className} />;
 }
 
 interface UserSubscription {
@@ -117,6 +157,9 @@ export function TutorClient({
   const [isModelMenuOpen, setIsModelMenuOpen] = useState(false);
   const [lockedModelPrompt, setLockedModelPrompt] = useState<AIModelDefinition | null>(null);
   const [input, setInput] = useState("");
+  const [pendingAttachments, setPendingAttachments] = useState<PendingAttachment[]>([]);
+  const [attachmentError, setAttachmentError] = useState<string | null>(null);
+  const [isDraggingOver, setIsDraggingOver] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -133,11 +176,30 @@ export function TutorClient({
 
   const modelDropdownRef = useRef<HTMLDivElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const dragDepthRef = useRef(0);
+  const pendingAttachmentsRef = useRef<PendingAttachment[]>([]);
   const autoRestoredRef = useRef(false);
   const editingSessionIdRef = useRef<string | null>(null);
   const renameInputRef = useRef<HTMLInputElement>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
   const sendSeqRef = useRef(0);
+
+  const revokePreviewUrls = useCallback((items: PendingAttachment[]) => {
+    for (const item of items) {
+      if (item.previewUrl) {
+        URL.revokeObjectURL(item.previewUrl);
+      }
+    }
+  }, []);
+
+  const clearPendingAttachments = useCallback(() => {
+    setPendingAttachments((prev) => {
+      revokePreviewUrls(prev);
+      return [];
+    });
+    setAttachmentError(null);
+  }, [revokePreviewUrls]);
 
   const cancelInFlightRequest = useCallback(() => {
     sendSeqRef.current += 1;
@@ -149,10 +211,15 @@ export function TutorClient({
   }, []);
 
   useEffect(() => {
+    pendingAttachmentsRef.current = pendingAttachments;
+  }, [pendingAttachments]);
+
+  useEffect(() => {
     return () => {
       cancelInFlightRequest();
+      revokePreviewUrls(pendingAttachmentsRef.current);
     };
-  }, [cancelInFlightRequest]);
+  }, [cancelInFlightRequest, revokePreviewUrls]);
 
   const subscription = (sharedSub as unknown as UserSubscription) || initialSubscription;
   const availableModels: AIModelDefinition[] =
@@ -207,13 +274,29 @@ export function TutorClient({
         const session = data?.session;
         if (!session) return false;
 
-        const restoredMessages: Message[] = Array.isArray(session.messages) && session.messages.length > 0
-          ? session.messages.map((m: { role: string; content: string; createdAt?: string }) => ({
-              sender: m.role === "user" ? ("user" as const) : ("tutor" as const),
-              text: m.content,
-              time: formatTimeLabel(m.createdAt),
-            }))
-          : [createGreetingMessage(true)];
+        const restoredMessages: Message[] =
+          Array.isArray(session.messages) && session.messages.length > 0
+            ? session.messages.map(
+                (m: { role: string; content: string; createdAt?: string }) => {
+                  if (m.role === "user") {
+                    const parsed = parseMessageWithAttachments(m.content);
+                    return {
+                      sender: "user" as const,
+                      text: parsed.text,
+                      ...(parsed.attachments.length > 0
+                        ? { attachments: parsed.attachments }
+                        : {}),
+                      time: formatTimeLabel(m.createdAt),
+                    };
+                  }
+                  return {
+                    sender: "tutor" as const,
+                    text: m.content,
+                    time: formatTimeLabel(m.createdAt),
+                  };
+                }
+              )
+            : [createGreetingMessage(true)];
 
         setMessages(restoredMessages);
         persistActiveSessionId(session.id);
@@ -386,9 +469,122 @@ export function TutorClient({
     setErrorMsg(null);
   };
 
+  const handleAddFiles = useCallback(async (fileList: File[] | FileList) => {
+    const incoming = Array.from(fileList);
+    if (incoming.length === 0) return;
+
+    setAttachmentError(null);
+    const current = pendingAttachmentsRef.current;
+
+    if (current.length >= MAX_TUTOR_ATTACHMENTS) {
+      setAttachmentError(
+        `You can attach up to ${MAX_TUTOR_ATTACHMENTS} files per message.`
+      );
+      return;
+    }
+
+    const availableSlots = MAX_TUTOR_ATTACHMENTS - current.length;
+    if (incoming.length > availableSlots) {
+      setAttachmentError(
+        `Only ${MAX_TUTOR_ATTACHMENTS} files can be attached per message. Extra files were skipped.`
+      );
+    }
+
+    const candidates = incoming.slice(0, availableSlots);
+    let runningBytes = current.reduce((sum, item) => sum + item.file.size, 0);
+    const nextItems: PendingAttachment[] = [];
+
+    for (const rawFile of candidates) {
+      if (!isSupportedClientExtensionOrMime(rawFile.name, rawFile.type)) {
+        setAttachmentError(
+          `Unsupported file "${sanitizeAttachmentFilename(rawFile.name)}". Upload PNG, JPG, WebP, PDF, Word (.docx), .txt, or .md.`
+        );
+        continue;
+      }
+
+      const processedFile = rawFile.type.startsWith("image/")
+        ? await compressImageForUpload(rawFile)
+        : rawFile;
+
+      if (processedFile.size === 0) {
+        setAttachmentError(
+          `File "${sanitizeAttachmentFilename(rawFile.name)}" is empty.`
+        );
+        continue;
+      }
+
+      if (runningBytes + processedFile.size > MAX_TUTOR_ATTACHMENTS_BYTES) {
+        setAttachmentError(
+          "Combined attachment size exceeds the 3.5 MB limit. Try fewer or smaller files."
+        );
+        continue;
+      }
+
+      runningBytes += processedFile.size;
+      const kind = inferClientAttachmentKind(processedFile.name, processedFile.type);
+      const previewUrl =
+        kind === "image" ? URL.createObjectURL(processedFile) : undefined;
+      nextItems.push({
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        file: processedFile,
+        meta: {
+          name: sanitizeAttachmentFilename(processedFile.name),
+          mimeType: processedFile.type || "application/octet-stream",
+          kind,
+          size: processedFile.size,
+        },
+        previewUrl,
+      });
+    }
+
+    if (nextItems.length > 0) {
+      setPendingAttachments((prev) => [...prev, ...nextItems]);
+    }
+  }, []);
+
+  const handleRemoveAttachment = useCallback((id: string) => {
+    setPendingAttachments((prev) => {
+      const target = prev.find((item) => item.id === id);
+      if (target?.previewUrl) {
+        URL.revokeObjectURL(target.previewUrl);
+      }
+      return prev.filter((item) => item.id !== id);
+    });
+    setAttachmentError(null);
+  }, []);
+
+  const handlePaste = useCallback(
+    (event: React.ClipboardEvent<HTMLInputElement>) => {
+      const items = event.clipboardData?.items;
+      if (!items) return;
+      const imageFiles: File[] = [];
+      for (const item of Array.from(items)) {
+        if (item.kind === "file" && item.type.startsWith("image/")) {
+          const file = item.getAsFile();
+          if (file) {
+            const ext = file.type === "image/webp" ? "webp" : file.type === "image/png" ? "png" : "jpg";
+            const namedFile =
+              file.name && file.name !== "image.png"
+                ? file
+                : new File([file], `pasted-image-${Date.now()}.${ext}`, {
+                    type: file.type,
+                  });
+            imageFiles.push(namedFile);
+          }
+        }
+      }
+      if (imageFiles.length > 0) {
+        event.preventDefault();
+        void handleAddFiles(imageFiles);
+      }
+    },
+    [handleAddFiles]
+  );
+
   const handleNewChat = () => {
     cancelInFlightRequest();
     resetRenameState();
+    clearPendingAttachments();
     persistActiveSessionId(null);
     setActiveSessionTitle(null);
     setMessages([createGreetingMessage(true)]);
@@ -482,7 +678,8 @@ export function TutorClient({
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!input.trim() || loading) return;
+    const hasFiles = pendingAttachments.length > 0;
+    if ((!input.trim() && !hasFiles) || loading) return;
 
     // Client-side entitlement check before request
     if (!isModelAuthorized) {
@@ -499,14 +696,21 @@ export function TutorClient({
       return;
     }
 
-    const userText = input.trim();
+    const rawInputText = input.trim();
+    const userText = rawInputText || DEFAULT_ATTACHMENT_PROMPT;
+    const attachmentsToSend = pendingAttachments;
+    const attachmentMeta = attachmentsToSend.map((item) => item.meta);
+
     setInput("");
+    setPendingAttachments([]);
+    setAttachmentError(null);
     setErrorMsg(null);
     setLockedModelPrompt(null);
 
     const newMsg: Message = {
       sender: "user",
       text: userText,
+      ...(attachmentMeta.length > 0 ? { attachments: attachmentMeta } : {}),
       time: formatTimeLabel(),
     };
 
@@ -540,39 +744,69 @@ export function TutorClient({
     }
 
     try {
-      const res = await fetch("/api/ai/tutor", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        signal: controller.signal,
-        body: JSON.stringify({
-          sessionId: activeSessionId || undefined,
-          messages: apiMessages,
-          subjectId: selectedSubjectId || undefined,
-          topicId: selectedTopicId || undefined,
-          subjectName: activeSubject?.name,
-          topicName: activeTopic?.name,
-          mode,
-          modelId: currentModel.id,
-        }),
-      });
+      let res: Response;
+      if (attachmentsToSend.length > 0) {
+        const formData = new FormData();
+        if (activeSessionId) formData.append("sessionId", activeSessionId);
+        formData.append("messages", JSON.stringify(apiMessages));
+        formData.append("message", userText);
+        if (selectedSubjectId) formData.append("subjectId", selectedSubjectId);
+        if (selectedTopicId) formData.append("topicId", selectedTopicId);
+        if (activeSubject?.name) formData.append("subjectName", activeSubject.name);
+        if (activeTopic?.name) formData.append("topicName", activeTopic.name);
+        formData.append("mode", mode);
+        formData.append("modelId", currentModel.id);
+        for (const item of attachmentsToSend) {
+          formData.append("files", item.file, item.meta.name);
+        }
+
+        res = await fetch("/api/ai/tutor", {
+          method: "POST",
+          signal: controller.signal,
+          body: formData,
+        });
+      } else {
+        res = await fetch("/api/ai/tutor", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
+          body: JSON.stringify({
+            sessionId: activeSessionId || undefined,
+            messages: apiMessages,
+            subjectId: selectedSubjectId || undefined,
+            topicId: selectedTopicId || undefined,
+            subjectName: activeSubject?.name,
+            topicName: activeTopic?.name,
+            mode,
+            modelId: currentModel.id,
+          }),
+        });
+      }
 
       if (requestSeq !== sendSeqRef.current || controller.signal.aborted) {
+        revokePreviewUrls(attachmentsToSend);
         return;
       }
 
       const data = await res.json();
       if (requestSeq !== sendSeqRef.current || controller.signal.aborted) {
+        revokePreviewUrls(attachmentsToSend);
         return;
       }
 
       if (!res.ok) {
-        // Roll back the optimistic message so history stays clean
+        // Roll back the optimistic message and restore composer + attachments so student doesn't re-pick files
         setMessages((prev) => prev.slice(0, -1));
-        setInput(userText);
+        setInput(rawInputText);
+        setPendingAttachments(attachmentsToSend);
 
         if (
-          res.status === 403 &&
-          data.error &&
+          (res.status === 400 ||
+            res.status === 403 ||
+            res.status === 413 ||
+            res.status === 503) &&
+          typeof data.error === "string" &&
+          data.error.trim() &&
           !TECHNICAL_ERROR_PATTERN.test(data.error)
         ) {
           setErrorMsg(data.error);
@@ -583,6 +817,8 @@ export function TutorClient({
         }
         return;
       }
+
+      revokePreviewUrls(attachmentsToSend);
 
       const isBlockedBlankChat = Boolean(data.guardrailTriggered) && !data.sessionId;
       setMessages((prev) => {
@@ -604,15 +840,18 @@ export function TutorClient({
 
       if (data.sessionId) {
         persistActiveSessionId(data.sessionId);
-        const nextTitle =
-          data.sessionTitle || activeSessionTitle || userText.slice(0, 60);
+        const titleFallback =
+          !rawInputText && attachmentMeta[0]?.name
+            ? attachmentMeta[0].name
+            : userText.slice(0, 60);
+        const nextTitle = data.sessionTitle || activeSessionTitle || titleFallback;
         setActiveSessionTitle(nextTitle);
         const nowIso = new Date().toISOString();
         setSessions((prev) => {
           const existing = prev.find((s) => s.id === data.sessionId);
           const updatedEntry: TutorSessionSummaryDTO = {
             id: data.sessionId,
-            title: data.sessionTitle || existing?.title || userText.slice(0, 60),
+            title: data.sessionTitle || existing?.title || titleFallback,
             subjectId: selectedSubjectId || null,
             topicId: selectedTopicId || null,
             modelId: resolveCanonicalModelId(currentModel.id),
@@ -633,10 +872,12 @@ export function TutorClient({
         requestSeq !== sendSeqRef.current ||
         (err instanceof DOMException && err.name === "AbortError")
       ) {
+        revokePreviewUrls(attachmentsToSend);
         return;
       }
       setMessages((prev) => prev.slice(0, -1));
-      setInput(userText);
+      setInput(rawInputText);
+      setPendingAttachments(attachmentsToSend);
       setErrorMsg(
         "We are under heavy usage. Please try again shortly or upgrade for priority access."
       );
@@ -927,87 +1168,245 @@ export function TutorClient({
         </Card>
       )}
 
-      {/* Chat Messages Stream */}
-      <Card className="flex-1 min-h-[320px] p-4 mb-4 overflow-y-auto flex flex-col gap-4 bg-background border-border">
-        {messages.map((m, idx) => (
-          <div
-            key={idx}
-            className={`flex gap-3 max-w-[85%] sm:max-w-[80%] ${
-              m.sender === "user" ? "ml-auto flex-row-reverse" : "mr-auto"
-            }`}
-          >
-            <div
-              className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${
-                m.sender === "user"
-                  ? "bg-primary text-primary-foreground"
-                  : "bg-surface-1 border border-border text-foreground"
-              }`}
-            >
-              <AppIcon name={m.sender === "user" ? "person" : "psychology"} className="text-sm" />
-            </div>
-
-            <div className="min-w-0">
-              <div
-                className={`p-3.5 rounded-2xl text-body-sm leading-relaxed ${
-                  m.sender === "user"
-                    ? "bg-primary text-primary-foreground rounded-tr-none whitespace-pre-wrap"
-                    : "bg-card border border-border text-foreground rounded-tl-none"
-                }`}
-              >
-                {m.sender === "tutor" ? (
-                  <TutorMarkdown content={m.text} />
-                ) : (
-                  m.text
-                )}
-              </div>
-              {m.time ? (
-                <span className="text-[10px] text-muted-foreground mt-1 block px-1">
-                  {m.time}
-                </span>
-              ) : null}
-            </div>
-          </div>
-        ))}
-
-        {loading && (
-          <div className="flex gap-3 max-w-[80%] mr-auto">
-            <div className="w-8 h-8 rounded-full bg-surface-1 border border-border text-foreground flex items-center justify-center shrink-0">
-              <AppIcon name="psychology" className="text-sm animate-pulse" />
-            </div>
-            <div className="p-3.5 rounded-2xl bg-card border border-border text-muted-foreground text-body-sm flex items-center gap-2">
-              <div className="w-2 h-2 rounded-full bg-primary animate-ping" />
-              Tutor is formulating response using {currentModel.displayName}...
+      {/* Chat Messages Stream & Drag-and-Drop Composer */}
+      <div
+        className="relative flex-1 min-h-0 flex flex-col"
+        onDragEnter={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          dragDepthRef.current += 1;
+          if (e.dataTransfer?.types?.includes("Files")) {
+            setIsDraggingOver(true);
+          }
+        }}
+        onDragOver={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+        }}
+        onDragLeave={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+          if (dragDepthRef.current === 0) {
+            setIsDraggingOver(false);
+          }
+        }}
+        onDrop={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          dragDepthRef.current = 0;
+          setIsDraggingOver(false);
+          if (e.dataTransfer?.files?.length) {
+            void handleAddFiles(e.dataTransfer.files);
+          }
+        }}
+      >
+        {isDraggingOver && (
+          <div className="pointer-events-none absolute inset-0 z-30 rounded-2xl border-2 border-dashed border-primary bg-background/80 backdrop-blur-sm flex items-center justify-center p-6">
+            <div className="flex flex-col items-center gap-2 text-center">
+              <Paperclip className="w-8 h-8 text-primary" />
+              <p className="text-body-sm font-semibold text-foreground">
+                Drop images, PDFs, Word (.docx), or text files to attach
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Up to {MAX_TUTOR_ATTACHMENTS} files · max 3.5 MB combined
+              </p>
             </div>
           </div>
         )}
-        <div ref={messagesEndRef} />
-      </Card>
 
-      {/* Input Form */}
-      <form onSubmit={handleSend} className="flex gap-2 shrink-0">
-        <input
-          type="text"
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          placeholder={
-            !isModelAuthorized
-              ? `Select an authorized model or upgrade to ${currentModel.requiredTier}...`
-              : isCreditExhausted
-              ? "Insufficient credits for this depth/model. Adjust settings or upgrade..."
-              : "Ask your study question or request an explanation..."
-          }
-          disabled={!isModelAuthorized || isCreditExhausted}
-          className="flex-1 min-w-0 bg-card border border-border rounded-xl px-4 py-3 text-body-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary disabled:opacity-50"
-        />
-        <Button
-          type="submit"
-          disabled={!input.trim() || loading || !isModelAuthorized || isCreditExhausted}
-          className="px-4 sm:px-6 gap-2 shrink-0"
-        >
-          <span>Send</span>
-          <AppIcon name="send" className="text-sm" />
-        </Button>
-      </form>
+        <Card className="flex-1 min-h-[320px] p-4 mb-3 overflow-y-auto flex flex-col gap-4 bg-background border-border">
+          {messages.map((m, idx) => (
+            <div
+              key={idx}
+              className={`flex gap-3 max-w-[85%] sm:max-w-[80%] ${
+                m.sender === "user" ? "ml-auto flex-row-reverse" : "mr-auto"
+              }`}
+            >
+              <div
+                className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${
+                  m.sender === "user"
+                    ? "bg-primary text-primary-foreground"
+                    : "bg-surface-1 border border-border text-foreground"
+                }`}
+              >
+                <AppIcon name={m.sender === "user" ? "person" : "psychology"} className="text-sm" />
+              </div>
+
+              <div className="min-w-0">
+                <div
+                  className={`p-3.5 rounded-2xl text-body-sm leading-relaxed ${
+                    m.sender === "user"
+                      ? "bg-primary text-primary-foreground rounded-tr-none whitespace-pre-wrap"
+                      : "bg-card border border-border text-foreground rounded-tl-none"
+                  }`}
+                >
+                  {m.sender === "user" && m.attachments && m.attachments.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 mb-2">
+                      {m.attachments.map((att, attIdx) => (
+                        <span
+                          key={`${att.name}-${attIdx}`}
+                          className="inline-flex items-center gap-1.5 rounded-md bg-white/15 border border-white/20 px-2 py-0.5 text-[11px] font-medium text-primary-foreground max-w-[200px]"
+                          title={att.name}
+                        >
+                          {renderAttachmentIcon(att.kind, "w-3 h-3 shrink-0")}
+                          <span className="truncate">{att.name}</span>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  {m.sender === "tutor" ? (
+                    <TutorMarkdown content={m.text} />
+                  ) : (
+                    m.text
+                  )}
+                </div>
+                {m.time ? (
+                  <span className="text-[10px] text-muted-foreground mt-1 block px-1">
+                    {m.time}
+                  </span>
+                ) : null}
+              </div>
+            </div>
+          ))}
+
+          {loading && (
+            <div className="flex gap-3 max-w-[80%] mr-auto">
+              <div className="w-8 h-8 rounded-full bg-surface-1 border border-border text-foreground flex items-center justify-center shrink-0">
+                <AppIcon name="psychology" className="text-sm animate-pulse" />
+              </div>
+              <div className="p-3.5 rounded-2xl bg-card border border-border text-muted-foreground text-body-sm flex items-center gap-2">
+                <div className="w-2 h-2 rounded-full bg-primary animate-ping" />
+                Tutor is formulating response using {currentModel.displayName}...
+              </div>
+            </div>
+          )}
+          <div ref={messagesEndRef} />
+        </Card>
+
+        {/* Inline Attachment Validation Error */}
+        {attachmentError && (
+          <div
+            role="alert"
+            className="mb-2 px-3 py-2 rounded-lg border border-destructive/30 bg-destructive/10 text-destructive text-xs flex items-center justify-between gap-2 shrink-0"
+          >
+            <span className="min-w-0">{attachmentError}</span>
+            <button
+              type="button"
+              onClick={() => setAttachmentError(null)}
+              aria-label="Dismiss attachment error"
+              className="shrink-0 p-0.5 rounded hover:bg-destructive/20 transition-colors"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
+        {/* Attachment Preview Chips */}
+        {pendingAttachments.length > 0 && (
+          <div className="flex flex-wrap gap-2 mb-2 shrink-0">
+            {pendingAttachments.map((item) => (
+              <div
+                key={item.id}
+                className="flex items-center gap-2 rounded-xl border border-border bg-card px-2.5 py-1.5 text-xs text-foreground max-w-[240px] shadow-sm"
+              >
+                {item.meta.kind === "image" && item.previewUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={item.previewUrl}
+                    alt={item.meta.name}
+                    className="w-8 h-8 rounded-md object-cover border border-border/60 shrink-0"
+                  />
+                ) : (
+                  <div className="w-8 h-8 rounded-md bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                    {renderAttachmentIcon(item.meta.kind, "w-4 h-4")}
+                  </div>
+                )}
+                <div className="min-w-0 flex-1">
+                  <p className="font-medium truncate" title={item.meta.name}>
+                    {item.meta.name}
+                  </p>
+                  {item.meta.size ? (
+                    <p className="text-[10px] text-muted-foreground">
+                      {formatFileSize(item.meta.size)}
+                    </p>
+                  ) : null}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleRemoveAttachment(item.id)}
+                  aria-label={`Remove ${item.meta.name}`}
+                  className="p-1 rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors shrink-0"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Input Form */}
+        <form onSubmit={handleSend} className="flex gap-2 shrink-0 items-center">
+          <input
+            ref={fileInputRef}
+            type="file"
+            multiple
+            accept={ATTACHMENT_ACCEPT_ATTR}
+            className="hidden"
+            onChange={(e) => {
+              if (e.target.files?.length) {
+                void handleAddFiles(e.target.files);
+              }
+              e.target.value = "";
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={
+              loading ||
+              !isModelAuthorized ||
+              isCreditExhausted ||
+              pendingAttachments.length >= MAX_TUTOR_ATTACHMENTS
+            }
+            aria-label="Attach study files"
+            title="Attach images, PDFs, Word (.docx), or text files (max 3 files, 3.5 MB)"
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl border border-border bg-card text-muted-foreground hover:text-foreground hover:border-primary/50 hover:bg-surface-1 transition-colors disabled:opacity-50 shrink-0"
+          >
+            <Paperclip className="w-4 h-4" />
+          </button>
+          <input
+            type="text"
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onPaste={handlePaste}
+            placeholder={
+              !isModelAuthorized
+                ? `Select an authorized model or upgrade to ${currentModel.requiredTier}...`
+                : isCreditExhausted
+                ? "Insufficient credits for this depth/model. Adjust settings or upgrade..."
+                : pendingAttachments.length > 0
+                ? "Ask about your attached file (or press Send to analyze)..."
+                : "Ask your study question, paste an image, or attach notes..."
+            }
+            disabled={!isModelAuthorized || isCreditExhausted}
+            className="flex-1 min-w-0 bg-card border border-border rounded-xl px-4 py-3 text-body-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary disabled:opacity-50"
+          />
+          <Button
+            type="submit"
+            disabled={
+              (!input.trim() && pendingAttachments.length === 0) ||
+              loading ||
+              !isModelAuthorized ||
+              isCreditExhausted
+            }
+            className="px-4 sm:px-6 gap-2 shrink-0 min-h-[44px]"
+          >
+            <span>Send</span>
+            <AppIcon name="send" className="text-sm" />
+          </Button>
+        </form>
+      </div>
 
       {/* Slide-Over Chat History Drawer */}
       {isHistoryOpen && (

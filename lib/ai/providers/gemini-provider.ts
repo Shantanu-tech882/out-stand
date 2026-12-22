@@ -1,6 +1,7 @@
 import {
   AIProvider,
   AIProviderError,
+  TutorAttachmentInput,
   TutorChatMessage,
   NoteSummaryResult,
   GeneratedQuizQuestion,
@@ -35,6 +36,7 @@ import {
 } from "../output-validation";
 
 import { sanitizeJsonOutput } from "../nvidia-nim";
+import { wrapAttachmentTextForPrompt } from "../attachments";
 
 /**
  * Strips optional <think> blocks and markdown fences (```json ... ``` or ``` ... ```)
@@ -63,9 +65,13 @@ export function extractGeminiCandidateText(data: unknown): string {
   return typeof anyText === "string" ? anyText.trim() : "";
 }
 
+export type GeminiContentPart =
+  | { text: string }
+  | { inlineData: { mimeType: string; data: string } };
+
 export interface GeminiContentItem {
   role: "user" | "model";
-  parts: Array<{ text: string }>;
+  parts: GeminiContentPart[];
 }
 
 export interface GeminiCallOptions {
@@ -329,6 +335,7 @@ export class GeminiProvider implements AIProvider {
 
   async generateTutorResponse(params: {
     messages: TutorChatMessage[];
+    attachments?: TutorAttachmentInput[];
     subjectName?: string;
     topicName?: string;
     mode?: "beginner" | "intermediate" | "advanced";
@@ -380,8 +387,9 @@ export class GeminiProvider implements AIProvider {
     const contents: GeminiContentItem[] = [];
     for (const item of mergedItems) {
       const prev = contents[contents.length - 1];
-      if (prev && prev.role === item.role) {
-        prev.parts[0].text = `${prev.parts[0].text}\n\n${item.text}`;
+      const prevFirst = prev?.parts[0];
+      if (prev && prev.role === item.role && prevFirst && "text" in prevFirst) {
+        prevFirst.text = `${prevFirst.text}\n\n${item.text}`;
       } else {
         contents.push({
           role: item.role,
@@ -397,8 +405,41 @@ export class GeminiProvider implements AIProvider {
       });
     }
 
-    if (metadataContext) {
+    if (metadataContext && "text" in contents[0].parts[0]) {
       contents[0].parts[0].text = `${metadataContext}\n\n${contents[0].parts[0].text}`;
+    }
+
+    if (params.attachments && params.attachments.length > 0) {
+      let lastUserIdx = -1;
+      for (let i = contents.length - 1; i >= 0; i--) {
+        if (contents[i].role === "user") {
+          lastUserIdx = i;
+          break;
+        }
+      }
+      if (lastUserIdx === -1) {
+        contents.push({
+          role: "user",
+          parts: [{ text: "Analyze the attached study material and explain clearly." }],
+        });
+        lastUserIdx = contents.length - 1;
+      }
+
+      const targetParts = contents[lastUserIdx].parts;
+      for (const att of params.attachments) {
+        if (att.kind === "image" || att.kind === "pdf") {
+          targetParts.push({
+            inlineData: {
+              mimeType: att.mimeType,
+              data: att.base64Data,
+            },
+          });
+        } else if (att.kind === "docx" || att.kind === "text") {
+          targetParts.push({
+            text: wrapAttachmentTextForPrompt(att),
+          });
+        }
+      }
     }
 
     return this.callGemini(systemPrompt, contents, {

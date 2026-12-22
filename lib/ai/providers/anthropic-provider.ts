@@ -1,6 +1,7 @@
 import {
   AIProvider,
   AIProviderError,
+  TutorAttachmentInput,
   TutorChatMessage,
   NoteSummaryResult,
   GeneratedQuizQuestion,
@@ -114,6 +115,7 @@ export class AnthropicProvider implements AIProvider {
 
   async generateTutorResponse(params: {
     messages: TutorChatMessage[];
+    attachments?: TutorAttachmentInput[];
     subjectName?: string;
     topicName?: string;
     mode?: "beginner" | "intermediate" | "advanced";

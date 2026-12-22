@@ -3,7 +3,22 @@ import { Prisma } from "@prisma/client";
 import { getAuthenticatedUser } from "@/lib/firebase/auth-helper";
 import { prisma } from "@/lib/prisma";
 import { getAIProvider } from "@/lib/ai/providers/factory";
-import { AIProviderError, type TutorChatMessage } from "@/lib/ai/providers/types";
+import {
+  AIProviderError,
+  type TutorAttachmentInput,
+  type TutorChatMessage,
+} from "@/lib/ai/providers/types";
+import {
+  AttachmentValidationError,
+  DEFAULT_ATTACHMENT_PROMPT,
+  MAX_TUTOR_ATTACHMENTS,
+  MAX_TUTOR_ATTACHMENTS_BYTES,
+  parseMessageWithAttachments,
+  processTutorAttachmentFiles,
+  serializeAttachmentMarkers,
+  type IncomingAttachmentFile,
+  type TutorAttachmentMeta,
+} from "@/lib/ai/attachments";
 import {
   validateAndReserveCredit,
   settleCreditReservation,
@@ -47,10 +62,16 @@ function normalizeIncomingMessages(messages: unknown[]): TutorChatMessage[] {
   return normalized;
 }
 
+function getFormString(formData: FormData, key: string): unknown {
+  const val = formData.get(key);
+  return typeof val === "string" ? val : undefined;
+}
+
 export async function POST(request: Request) {
   let userId = "";
   let modelId = "fast";
   let reservationId = "";
+  let hasBinaryAttachments = false;
 
   try {
     const { user } = await getAuthenticatedUser(request);
@@ -68,9 +89,123 @@ export async function POST(request: Request) {
     }
 
     userId = user.id;
-    const parsedBody = await parseJsonObject(request);
-    if (!parsedBody.ok) {
-      return parsedBody.response;
+    const contentType = (request.headers.get("content-type") || "").toLowerCase();
+
+    let rawData: Record<string, unknown> = {};
+    let incomingFiles: IncomingAttachmentFile[] = [];
+
+    if (contentType.includes("multipart/form-data")) {
+      let formData: FormData;
+      try {
+        formData = await request.formData();
+      } catch {
+        return NextResponse.json(
+          { error: "Invalid multipart form data payload." },
+          { status: 400 }
+        );
+      }
+
+      const rawFileEntries = formData.getAll("files");
+      const fallbackFileEntries =
+        rawFileEntries.length > 0 ? rawFileEntries : formData.getAll("file");
+      const fileEntries = fallbackFileEntries.filter(
+        (entry): entry is File =>
+          typeof entry === "object" &&
+          entry !== null &&
+          typeof (entry as File).arrayBuffer === "function"
+      );
+
+      if (fileEntries.length > MAX_TUTOR_ATTACHMENTS) {
+        return NextResponse.json(
+          {
+            error: `You can attach up to ${MAX_TUTOR_ATTACHMENTS} files per message.`,
+            code: "TOO_MANY_ATTACHMENTS",
+          },
+          { status: 400 }
+        );
+      }
+
+      let declaredBytes = 0;
+      for (const f of fileEntries) {
+        declaredBytes += typeof f.size === "number" ? f.size : 0;
+      }
+      if (declaredBytes > MAX_TUTOR_ATTACHMENTS_BYTES) {
+        return NextResponse.json(
+          {
+            error:
+              "Combined attachment size exceeds the 3.5 MB limit. Try compressing images or sending fewer files.",
+            code: "ATTACHMENTS_TOO_LARGE",
+          },
+          { status: 413 }
+        );
+      }
+
+      incomingFiles = await Promise.all(
+        fileEntries.map(async (f) => ({
+          name: f.name || "attachment",
+          type: f.type || undefined,
+          buffer: Buffer.from(await f.arrayBuffer()),
+        }))
+      );
+
+      const rawMessagesStr = getFormString(formData, "messages");
+      let parsedMessages: unknown = undefined;
+      if (typeof rawMessagesStr === "string" && rawMessagesStr.trim()) {
+        try {
+          parsedMessages = JSON.parse(rawMessagesStr);
+        } catch {
+          return NextResponse.json(
+            { error: "Invalid messages JSON in form data." },
+            { status: 400 }
+          );
+        }
+      }
+
+      const rawMessage = getFormString(formData, "message");
+      const messageText =
+        typeof rawMessage === "string" ? rawMessage.trim() : "";
+
+      if (parsedMessages === undefined) {
+        const effectiveText =
+          messageText || (incomingFiles.length > 0 ? DEFAULT_ATTACHMENT_PROMPT : "");
+        parsedMessages = effectiveText
+          ? [{ role: "user", content: effectiveText }]
+          : [];
+      } else if (
+        Array.isArray(parsedMessages) &&
+        incomingFiles.length > 0 &&
+        !parsedMessages.some(
+          (m) =>
+            m &&
+            typeof m === "object" &&
+            (m as { role?: unknown }).role === "user" &&
+            typeof (m as { content?: unknown }).content === "string" &&
+            (m as { content: string }).content.trim().length > 0
+        )
+      ) {
+        parsedMessages = [
+          ...parsedMessages,
+          { role: "user", content: DEFAULT_ATTACHMENT_PROMPT },
+        ];
+      }
+
+      rawData = {
+        messages: parsedMessages,
+        sessionId: getFormString(formData, "sessionId"),
+        subjectId: getFormString(formData, "subjectId"),
+        topicId: getFormString(formData, "topicId"),
+        subjectName: getFormString(formData, "subjectName"),
+        topicName: getFormString(formData, "topicName"),
+        mode: getFormString(formData, "mode") ?? getFormString(formData, "depth"),
+        modelId:
+          getFormString(formData, "modelId") ?? getFormString(formData, "model"),
+      };
+    } else {
+      const parsedBody = await parseJsonObject(request);
+      if (!parsedBody.ok) {
+        return parsedBody.response;
+      }
+      rawData = parsedBody.data as Record<string, unknown>;
     }
 
     const {
@@ -82,7 +217,7 @@ export async function POST(request: Request) {
       topicName: rawTopicName,
       mode,
       modelId: requestedModelId,
-    } = parsedBody.data as Record<string, any>;
+    } = rawData;
 
     if (
       rawSubjectName !== undefined &&
@@ -128,7 +263,9 @@ export async function POST(request: Request) {
     }
     if (messages.length > MAX_TUTOR_MESSAGES_PER_REQUEST) {
       return NextResponse.json(
-        { error: `Messages array must not exceed ${MAX_TUTOR_MESSAGES_PER_REQUEST} items.` },
+        {
+          error: `Messages array must not exceed ${MAX_TUTOR_MESSAGES_PER_REQUEST} items.`,
+        },
         { status: 400 }
       );
     }
@@ -136,7 +273,7 @@ export async function POST(request: Request) {
     const incomingMessages = normalizeIncomingMessages(messages);
     const latestUserMessage =
       [...incomingMessages].reverse().find((m) => m.role === "user")?.content ??
-      "";
+      (incomingFiles.length > 0 ? DEFAULT_ATTACHMENT_PROMPT : "");
 
     if (!latestUserMessage) {
       return NextResponse.json(
@@ -152,6 +289,26 @@ export async function POST(request: Request) {
         },
         { status: 400 }
       );
+    }
+
+    // Validate & process uploaded attachments BEFORE credit reservation (zero credits charged on invalid files)
+    let processedAttachments: TutorAttachmentInput[] = [];
+    let attachmentMeta: TutorAttachmentMeta[] = [];
+    if (incomingFiles.length > 0) {
+      try {
+        const processed = await processTutorAttachmentFiles(incomingFiles);
+        processedAttachments = processed.attachments;
+        attachmentMeta = processed.meta;
+        hasBinaryAttachments = processed.hasBinaryAttachments;
+      } catch (attErr) {
+        if (attErr instanceof AttachmentValidationError) {
+          return NextResponse.json(
+            { error: attErr.message, code: attErr.code },
+            { status: attErr.status }
+          );
+        }
+        throw attErr;
+      }
     }
 
     const cleanSessionId =
@@ -201,12 +358,16 @@ export async function POST(request: Request) {
       const guardrailResult = checkTutorInputGuardrail(latestUserMessage);
       guardrailBlocked = guardrailResult.blocked;
       contextMessages = [
-        ...[...existingSession.messages].reverse().map((m) => ({
-          role: (m.role === "assistant" ? "assistant" : "user") as
-            | "user"
-            | "assistant",
-          content: m.content,
-        })),
+        ...[...existingSession.messages].reverse().map((m) => {
+          const parsedHist = parseMessageWithAttachments(m.content);
+          const cleanContent = parsedHist.text || m.content;
+          return {
+            role: (m.role === "assistant" ? "assistant" : "user") as
+              | "user"
+              | "assistant",
+            content: cleanContent,
+          };
+        }),
         { role: "user", content: latestUserMessage },
       ];
     } else {
@@ -239,7 +400,9 @@ export async function POST(request: Request) {
       });
     }
 
-    const explanationDepth = normalizeExplanationDepth(mode);
+    const explanationDepth = normalizeExplanationDepth(
+      typeof mode === "string" ? mode : undefined
+    );
     const contextLength = computeTutorContextLength({
       messages: contextMessages,
       subjectName,
@@ -268,6 +431,7 @@ export async function POST(request: Request) {
     const provider = getAIProvider(creditCheck.modelDef.id);
     const rawReply = await provider.generateTutorResponse({
       messages: contextMessages,
+      attachments: processedAttachments.length > 0 ? processedAttachments : undefined,
       subjectName,
       topicName,
       mode: explanationDepth,
@@ -285,7 +449,12 @@ export async function POST(request: Request) {
     const sanitized = sanitizeTutorOutput(rawReply);
     const reply = sanitized.text;
 
-    // Persist conversation state BEFORE settling credits so DB write failures trigger clean credit release
+    // Persist conversation state with metadata-only attachment markers (NEVER raw base64/binary blobs)
+    const storedLatestUserMessage =
+      attachmentMeta.length > 0
+        ? `${serializeAttachmentMarkers(attachmentMeta)}\n${latestUserMessage}`
+        : latestUserMessage;
+
     const cleanSubjectId =
       typeof requestedSubjectId === "string" && requestedSubjectId.trim()
         ? requestedSubjectId.trim()
@@ -324,81 +493,91 @@ export async function POST(request: Request) {
       ? 0
       : creditCheck.creditsRequired;
 
-    const persisted = await prisma.$transaction(async (tx) => {
-      let savedSession: { id: string; title: string };
-      if (existingSession) {
-        await tx.tutorMessage.create({
-          data: {
-            sessionId: existingSession.id,
-            role: "user",
-            content: latestUserMessage,
-          },
-        });
-        await tx.tutorMessage.create({
-          data: {
-            sessionId: existingSession.id,
-            role: "assistant",
-            content: reply,
-          },
-        });
-        savedSession = await tx.tutorSession.update({
-          where: { id: existingSession.id },
-          data: {
-            modelId: creditCheck.modelDef.id,
-            depth: explanationDepth,
-            subjectId:
-              requestedSubjectId !== undefined
-                ? validatedSubjectId
-                : existingSession.subjectId,
-            topicId:
-              requestedTopicId !== undefined
-                ? validatedTopicId
-                : existingSession.topicId,
-            updatedAt: new Date(),
-          },
-          select: { id: true, title: true },
-        });
-      } else {
-        savedSession = await tx.tutorSession.create({
-          data: {
-            userId,
-            title: buildTutorSessionTitle(latestUserMessage),
-            subjectId: validatedSubjectId,
-            topicId: validatedTopicId,
-            modelId: creditCheck.modelDef.id,
-            depth: explanationDepth,
-            messages: {
-              create: [
-                ...contextMessages.map((m) => ({
-                  role: "user" as const,
-                  content: m.content,
-                })),
-                { role: "assistant" as const, content: reply },
-              ],
+    const persisted = await prisma.$transaction(
+      async (tx) => {
+        let savedSession: { id: string; title: string };
+        if (existingSession) {
+          await tx.tutorMessage.create({
+            data: {
+              sessionId: existingSession.id,
+              role: "user",
+              content: storedLatestUserMessage,
             },
-          },
-          select: { id: true, title: true },
+          });
+          await tx.tutorMessage.create({
+            data: {
+              sessionId: existingSession.id,
+              role: "assistant",
+              content: reply,
+            },
+          });
+          savedSession = await tx.tutorSession.update({
+            where: { id: existingSession.id },
+            data: {
+              modelId: creditCheck.modelDef.id,
+              depth: explanationDepth,
+              subjectId:
+                requestedSubjectId !== undefined
+                  ? validatedSubjectId
+                  : existingSession.subjectId,
+              topicId:
+                requestedTopicId !== undefined
+                  ? validatedTopicId
+                  : existingSession.topicId,
+              updatedAt: new Date(),
+            },
+            select: { id: true, title: true },
+          });
+        } else {
+          const titleSeed =
+            latestUserMessage === DEFAULT_ATTACHMENT_PROMPT && attachmentMeta[0]?.name
+              ? attachmentMeta[0].name
+              : latestUserMessage;
+          savedSession = await tx.tutorSession.create({
+            data: {
+              userId,
+              title: buildTutorSessionTitle(titleSeed),
+              subjectId: validatedSubjectId,
+              topicId: validatedTopicId,
+              modelId: creditCheck.modelDef.id,
+              depth: explanationDepth,
+              messages: {
+                create: [
+                  ...contextMessages.map((m, idx) => ({
+                    role: "user" as const,
+                    content:
+                      idx === contextMessages.length - 1
+                        ? storedLatestUserMessage
+                        : m.content,
+                  })),
+                  { role: "assistant" as const, content: reply },
+                ],
+              },
+            },
+            select: { id: true, title: true },
+          });
+        }
+
+        const settlement = await settleCreditReservation({
+          reservationId,
+          creditsUsed: actualCredits,
+          modelId: creditCheck.modelDef.id,
+          options: { tx },
         });
-      }
+        if (!settlement.success) {
+          throw new CreditSettlementError(
+            `Failed to settle credit reservation '${reservationId}': ${settlement.reason || "UNKNOWN"}`,
+            settlement.reason
+          );
+        }
 
-      const settlement = await settleCreditReservation({
-        reservationId,
-        creditsUsed: actualCredits,
-        modelId: creditCheck.modelDef.id,
-        options: { tx },
-      });
-      if (!settlement.success) {
-        throw new CreditSettlementError(
-          `Failed to settle credit reservation '${reservationId}': ${settlement.reason || "UNKNOWN"}`,
-          settlement.reason
-        );
+        return savedSession;
+      },
+      {
+        isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+        timeout: 10000,
       }
-
-      return savedSession;
-    }, {
-      isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
-      timeout: 10000,
-    });
+    );
 
     savedSessionId = persisted.id;
     savedSessionTitle = persisted.title;
@@ -408,6 +587,7 @@ export async function POST(request: Request) {
       sessionId: savedSessionId,
       sessionTitle: savedSessionTitle,
       creditsCharged: actualCredits,
+      ...(attachmentMeta.length > 0 ? { attachments: attachmentMeta } : {}),
     });
   } catch (error) {
     logRouteError("POST /api/ai/tutor", error);
@@ -432,13 +612,19 @@ export async function POST(request: Request) {
           (error.code === "ANTHROPIC_API_KEY_MISSING" ||
             error.code === "NVIDIA_API_KEY_MISSING" ||
             error.code === "GEMINI_API_KEY_MISSING");
-        const status = isMissingKey ? 503 : 500;
+        const isBinaryFailoverUnavailable =
+          hasBinaryAttachments && error instanceof AIProviderError;
+        const status = isMissingKey || isBinaryFailoverUnavailable ? 503 : 500;
 
         return NextResponse.json(
           {
-            error:
-              "Something went wrong while processing your request. Please try again.",
-            code: isMissingKey ? "SERVICE_UNAVAILABLE" : "INTERNAL_ERROR",
+            error: isBinaryFailoverUnavailable
+              ? "Unable to analyze the attached image or PDF right now. Please try again in a moment — no credits were charged."
+              : "Something went wrong while processing your request. Please try again.",
+            code:
+              isMissingKey || isBinaryFailoverUnavailable
+                ? "SERVICE_UNAVAILABLE"
+                : "INTERNAL_ERROR",
           },
           { status }
         );

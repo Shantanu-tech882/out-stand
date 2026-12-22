@@ -1,6 +1,7 @@
 import {
   AIProvider,
   AIProviderError,
+  TutorAttachmentInput,
   TutorChatMessage,
   NoteSummaryResult,
   GeneratedQuizQuestion,
@@ -30,6 +31,7 @@ import {
   hasBinaryOrMultimodalParts,
   sanitizeJsonOutput,
 } from "../nvidia-nim";
+import { wrapAttachmentTextForPrompt } from "../attachments";
 import type { AIPlanResponse } from "../../validations/ai-plan";
 import {
   getModelDefinition,
@@ -63,6 +65,7 @@ export class NvidiaNimProvider implements AIProvider {
 
   async generateTutorResponse(params: {
     messages: TutorChatMessage[];
+    attachments?: TutorAttachmentInput[];
     subjectName?: string;
     topicName?: string;
     mode?: "beginner" | "intermediate" | "advanced";
@@ -110,6 +113,28 @@ export class NvidiaNimProvider implements AIProvider {
         sanitizedMessages[firstUserIdx].content = `${metadataContext}\n\n${sanitizedMessages[firstUserIdx].content}`;
       } else {
         sanitizedMessages.unshift({ role: "user", content: metadataContext });
+      }
+    }
+
+    const textAttachments = (params.attachments || []).filter(
+      (att): att is Extract<TutorAttachmentInput, { kind: "docx" | "text" }> =>
+        att.kind === "docx" || att.kind === "text"
+    );
+    if (textAttachments.length > 0) {
+      const attachmentBlock = textAttachments
+        .map((att) => wrapAttachmentTextForPrompt(att))
+        .join("\n\n");
+      let lastUserIdx = -1;
+      for (let i = sanitizedMessages.length - 1; i >= 0; i--) {
+        if (sanitizedMessages[i].role === "user") {
+          lastUserIdx = i;
+          break;
+        }
+      }
+      if (lastUserIdx >= 0) {
+        sanitizedMessages[lastUserIdx].content = `${sanitizedMessages[lastUserIdx].content}\n\n${attachmentBlock}`;
+      } else {
+        sanitizedMessages.push({ role: "user", content: attachmentBlock });
       }
     }
 
