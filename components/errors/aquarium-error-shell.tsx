@@ -179,7 +179,7 @@ export function AquariumErrorShell({
                 <BrandLogo
                   variant="boxed"
                   size={28}
-                  boxClassName="rounded-xl p-1.5 shadow-sm ring-1 ring-white/10"
+                  boxClassName="rounded-xl shadow-sm ring-1 ring-white/10"
                 />
                 <span
                   style={{

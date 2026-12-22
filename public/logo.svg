@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
+  <defs>
+    <radialGradient id="outstand-bg" cx="50%" cy="46%" r="68%">
+      <stop offset="0%" stop-color="#161B2A" />
+      <stop offset="100%" stop-color="#0B0D12" />
+    </radialGradient>
+    <linearGradient id="outstand-bar" gradientUnits="userSpaceOnUse" x1="255" y1="258" x2="385" y2="128">
+      <stop offset="0%" stop-color="#4F6BFF" />
+      <stop offset="50%" stop-color="#3898FF" />
+      <stop offset="100%" stop-color="#22D3EE" />
+    </linearGradient>
+    <filter id="outstand-bar-glow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="14" />
+    </filter>
+  </defs>
+  <rect x="0" y="0" width="512" height="512" fill="url(#outstand-bg)" />
+  <path
+    d="M 380 231 A 128 128 0 1 1 282 133"
+    fill="none"
+    stroke="#FFFFFF"
+    stroke-width="44"
+    stroke-linecap="round"
+  />
+  <line
+    x1="255"
+    y1="258"
+    x2="385"
+    y2="128"
+    stroke="url(#outstand-bar)"
+    stroke-width="44"
+    stroke-linecap="round"
+    opacity="0.45"
+    filter="url(#outstand-bar-glow)"
+  />
+  <line
+    x1="255"
+    y1="258"
+    x2="385"
+    y2="128"
+    stroke="url(#outstand-bar)"
+    stroke-width="44"
+    stroke-linecap="round"
+  />
+</svg>

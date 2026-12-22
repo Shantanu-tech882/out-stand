@@ -268,8 +268,8 @@ html:not(.dark) .glass-bar::before {
   transform: rotate(45deg);
 }
 
-/* ── OUT-STAND Twin Hemispheres 1.8s Looping Loader ── */
-@keyframes outstand-brain-draw {
+/* ── OUT-STAND Broken-O Monogram 1.8s Looping Loader ── */
+@keyframes outstand-mark-draw {
   0% {
     stroke-dashoffset: 100;
     opacity: 0.35;
@@ -312,16 +312,16 @@ html:not(.dark) .glass-bar::before {
   }
 }
 
-.outstand-brain-outer {
+.outstand-mark-ring {
   stroke-dasharray: 100;
   stroke-dashoffset: 100;
-  animation: outstand-brain-draw 1.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  animation: outstand-mark-draw 1.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
-.outstand-brain-sulcus {
+.outstand-mark-bar {
   stroke-dasharray: 100;
   stroke-dashoffset: 100;
-  animation: outstand-brain-draw 1.8s cubic-bezier(0.4, 0, 0.2, 1) 0.22s infinite both;
+  animation: outstand-mark-draw 1.8s cubic-bezier(0.4, 0, 0.2, 1) 0.22s infinite both;
 }
 
 .outstand-progress-bar {
@@ -329,8 +329,8 @@ html:not(.dark) .glass-bar::before {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .outstand-brain-outer,
-  .outstand-brain-sulcus {
+  .outstand-mark-ring,
+  .outstand-mark-bar {
     stroke-dashoffset: 0;
     animation: outstand-reduced-pulse 2.4s ease-in-out infinite;
   }

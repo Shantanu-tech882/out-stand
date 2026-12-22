@@ -30,7 +30,7 @@ export function AuthPageShell({ children }: { children: ReactNode }) {
           <BrandLogo
             size={38}
             boxed
-            boxClassName="rounded-2xl p-2 mb-2 shadow-lg shadow-indigo-500/15"
+            boxClassName="rounded-2xl mb-2 shadow-lg shadow-indigo-500/15"
           />
           <h1 className="text-headline-lg font-bold text-white drop-shadow-md">
             {APP_NAME}
