@@ -1,13 +1,13 @@
-const CACHE_NAME = "outstand-v6";
+const CACHE_NAME = "outstand-v7";
 
 const STATIC_PRECACHE_ASSETS = [
   "/offline",
-  "/icon.svg",
+  "/icon.svg?v=4",
   "/manifest.webmanifest",
-  "/apple-touch-icon.png",
-  "/icon-192.png",
-  "/icon-512.png",
-  "/icon-maskable-512.png",
+  "/apple-touch-icon.png?v=4",
+  "/icon-192.png?v=4",
+  "/icon-512.png?v=4",
+  "/icon-maskable-512.png?v=4",
 ];
 
 const BYPASS_ROUTE_PREFIXES = [

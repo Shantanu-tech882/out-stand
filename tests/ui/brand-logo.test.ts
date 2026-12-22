@@ -27,6 +27,7 @@ function run() {
   const ogImage = fs.readFileSync(path.resolve("app/opengraph-image.tsx"), "utf8");
   const globalsCss = fs.readFileSync(path.resolve("app/globals.css"), "utf8");
   const layoutTsx = fs.readFileSync(path.resolve("app/layout.tsx"), "utf8");
+  const manifestTs = fs.readFileSync(path.resolve("app/manifest.ts"), "utf8");
   const swJs = fs.readFileSync(path.resolve("public/sw.js"), "utf8");
 
   // 1. Master SVG, favicon, BrandLogo & OpenGraph carry exact broken-O monogram
@@ -69,17 +70,51 @@ function run() {
   }
   console.log("TEST [2. PWA & Apple Touch PNG dimensions & opacity] ... PASSED");
 
-  // 3. Service Worker cache bumped & layout icon cache-busters updated
+  // 3. Service Worker cache bumped, precache aligned, and layout/manifest icon cache-busters updated
   const cacheMatch = swJs.match(/const CACHE_NAME = "outstand-v(\d+)";/);
   assert.ok(cacheMatch, "public/sw.js must define CACHE_NAME");
-  assert.ok(Number(cacheMatch[1]) >= 6, `CACHE_NAME must be bumped to >= v6 (found v${cacheMatch[1]})`);
+  assert.ok(Number(cacheMatch[1]) >= 7, `CACHE_NAME must be bumped to >= v7 (found v${cacheMatch[1]})`);
+  const precacheBlock = swJs.match(/const STATIC_PRECACHE_ASSETS = \[([\s\S]*?)\];/);
+  assert.ok(precacheBlock, "public/sw.js must declare STATIC_PRECACHE_ASSETS");
+  for (const iconPath of [
+    "/icon.svg?v=4",
+    "/apple-touch-icon.png?v=4",
+    "/icon-192.png?v=4",
+    "/icon-512.png?v=4",
+    "/icon-maskable-512.png?v=4",
+  ]) {
+    assert.ok(
+      precacheBlock[1].includes(`"${iconPath}"`),
+      `public/sw.js STATIC_PRECACHE_ASSETS must precache ${iconPath}`
+    );
+  }
   assert.ok(
     layoutTsx.includes("/icon.svg?v=4") &&
       layoutTsx.includes("/icon-192.png?v=4") &&
       layoutTsx.includes("/apple-touch-icon.png?v=4"),
     "app/layout.tsx must bump icon cache-bust query strings to ?v=4"
   );
-  console.log("TEST [3. Service Worker cache bump & layout cache-busters] ... PASSED");
+  const manifestIconSrcs = [...manifestTs.matchAll(/src:\s*"(\/icon[^"]*)"/g)].map(
+    (m) => m[1]
+  );
+  assert.equal(
+    manifestIconSrcs.length,
+    7,
+    `Expected 7 icon src entries (3 shortcuts + 4 icons) in app/manifest.ts, found ${manifestIconSrcs.length}`
+  );
+  for (const src of manifestIconSrcs) {
+    assert.ok(
+      src.endsWith("?v=4"),
+      `app/manifest.ts icon src must include ?v=4 cache-buster, got ${src}`
+    );
+  }
+  assert.ok(
+    manifestTs.includes('id: "/"') &&
+      manifestTs.includes('start_url: "/"') &&
+      manifestTs.includes('scope: "/"'),
+    "app/manifest.ts must keep id, start_url, and scope unchanged at '/'"
+  );
+  console.log("TEST [3. SW cache bump/precache & layout/manifest ?v=4 icon URLs] ... PASSED");
 
   console.log("\n=== ALL BRAND LOGO & PWA ICON CONTRACT TESTS PASSED ===");
 }
