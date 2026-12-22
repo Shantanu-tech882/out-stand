@@ -16,13 +16,22 @@ import {
   Image as ImageIcon,
   Upload,
   Loader2,
+  Volume2,
+  Pause,
+  Play,
+  Square,
 } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { BrandLogo } from "@/components/ui/brand-logo";
 import { TutorMarkdown } from "@/components/study/tutor-markdown";
 import { useUserData } from "@/components/providers/user-data-provider";
 import type { TutorSessionSummaryDTO } from "@/lib/ai/tutor-sessions";
+import {
+  TutorTtsManager,
+  type TTSSnapshot,
+} from "@/lib/ai/client-tts";
 import {
   ATTACHMENT_ACCEPT_ATTR,
   DEFAULT_ATTACHMENT_PROMPT,
@@ -195,6 +204,25 @@ export function TutorClient({
   const renameInputRef = useRef<HTMLInputElement>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
   const sendSeqRef = useRef(0);
+  const ttsManagerRef = useRef<TutorTtsManager | null>(null);
+  const [ttsState, setTtsState] = useState<TTSSnapshot>({
+    activeKey: null,
+    state: "idle",
+    rate: 1,
+    source: null,
+    truncated: false,
+  });
+
+  useEffect(() => {
+    const manager = new TutorTtsManager();
+    ttsManagerRef.current = manager;
+    const unsubscribe = manager.subscribe(setTtsState);
+    return () => {
+      unsubscribe();
+      manager.dispose();
+      ttsManagerRef.current = null;
+    };
+  }, []);
 
   const revokePreviewUrls = useCallback((items: PendingAttachment[]) => {
     for (const item of items) {
@@ -219,6 +247,7 @@ export function TutorClient({
       abortControllerRef.current.abort();
       abortControllerRef.current = null;
     }
+    ttsManagerRef.current?.stop();
     setLoading(false);
   }, []);
 
@@ -1269,65 +1298,149 @@ export function TutorClient({
         )}
 
         <Card className="flex-1 min-h-[320px] p-4 mb-3 overflow-y-auto flex flex-col gap-4 bg-background border-border">
-          {messages.map((m, idx) => (
-            <div
-              key={idx}
-              className={`flex gap-3 max-w-[85%] sm:max-w-[80%] ${
-                m.sender === "user" ? "ml-auto flex-row-reverse" : "mr-auto"
-              }`}
-            >
+          {messages.map((m, idx) => {
+            const ttsKey = `${activeSessionId || "draft"}:${idx}:${m.text.length}:${m.text.slice(0, 24)}`;
+            const isTtsActive = ttsState.activeKey === ttsKey;
+            const isTtsLoading = isTtsActive && ttsState.state === "loading";
+            const isTtsPlaying = isTtsActive && ttsState.state === "playing";
+            const isTtsPaused = isTtsActive && ttsState.state === "paused";
+
+            return (
               <div
-                className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${
-                  m.sender === "user"
-                    ? "bg-primary text-primary-foreground"
-                    : "bg-surface-1 border border-border text-foreground"
+                key={idx}
+                className={`flex gap-3 max-w-[85%] sm:max-w-[80%] ${
+                  m.sender === "user" ? "ml-auto flex-row-reverse" : "mr-auto"
                 }`}
               >
-                <AppIcon name={m.sender === "user" ? "person" : "psychology"} className="text-sm" />
-              </div>
+                {m.sender === "user" ? (
+                  <div className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 bg-primary text-primary-foreground">
+                    <AppIcon name="person" className="text-sm" />
+                  </div>
+                ) : (
+                  <BrandLogo size={20} boxed />
+                )}
 
-              <div className="min-w-0">
-                <div
-                  className={`p-3.5 rounded-2xl text-body-sm leading-relaxed ${
-                    m.sender === "user"
-                      ? "bg-primary text-primary-foreground rounded-tr-none whitespace-pre-wrap"
-                      : "bg-card border border-border text-foreground rounded-tl-none"
-                  }`}
-                >
-                  {m.sender === "user" && m.attachments && m.attachments.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5 mb-2">
-                      {m.attachments.map((att, attIdx) => (
-                        <span
-                          key={`${att.name}-${attIdx}`}
-                          className="inline-flex items-center gap-1.5 rounded-md bg-white/15 border border-white/20 px-2 py-0.5 text-[11px] font-medium text-primary-foreground max-w-[200px]"
-                          title={att.name}
-                        >
-                          {renderAttachmentIcon(att.kind, "w-3 h-3 shrink-0")}
-                          <span className="truncate">{att.name}</span>
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                  {m.sender === "tutor" ? (
-                    <TutorMarkdown content={m.text} />
-                  ) : (
-                    m.text
-                  )}
+                <div className="min-w-0">
+                  <div
+                    className={`p-3.5 rounded-2xl text-body-sm leading-relaxed ${
+                      m.sender === "user"
+                        ? "bg-primary text-primary-foreground rounded-tr-none whitespace-pre-wrap"
+                        : "bg-card border border-border text-foreground rounded-tl-none"
+                    }`}
+                  >
+                    {m.sender === "user" && m.attachments && m.attachments.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 mb-2">
+                        {m.attachments.map((att, attIdx) => (
+                          <span
+                            key={`${att.name}-${attIdx}`}
+                            className="inline-flex items-center gap-1.5 rounded-md bg-white/15 border border-white/20 px-2 py-0.5 text-[11px] font-medium text-primary-foreground max-w-[200px]"
+                            title={att.name}
+                          >
+                            {renderAttachmentIcon(att.kind, "w-3 h-3 shrink-0")}
+                            <span className="truncate">{att.name}</span>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    {m.sender === "tutor" ? (
+                      <TutorMarkdown content={m.text} />
+                    ) : (
+                      m.text
+                    )}
+                  </div>
+
+                  <div className="mt-1 px-1 flex flex-wrap items-center gap-1.5">
+                    {m.time ? (
+                      <span className="text-[10px] text-muted-foreground">
+                        {m.time}
+                      </span>
+                    ) : null}
+
+                    {m.sender === "tutor" && m.text.trim() && (
+                      <div className="flex items-center gap-1 flex-wrap">
+                        {isTtsLoading ? (
+                          <button
+                            type="button"
+                            onClick={() => ttsManagerRef.current?.stop()}
+                            aria-label="Cancel voice generation"
+                            className="inline-flex items-center gap-1 rounded-md border border-border/70 bg-surface-1 px-2 py-0.5 text-[11px] font-medium text-muted-foreground hover:text-foreground transition-colors"
+                          >
+                            <Loader2 className="w-3 h-3 animate-spin shrink-0" />
+                            <span>Generating...</span>
+                          </button>
+                        ) : isTtsPlaying || isTtsPaused ? (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void ttsManagerRef.current?.togglePlayPause(ttsKey, m.text)
+                              }
+                              aria-label={isTtsPlaying ? "Pause narration" : "Resume narration"}
+                              className="inline-flex items-center gap-1 rounded-md border border-primary/40 bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary hover:bg-primary/15 transition-colors"
+                            >
+                              {isTtsPlaying ? (
+                                <>
+                                  <Pause className="w-3 h-3 shrink-0" />
+                                  <span>Pause</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Play className="w-3 h-3 shrink-0" />
+                                  <span>Resume</span>
+                                </>
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => ttsManagerRef.current?.stop()}
+                              aria-label="Stop narration"
+                              title="Stop"
+                              className="inline-flex items-center justify-center rounded-md border border-border/70 bg-surface-1 p-1 text-muted-foreground hover:text-foreground transition-colors"
+                            >
+                              <Square className="w-2.5 h-2.5 fill-current" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => ttsManagerRef.current?.cycleSpeed()}
+                              aria-label={`Change playback speed (currently ${ttsState.rate}x)`}
+                              title="Cycle playback speed"
+                              className="inline-flex items-center rounded-md border border-border/70 bg-surface-1 px-1.5 py-0.5 text-[10px] font-semibold text-foreground hover:border-primary/50 transition-colors"
+                            >
+                              {ttsState.rate}x
+                            </button>
+                            {ttsState.source === "browser" && (
+                              <span
+                                title="Using your browser's built-in voice"
+                                className="text-[10px] text-muted-foreground ml-0.5"
+                              >
+                                Browser voice
+                              </span>
+                            )}
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void ttsManagerRef.current?.togglePlayPause(ttsKey, m.text)
+                            }
+                            aria-label="Listen to response"
+                            className="inline-flex items-center gap-1 rounded-md border border-transparent hover:border-border/70 hover:bg-surface-1 px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground hover:text-foreground transition-colors"
+                          >
+                            <Volume2 className="w-3 h-3 shrink-0" />
+                            <span>Listen</span>
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 </div>
-                {m.time ? (
-                  <span className="text-[10px] text-muted-foreground mt-1 block px-1">
-                    {m.time}
-                  </span>
-                ) : null}
               </div>
-            </div>
-          ))}
+            );
+          })}
 
           {loading && (
             <div className="flex gap-3 max-w-[80%] mr-auto">
-              <div className="w-8 h-8 rounded-full bg-surface-1 border border-border text-foreground flex items-center justify-center shrink-0">
-                <AppIcon name="psychology" className="text-sm animate-pulse" />
-              </div>
+              <BrandLogo size={20} boxed className="animate-pulse" />
               <div className="p-3.5 rounded-2xl bg-card border border-border text-muted-foreground text-body-sm flex items-center gap-2">
                 <div className="w-2 h-2 rounded-full bg-primary animate-ping" />
                 Tutor is formulating response using {currentModel.displayName}...

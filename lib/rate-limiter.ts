@@ -57,6 +57,9 @@ export const RATE_LIMIT_POLICIES = {
   // AI generation endpoints: 20 requests per minute per authenticated user
   AI_GENERATION: { limit: 20, windowMs: 60_000 } as const,
 
+  // AI text-to-speech narration: 20 requests per 10 minutes per authenticated user
+  AI_TTS: { limit: 20, windowMs: 10 * 60_000 } as const,
+
   // High-frequency study CRUD & review mutations: 60 requests per minute per user
   STUDY_WRITE: { limit: 60, windowMs: 60_000 } as const,
 
