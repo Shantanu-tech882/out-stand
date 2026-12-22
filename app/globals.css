@@ -450,6 +450,13 @@ html[data-outstand-reload="fading"] .outstand-reload-overlay {
 }
 
 /* ── Public Landing Page Surfaces & Minimal Motion ── */
+html:has(.landing-dark-root),
+body:has(.landing-dark-root) {
+  background-color: #0b0d12;
+  color: #f5f7fa;
+  color-scheme: dark;
+}
+
 .landing-grid-bg {
   background-image:
     linear-gradient(to right, rgba(255, 255, 255, 0.035) 1px, transparent 1px),

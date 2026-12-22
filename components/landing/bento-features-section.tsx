@@ -213,9 +213,9 @@ export function BentoFeaturesSection() {
           </p>
         </ScrollReveal>
 
-        <div className="mt-10 grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5">
+        <div className="mt-10 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-4 sm:gap-5">
           {/* Card 1: AI Study Tutor */}
-          <ScrollReveal className="lg:col-span-7">
+          <ScrollReveal className="md:col-span-2 lg:col-span-7">
             <div className="h-full rounded-2xl border border-border bg-surface-1/85 p-5 sm:p-6 flex flex-col justify-between gap-5 hover:border-border-hover transition-colors">
               <div>
                 <div className="flex items-center gap-2.5 text-cyan-400 mb-3">
@@ -249,7 +249,7 @@ export function BentoFeaturesSection() {
                         aria-pressed={active}
                         onClick={() => setSelectedSourceId(chip.id)}
                         className={cn(
-                          "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-[12px] font-medium transition-colors",
+                          "inline-flex items-center gap-1.5 min-h-[38px] sm:min-h-0 px-3 py-1.5 rounded-lg border text-[12px] font-medium transition-colors",
                           active
                             ? "bg-primary/15 border-primary/50 text-foreground"
                             : "bg-surface-1 border-border text-muted-foreground hover:text-foreground hover:border-border-hover"
@@ -279,7 +279,7 @@ export function BentoFeaturesSection() {
           </ScrollReveal>
 
           {/* Card 2: Flashcards Flip Widget */}
-          <ScrollReveal delayMs={60} className="lg:col-span-5">
+          <ScrollReveal delayMs={60} className="md:col-span-1 lg:col-span-5">
             <div className="h-full rounded-2xl border border-border bg-surface-1/85 p-5 sm:p-6 flex flex-col justify-between gap-4 hover:border-border-hover transition-colors">
               <div>
                 <div className="flex items-center justify-between gap-2 mb-3">
@@ -345,25 +345,25 @@ export function BentoFeaturesSection() {
 
                 {/* Controls: Rating when flipped or prev/next */}
                 {flipped ? (
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
                     <button
                       type="button"
                       onClick={() => handleRateCard("Again", "in 1d")}
-                      className="h-8 rounded-lg border border-destructive/40 bg-destructive/10 text-[12px] font-medium text-foreground hover:bg-destructive/20 transition-colors"
+                      className="min-h-[40px] sm:min-h-0 h-9 sm:h-8 rounded-lg border border-destructive/40 bg-destructive/10 text-[11px] sm:text-[12px] font-medium text-foreground hover:bg-destructive/20 transition-colors"
                     >
                       Again · 1d
                     </button>
                     <button
                       type="button"
                       onClick={() => handleRateCard("Good", "in 3d")}
-                      className="h-8 rounded-lg border border-primary/40 bg-primary/15 text-[12px] font-medium text-foreground hover:bg-primary/25 transition-colors"
+                      className="min-h-[40px] sm:min-h-0 h-9 sm:h-8 rounded-lg border border-primary/40 bg-primary/15 text-[11px] sm:text-[12px] font-medium text-foreground hover:bg-primary/25 transition-colors"
                     >
                       Good · 3d
                     </button>
                     <button
                       type="button"
                       onClick={() => handleRateCard("Easy", "in 7d")}
-                      className="h-8 rounded-lg border border-success/40 bg-success/10 text-[12px] font-medium text-foreground hover:bg-success/20 transition-colors"
+                      className="min-h-[40px] sm:min-h-0 h-9 sm:h-8 rounded-lg border border-success/40 bg-success/10 text-[11px] sm:text-[12px] font-medium text-foreground hover:bg-success/20 transition-colors"
                     >
                       Easy · 7d
                     </button>
@@ -375,19 +375,19 @@ export function BentoFeaturesSection() {
                         type="button"
                         onClick={() => handleStepCard(-1)}
                         aria-label="Previous flashcard"
-                        className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-border bg-surface-0 text-[12px] text-muted-foreground hover:text-foreground transition-colors shrink-0"
+                        className="inline-flex items-center gap-1 min-h-[40px] sm:min-h-0 h-9 sm:h-8 px-2.5 rounded-lg border border-border bg-surface-0 text-[12px] text-muted-foreground hover:text-foreground transition-colors shrink-0"
                       >
                         <ChevronLeft className="w-3.5 h-3.5" />
                         Prev
                       </button>
                       <span className="text-[11px] text-muted-foreground text-center">
-                        SM-2 review queue
+                        SM-2 queue
                       </span>
                       <button
                         type="button"
                         onClick={() => handleStepCard(1)}
                         aria-label="Next flashcard"
-                        className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-border bg-surface-0 text-[12px] text-muted-foreground hover:text-foreground transition-colors shrink-0"
+                        className="inline-flex items-center gap-1 min-h-[40px] sm:min-h-0 h-9 sm:h-8 px-2.5 rounded-lg border border-border bg-surface-0 text-[12px] text-muted-foreground hover:text-foreground transition-colors shrink-0"
                       >
                         Next
                         <ChevronRight className="w-3.5 h-3.5" />
@@ -408,7 +408,7 @@ export function BentoFeaturesSection() {
           </ScrollReveal>
 
           {/* Card 3: Quizzes MCQ Micro-Widget */}
-          <ScrollReveal className="lg:col-span-5">
+          <ScrollReveal className="md:col-span-1 lg:col-span-5">
             <div className="h-full rounded-2xl border border-border bg-surface-1/85 p-5 sm:p-6 flex flex-col justify-between gap-4 hover:border-border-hover transition-colors">
               <div>
                 <div className="flex items-center justify-between gap-2 mb-3">
@@ -499,7 +499,7 @@ export function BentoFeaturesSection() {
           </ScrollReveal>
 
           {/* Card 4: Focus Mode Timer Micro-Widget */}
-          <ScrollReveal delayMs={60} className="lg:col-span-7">
+          <ScrollReveal delayMs={60} className="md:col-span-2 lg:col-span-7">
             <div className="h-full rounded-2xl border border-border bg-surface-1/85 p-5 sm:p-6 flex flex-col justify-between gap-5 hover:border-border-hover transition-colors">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
@@ -587,7 +587,7 @@ export function BentoFeaturesSection() {
                   <button
                     type="button"
                     onClick={handleToggleTimer}
-                    className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-lg bg-primary text-primary-foreground text-body-sm font-semibold hover:bg-primary-hover transition-colors"
+                    className="inline-flex items-center justify-center gap-2 min-h-[44px] sm:min-h-0 h-11 sm:h-10 px-4 rounded-lg bg-primary text-primary-foreground text-body-sm font-semibold hover:bg-primary-hover transition-colors"
                   >
                     {timerRunning ? (
                       <>
@@ -605,7 +605,7 @@ export function BentoFeaturesSection() {
                     type="button"
                     onClick={handleResetTimer}
                     aria-label="Reset focus timer preview"
-                    className="inline-flex items-center justify-center w-10 h-10 rounded-lg border border-border bg-surface-1 text-muted-foreground hover:text-foreground hover:border-border-hover transition-colors"
+                    className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 w-11 h-11 sm:w-10 sm:h-10 rounded-lg border border-border bg-surface-1 text-muted-foreground hover:text-foreground hover:border-border-hover transition-colors"
                   >
                     <RotateCcw className="w-4 h-4" />
                   </button>
@@ -615,7 +615,7 @@ export function BentoFeaturesSection() {
           </ScrollReveal>
 
           {/* Card 5: Study Planner Interactive Checklist */}
-          <ScrollReveal className="lg:col-span-6">
+          <ScrollReveal className="md:col-span-1 lg:col-span-6">
             <div className="h-full rounded-2xl border border-border bg-surface-1/85 p-5 sm:p-6 flex flex-col justify-between gap-4 hover:border-border-hover transition-colors">
               <div className="flex items-start justify-between gap-3">
                 <div>
@@ -704,7 +704,7 @@ export function BentoFeaturesSection() {
           </ScrollReveal>
 
           {/* Card 6: Subjects, Notes & Progress */}
-          <ScrollReveal delayMs={60} className="lg:col-span-6">
+          <ScrollReveal delayMs={60} className="md:col-span-1 lg:col-span-6">
             <div className="h-full rounded-2xl border border-border bg-surface-1/85 p-5 sm:p-6 flex flex-col justify-between gap-4 hover:border-border-hover transition-colors">
               <div>
                 <div className="flex items-center gap-2.5 text-primary mb-3">

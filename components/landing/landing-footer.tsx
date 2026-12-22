@@ -4,7 +4,11 @@ import { BrandLogo } from "@/components/ui/brand-logo";
 import { ScrollReveal } from "@/components/landing/scroll-reveal";
 import { LANDING_FOOTER_GROUPS } from "@/lib/landing/landing-data";
 
-export function LandingFooter() {
+interface LandingFooterProps {
+  isAuthenticated: boolean;
+}
+
+export function LandingFooter({ isAuthenticated }: LandingFooterProps) {
   return (
     <>
       {/* Final Minimal CTA */}
@@ -30,20 +34,32 @@ export function LandingFooter() {
                   notes, Drive docs, and focus sessions under one roof.
                 </p>
 
-                <div className="mt-7 flex flex-col sm:flex-row items-center justify-center gap-3">
-                  <Link
-                    href="/signup"
-                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-11 px-6 rounded-lg bg-primary text-primary-foreground text-label-md font-semibold hover:bg-primary-hover transition-colors shadow-lg shadow-primary/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    <span>Get Started Free</span>
-                    <ArrowRight className="w-4 h-4 shrink-0" />
-                  </Link>
-                  <Link
-                    href="/login"
-                    className="w-full sm:w-auto inline-flex items-center justify-center h-11 px-6 rounded-lg border border-border bg-surface-0 text-foreground text-label-md font-semibold hover:bg-surface-2 hover:border-border-hover transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    Log in
-                  </Link>
+                <div className="mt-7 flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3">
+                  {isAuthenticated ? (
+                    <Link
+                      href="/dashboard"
+                      className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[48px] h-12 px-6 rounded-lg bg-primary text-primary-foreground text-label-md font-semibold hover:bg-primary-hover transition-colors shadow-lg shadow-primary/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <span>Open Dashboard</span>
+                      <ArrowRight className="w-4 h-4 shrink-0" />
+                    </Link>
+                  ) : (
+                    <>
+                      <Link
+                        href="/signup"
+                        className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[48px] h-12 px-6 rounded-lg bg-primary text-primary-foreground text-label-md font-semibold hover:bg-primary-hover transition-colors shadow-lg shadow-primary/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        <span>Get Started Free</span>
+                        <ArrowRight className="w-4 h-4 shrink-0" />
+                      </Link>
+                      <Link
+                        href="/login"
+                        className="w-full sm:w-auto inline-flex items-center justify-center min-h-[48px] h-12 px-6 rounded-lg border border-border bg-surface-0 text-foreground text-label-md font-semibold hover:bg-surface-2 hover:border-border-hover transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        Log in
+                      </Link>
+                    </>
+                  )}
                 </div>
               </div>
             </div>
@@ -71,7 +87,7 @@ export function LandingFooter() {
               </p>
             </div>
 
-            <div className="md:col-span-7 grid grid-cols-2 sm:grid-cols-3 gap-6">
+            <div className="md:col-span-7 grid grid-cols-1 min-[360px]:grid-cols-2 sm:grid-cols-3 gap-6">
               {LANDING_FOOTER_GROUPS.map((group) => (
                 <div key={group.heading}>
                   <h3 className="text-[12px] font-semibold uppercase tracking-wider text-muted-foreground mb-3">

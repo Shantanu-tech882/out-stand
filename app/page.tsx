@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
 import { getAuthenticatedUser } from "@/lib/firebase/auth-helper";
 import { FIREBASE_SESSION_COOKIE_NAME } from "@/lib/firebase/auth-constants";
 import { isPaymentsEnabled } from "@/lib/billing/payments-config";
@@ -46,10 +45,20 @@ export default async function Home() {
     cookieStore.get(FIREBASE_SESSION_COOKIE_NAME)?.value
   );
 
+  let isAuthenticated = false;
   if (hasSessionCookie) {
-    const { user } = await getAuthenticatedUser();
-    redirect(user ? "/dashboard" : "/login?session_expired=1");
+    try {
+      const { user } = await getAuthenticatedUser();
+      isAuthenticated = Boolean(user);
+    } catch {
+      isAuthenticated = false;
+    }
   }
 
-  return <LandingPage paymentsEnabled={isPaymentsEnabled()} />;
+  return (
+    <LandingPage
+      paymentsEnabled={isPaymentsEnabled()}
+      isAuthenticated={isAuthenticated}
+    />
+  );
 }

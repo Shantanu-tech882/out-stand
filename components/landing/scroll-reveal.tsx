@@ -53,12 +53,26 @@ export function ScrollReveal({
           }
         }
       },
-      { threshold: 0 }
+      { threshold: 0.05 }
     );
 
+    const safetyReveal = () => {
+      if (
+        el.dataset.reveal === "pending" &&
+        el.getBoundingClientRect().top < window.innerHeight + 24
+      ) {
+        el.dataset.reveal = "visible";
+        observer.disconnect();
+      }
+    };
+
     observer.observe(el);
+    window.addEventListener("scroll", safetyReveal, { passive: true });
+    window.addEventListener("resize", safetyReveal, { passive: true });
     return () => {
       observer.disconnect();
+      window.removeEventListener("scroll", safetyReveal);
+      window.removeEventListener("resize", safetyReveal);
       if (el.dataset.reveal === "pending") {
         el.dataset.reveal = "visible";
       }

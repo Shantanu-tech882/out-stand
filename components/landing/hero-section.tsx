@@ -48,7 +48,11 @@ const HERO_DEPTH_LEVELS: readonly DemoDepth[] = [
   "advanced",
 ];
 
-export function HeroSection() {
+interface HeroSectionProps {
+  isAuthenticated: boolean;
+}
+
+export function HeroSection({ isAuthenticated }: HeroSectionProps) {
   const [depth, setDepth] = useState<DemoDepth>("intermediate");
   const preview = HERO_DEPTH_PREVIEWS[depth];
 
@@ -96,28 +100,28 @@ export function HeroSection() {
             <span>Built around your real coursework</span>
           </div>
 
-          <h1 className="text-[34px] leading-[1.12] sm:text-[46px] lg:text-[56px] font-bold tracking-[-0.025em] text-foreground">
+          <h1 className="text-[30px] leading-[1.14] min-[390px]:text-[34px] sm:text-[46px] lg:text-[56px] font-bold tracking-[-0.025em] text-foreground">
             Study smarter with a workspace built around your coursework
           </h1>
 
-          <p className="mt-5 mx-auto max-w-xl text-body-md sm:text-body-lg text-muted-foreground leading-relaxed">
+          <p className="mt-4 sm:mt-5 mx-auto max-w-xl text-[14px] sm:text-body-lg text-muted-foreground leading-relaxed">
             Organize subjects and notes, attach PDFs or Google Drive files to an
             adaptive AI Tutor, and lock concepts in with flashcards, quizzes,
             and focused study sessions.
           </p>
 
           {/* Primary & Secondary CTAs */}
-          <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3">
+          <div className="mt-7 sm:mt-8 flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3">
             <Link
-              href="/signup"
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-12 px-6 rounded-lg bg-primary text-primary-foreground text-label-md font-semibold hover:bg-primary-hover transition-colors shadow-lg shadow-primary/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              href={isAuthenticated ? "/dashboard" : "/signup"}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[48px] h-12 px-6 rounded-lg bg-primary text-primary-foreground text-label-md font-semibold hover:bg-primary-hover transition-colors shadow-lg shadow-primary/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <span>Start Studying Free</span>
+              <span>{isAuthenticated ? "Open Dashboard" : "Start Studying Free"}</span>
               <ArrowRight className="w-4 h-4 shrink-0" />
             </Link>
             <a
               href="#demo"
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-12 px-6 rounded-lg border border-border bg-surface-1/70 text-foreground text-label-md font-semibold hover:bg-surface-2 hover:border-border-hover transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[48px] h-12 px-6 rounded-lg border border-border bg-surface-1/70 text-foreground text-label-md font-semibold hover:bg-surface-2 hover:border-border-hover transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <Play className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
               <span>Try interactive demo</span>
@@ -217,7 +221,7 @@ export function HeroSection() {
                   <div
                     role="tablist"
                     aria-label="Preview explanation depth"
-                    className="inline-flex items-center p-1 rounded-lg bg-surface-0 border border-border"
+                    className="inline-flex flex-wrap items-center p-1 rounded-lg bg-surface-0 border border-border max-w-full"
                   >
                     {HERO_DEPTH_LEVELS.map((level, idx) => (
                         <button
@@ -231,7 +235,7 @@ export function HeroSection() {
                           onClick={() => setDepth(level)}
                           onKeyDown={(e) => handleDepthKeyDown(e, idx)}
                           className={cn(
-                            "px-2.5 py-1 rounded-md text-[11px] font-semibold capitalize transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                            "min-h-[38px] sm:min-h-0 px-2.5 py-1.5 sm:py-1 rounded-md text-[11px] font-semibold capitalize transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                             depth === level
                               ? "bg-primary text-primary-foreground shadow-sm"
                               : "text-muted-foreground hover:text-foreground"

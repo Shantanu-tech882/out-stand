@@ -14,9 +14,13 @@ export function HowItWorksSection() {
           </h2>
         </ScrollReveal>
 
-        <div className="mt-10 grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
+        <div className="mt-10 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
           {HOW_IT_WORKS_STEPS.map((item, idx) => (
-            <ScrollReveal key={item.step} delayMs={idx * 70}>
+            <ScrollReveal
+              key={item.step}
+              delayMs={idx * 70}
+              className={idx === 2 ? "md:col-span-2 lg:col-span-1" : undefined}
+            >
               <div className="h-full rounded-2xl border border-border bg-surface-1/75 p-6 flex flex-col gap-3">
                 <span className="font-mono text-[12px] font-semibold tracking-wider text-cyan-400">
                   STEP {item.step}

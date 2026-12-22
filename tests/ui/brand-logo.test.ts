@@ -110,9 +110,9 @@ function run() {
   }
   assert.ok(
     manifestTs.includes('id: "/"') &&
-      manifestTs.includes('start_url: "/"') &&
+      manifestTs.includes('start_url: "/dashboard"') &&
       manifestTs.includes('scope: "/"'),
-    "app/manifest.ts must keep id, start_url, and scope unchanged at '/'"
+    "app/manifest.ts must keep id and scope at '/' with start_url at '/dashboard'"
   );
   console.log("TEST [3. SW cache bump/precache & layout/manifest ?v=4 icon URLs] ... PASSED");
 

@@ -188,15 +188,33 @@ async function main(): Promise<void> {
 
   const homeSrc = fs.readFileSync(path.join(ROOT, "app/page.tsx"), "utf8");
   assert.ok(homeSrc.includes("<LandingPage"), "app/page.tsx must render <LandingPage />");
-  assert.ok(!homeSrc.includes('redirect("/login")'), "app/page.tsx must not redirect unauthenticated visitors to /login");
+  assert.ok(!homeSrc.includes("redirect("), "app/page.tsx must render LandingPage for both signed-out and signed-in visitors without redirecting away from '/'");
   assert.ok(
-    /if\s*\(\s*hasSessionCookie\s*\)\s*\{[\s\S]*redirect\(user \? "\/dashboard" : "\/login\?session_expired=1"\)/.test(
-      homeSrc
-    ),
-    "app/page.tsx must guard session redirect behind hasSessionCookie and redirect signed-in users to /dashboard (and stale cookies to /login?session_expired=1)"
+    homeSrc.includes("isAuthenticated={isAuthenticated}") && homeSrc.includes("hasSessionCookie"),
+    "app/page.tsx must pass server-verified isAuthenticated to <LandingPage />"
   );
   assert.ok(homeSrc.includes("openGraph") && homeSrc.includes("twitter"), "app/page.tsx must export OG & Twitter metadata");
-  console.log("TEST [4. Unauthenticated '/' passes middleware & renders LandingPage SSR] ... PASSED");
+
+  const manifestSrc = fs.readFileSync(path.join(ROOT, "app/manifest.ts"), "utf8");
+  assert.ok(
+    manifestSrc.includes('id: "/"') &&
+      manifestSrc.includes('scope: "/"') &&
+      manifestSrc.includes('start_url: "/dashboard"'),
+    "app/manifest.ts must keep id/scope at '/' and set start_url to '/dashboard'"
+  );
+
+  for (const rel of [
+    "components/landing/landing-navbar.tsx",
+    "components/landing/hero-section.tsx",
+    "components/landing/landing-footer.tsx",
+  ]) {
+    const src = fs.readFileSync(path.join(ROOT, rel), "utf8");
+    assert.ok(
+      src.includes("isAuthenticated") && src.includes("Open Dashboard"),
+      `${rel} must show Open Dashboard CTA when isAuthenticated is true`
+    );
+  }
+  console.log("TEST [4. '/' stays HTTP 200 for all visitors & manifest start_url='/dashboard'] ... PASSED");
 
   // 5. Verify Service Worker does not precache '/' or HTML redirects
   const swSrc = fs.readFileSync(path.join(ROOT, "public/sw.js"), "utf8");
@@ -292,6 +310,40 @@ async function main(): Promise<void> {
     tutorDemoSrc.includes('role="tabpanel"') && tutorDemoSrc.includes("handleDepthKeyDown"),
     "TutorDemoSection must wire WAI-ARIA tabpanel and keyboard navigation"
   );
+  assert.ok(
+    tutorDemoSrc.includes("<audio") &&
+      tutorDemoSrc.includes('preload="none"') &&
+      tutorDemoSrc.includes("playbackRate") &&
+      tutorDemoSrc.includes("speechSynthesis"),
+    "TutorDemoSection must use on-demand HTMLAudioElement (preload='none'), real playbackRate, and speechSynthesis fallback"
+  );
+  assert.ok(
+    !tutorDemoSrc.includes("Visual playback preview (silent"),
+    "TutorDemoSection must remove the old silent-preview copy"
+  );
+
+  // Verify every #demo topic x depth maps to an existing valid mono 16 kHz WAV file
+  for (const sample of TUTOR_DEMO_SAMPLES) {
+    for (const depth of DEPTHS) {
+      const clip = sample.audioClips[depth];
+      assert.ok(clip, `Missing audioClip entry for ${sample.id}/${depth}`);
+      assert.ok(
+        clip.src.startsWith("/audio/landing/"),
+        `audioClip src must live under /audio/landing/: ${clip.src}`
+      );
+      assert.ok(clip.durationSeconds > 0, `audioClip duration must be positive for ${sample.id}/${depth}`);
+      const diskPath = path.join(ROOT, "public", clip.src.replace(/^\//, ""));
+      assert.ok(fs.existsSync(diskPath), `Missing static audio file: ${diskPath}`);
+      const buf = fs.readFileSync(diskPath);
+      assert.ok(buf.length > 44, `Audio file too small / empty: ${diskPath}`);
+      assert.equal(buf.subarray(0, 4).toString("ascii"), "RIFF", `${diskPath} missing RIFF header`);
+      assert.equal(buf.subarray(8, 12).toString("ascii"), "WAVE", `${diskPath} missing WAVE header`);
+      assert.equal(buf.readUInt16LE(22), 1, `${diskPath} must be mono`);
+      assert.equal(buf.readUInt32LE(24), 16000, `${diskPath} must be 16 kHz`);
+      assert.equal(buf.readUInt16LE(34), 16, `${diskPath} must be 16-bit PCM`);
+    }
+  }
+  console.log("TEST [8b. All 9 static demo WAV clips exist and pass header checks] ... PASSED");
 
   const bentoSrc = fs.readFileSync(
     path.join(ROOT, "components/landing/bento-features-section.tsx"),
@@ -315,8 +367,14 @@ async function main(): Promise<void> {
     "utf8"
   );
   assert.ok(
-    landingPageSrc.includes('colorScheme: "dark"'),
-    "LandingPage wrapper must enforce colorScheme: 'dark' even when light theme was previously saved"
+    landingPageSrc.includes('colorScheme: "dark"') &&
+      landingPageSrc.includes("landing-dark-root") &&
+      landingPageSrc.includes("bg-[#0B0D12]"),
+    "LandingPage wrapper must enforce dark root styling even when light theme was previously saved"
+  );
+  assert.ok(
+    globalsCss.includes("html:has(.landing-dark-root)"),
+    "globals.css must scope dark root background for overscroll when landing page is mounted"
   );
   console.log("TEST [8. SSR non-hidden HTML, ScrollReveal, React 19 timer safety & a11y] ... PASSED");
 

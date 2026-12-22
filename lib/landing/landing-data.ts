@@ -5,6 +5,11 @@ export interface LandingNavLink {
   href: string;
 }
 
+export interface DemoAudioClip {
+  src: string;
+  durationSeconds: number;
+}
+
 export interface TutorDemoSample {
   id: string;
   shortLabel: string;
@@ -20,6 +25,7 @@ export interface TutorDemoSample {
   };
   generalNote: string;
   audioDurationSeconds: number;
+  audioClips: Record<DemoDepth, DemoAudioClip>;
   responses: Record<
     DemoDepth,
     {
@@ -30,6 +36,23 @@ export interface TutorDemoSample {
       takeaway: string;
     }
   >;
+}
+
+export function buildDemoSpokenText(
+  sample: TutorDemoSample,
+  depth: DemoDepth
+): string {
+  const resp = sample.responses[depth];
+  return [resp.headline, resp.summary, resp.takeaway]
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .join(". ")
+    .replace(/\.\s*\./g, ".")
+    .replace(/n\s*−\s*1/g, "n minus 1")
+    .replace(/x̄/g, "x bar")
+    .replace(/σ²/g, "sigma squared")
+    .replace(/μ/g, "mu")
+    .replace(/ℝⁿ/g, "R to the n");
 }
 
 export interface FlashcardDemoCard {
@@ -130,7 +153,12 @@ export const TUTOR_DEMO_SAMPLES: readonly TutorDemoSample[] = [
         "Referenced from OS_Lecture_06_Sync.pdf (pp. 9–12): wait/signal semantics and bounded-buffer pseudocode.",
     },
     generalNote: "Standard Operating Systems explanation without an attached lecture file.",
-    audioDurationSeconds: 42,
+    audioDurationSeconds: 26,
+    audioClips: {
+      beginner: { src: "/audio/landing/semaphores-beginner.wav", durationSeconds: 18 },
+      intermediate: { src: "/audio/landing/semaphores-intermediate.wav", durationSeconds: 26 },
+      advanced: { src: "/audio/landing/semaphores-advanced.wav", durationSeconds: 27 },
+    },
     responses: {
       beginner: {
         headline: "Think of a semaphore like a counter of available keys",
@@ -187,7 +215,12 @@ export const TUTOR_DEMO_SAMPLES: readonly TutorDemoSample[] = [
         "Referenced from Stats_Week4_Estimators.pdf (p. 6): Bessel's correction derivation and sample mean bias.",
     },
     generalNote: "Standard Statistics explanation without an attached lecture file.",
-    audioDurationSeconds: 38,
+    audioDurationSeconds: 28,
+    audioClips: {
+      beginner: { src: "/audio/landing/variance-beginner.wav", durationSeconds: 22 },
+      intermediate: { src: "/audio/landing/variance-intermediate.wav", durationSeconds: 28 },
+      advanced: { src: "/audio/landing/variance-advanced.wav", durationSeconds: 31 },
+    },
     responses: {
       beginner: {
         headline: "The sample average sits closer to your data than the real average does",
@@ -244,7 +277,12 @@ export const TUTOR_DEMO_SAMPLES: readonly TutorDemoSample[] = [
         "Referenced from ML_Notes_Backprop.pdf (pp. 4–8): computational graph reverse-mode AD and cached activations.",
     },
     generalNote: "Standard Machine Learning explanation without an attached lecture file.",
-    audioDurationSeconds: 45,
+    audioDurationSeconds: 25,
+    audioClips: {
+      beginner: { src: "/audio/landing/backprop-beginner.wav", durationSeconds: 23 },
+      intermediate: { src: "/audio/landing/backprop-intermediate.wav", durationSeconds: 25 },
+      advanced: { src: "/audio/landing/backprop-advanced.wav", durationSeconds: 25 },
+    },
     responses: {
       beginner: {
         headline: "Pass the blame backward from the output error one layer at a time",

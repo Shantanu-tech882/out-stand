@@ -121,12 +121,14 @@ async function main() {
 
     for (const serverFile of [
       "app/(app)/layout.tsx",
-      "app/page.tsx",
       "app/onboarding/page.tsx",
     ]) {
       const src = fs.readFileSync(path.resolve(serverFile), "utf8");
       assert.ok(src.includes("/login?session_expired=1"), `${serverFile} must redirect stale cookie to /login?session_expired=1`);
     }
+    const homeSrc = fs.readFileSync(path.resolve("app/page.tsx"), "utf8");
+    assert.ok(!homeSrc.includes("redirect("), "app/page.tsx must render the public landing page without redirect traps");
+    assert.ok(homeSrc.includes("isAuthenticated = false"), "app/page.tsx must treat missing/stale cookies as signed out");
     console.log("  PASS: 2. AUTH-02 stale/revoked session cookie clears cleanly without redirect loop");
   }
 

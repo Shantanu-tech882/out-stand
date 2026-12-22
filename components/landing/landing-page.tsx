@@ -8,23 +8,30 @@ import { LandingFooter } from "@/components/landing/landing-footer";
 
 interface LandingPageProps {
   paymentsEnabled: boolean;
+  isAuthenticated: boolean;
 }
 
-export function LandingPage({ paymentsEnabled }: LandingPageProps) {
+export function LandingPage({
+  paymentsEnabled,
+  isAuthenticated,
+}: LandingPageProps) {
   return (
     <div
       style={{ colorScheme: "dark" }}
-      className="dark min-h-dvh bg-background text-foreground overflow-x-clip selection:bg-primary/30 selection:text-foreground"
+      className="landing-dark-root dark min-h-dvh bg-[#0B0D12] text-[#F5F7FA] overflow-x-clip selection:bg-primary/30 selection:text-foreground"
     >
-      <LandingNavbar />
+      <LandingNavbar isAuthenticated={isAuthenticated} />
       <main>
-        <HeroSection />
+        <HeroSection isAuthenticated={isAuthenticated} />
         <TutorDemoSection />
         <BentoFeaturesSection />
         <HowItWorksSection />
-        <PricingSection paymentsEnabled={paymentsEnabled} />
+        <PricingSection
+          paymentsEnabled={paymentsEnabled}
+          isAuthenticated={isAuthenticated}
+        />
       </main>
-      <LandingFooter />
+      <LandingFooter isAuthenticated={isAuthenticated} />
     </div>
   );
 }

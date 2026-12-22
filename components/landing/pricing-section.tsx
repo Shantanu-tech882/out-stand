@@ -12,9 +12,13 @@ const TIER_ORDER: readonly SubscriptionTier[] = ["FREE", "PRO", "ULTRA"];
 
 interface PricingSectionProps {
   paymentsEnabled: boolean;
+  isAuthenticated: boolean;
 }
 
-export function PricingSection({ paymentsEnabled }: PricingSectionProps) {
+export function PricingSection({
+  paymentsEnabled,
+  isAuthenticated,
+}: PricingSectionProps) {
   return (
     <section
       id="pricing"
@@ -47,16 +51,29 @@ export function PricingSection({ paymentsEnabled }: PricingSectionProps) {
         )}
 
         {/* Monthly Plans */}
-        <div className="mt-10 grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-5">
+        <div className="mt-10 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
           {TIER_ORDER.map((tier, idx) => {
             const plan = SUBSCRIPTION_ENTITLEMENTS[tier];
             const isPopular = tier === "PRO";
-            const href = tier === "FREE" ? "/signup" : "/pricing";
+            const href =
+              tier === "FREE"
+                ? isAuthenticated
+                  ? "/dashboard"
+                  : "/signup"
+                : "/pricing";
             const ctaLabel =
-              tier === "FREE" ? "Start Free" : `View ${plan.name}`;
+              tier === "FREE"
+                ? isAuthenticated
+                  ? "Open Dashboard"
+                  : "Start Free"
+                : `View ${plan.name}`;
 
             return (
-              <ScrollReveal key={tier} delayMs={idx * 60}>
+              <ScrollReveal
+                key={tier}
+                delayMs={idx * 60}
+                className={tier === "ULTRA" ? "md:col-span-2 lg:col-span-1" : undefined}
+              >
                 <div
                   className={cn(
                     "relative h-full rounded-2xl border p-6 flex flex-col justify-between gap-6 transition-colors",
@@ -110,7 +127,7 @@ export function PricingSection({ paymentsEnabled }: PricingSectionProps) {
                   <Link
                     href={href}
                     className={cn(
-                      "inline-flex items-center justify-center h-10 px-4 rounded-lg text-body-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      "inline-flex items-center justify-center min-h-[44px] h-11 sm:h-10 px-4 rounded-lg text-body-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                       isPopular
                         ? "bg-primary text-primary-foreground hover:bg-primary-hover"
                         : "border border-border bg-surface-0 text-foreground hover:bg-surface-2 hover:border-border-hover"
@@ -145,7 +162,7 @@ export function PricingSection({ paymentsEnabled }: PricingSectionProps) {
               </Link>
             </div>
 
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="grid grid-cols-1 min-[360px]:grid-cols-2 lg:grid-cols-4 gap-3">
               {CREDIT_PACKS.map((pack) => (
                 <div
                   key={pack.id}
