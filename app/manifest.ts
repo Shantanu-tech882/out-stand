@@ -57,14 +57,14 @@ export default function manifest(): MetadataRoute.Manifest {
     ],
     screenshots: [
       {
-        src: "/pwa/screenshot-mobile.png",
+        src: "/pwa/screenshot-mobile.png?v=2",
         sizes: "750x1334",
         type: "image/png",
         form_factor: "narrow",
         label: "OUT-STAND daily study plan and quick tools on mobile",
       },
       {
-        src: "/pwa/screenshot-desktop.png",
+        src: "/pwa/screenshot-desktop.png?v=2",
         sizes: "1280x720",
         type: "image/png",
         form_factor: "wide",

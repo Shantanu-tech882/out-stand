@@ -10,62 +10,63 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        /* --- Semantic Design Tokens (CSS Variables) --- */
-        background: "var(--background)",
-        foreground: "var(--foreground)",
-        "surface-0": "var(--surface-0)",
-        "surface-1": "var(--surface-1)",
-        "surface-2": "var(--surface-2)",
-        sidebar: "var(--sidebar)",
-        border: "var(--border)",
-        "border-hover": "var(--border-hover)",
-        ring: "var(--ring)",
-        input: "var(--input)",
+        /* --- Semantic Design Tokens (CSS Variables with Tailwind v3 alpha support) --- */
+        background: "rgb(var(--background-rgb) / <alpha-value>)",
+        foreground: "rgb(var(--foreground-rgb) / <alpha-value>)",
+        "surface-0": "rgb(var(--surface-0-rgb) / <alpha-value>)",
+        "surface-1": "rgb(var(--surface-1-rgb) / <alpha-value>)",
+        "surface-2": "rgb(var(--surface-2-rgb) / <alpha-value>)",
+        sidebar: "rgb(var(--sidebar-rgb) / <alpha-value>)",
+        border: "rgb(var(--border-rgb) / <alpha-value>)",
+        "border-hover": "rgb(var(--border-hover-rgb) / <alpha-value>)",
+        ring: "rgb(var(--ring-rgb) / <alpha-value>)",
+        input: "rgb(var(--input-rgb) / <alpha-value>)",
 
         primary: {
-          DEFAULT: "var(--primary)",
-          foreground: "var(--primary-foreground)",
-          hover: "var(--primary-hover)",
+          DEFAULT: "rgb(var(--primary-rgb) / <alpha-value>)",
+          foreground: "rgb(var(--primary-foreground-rgb) / <alpha-value>)",
+          hover: "rgb(var(--primary-hover-rgb) / <alpha-value>)",
           muted: "var(--primary-muted)",
-          container: "var(--primary-container)",
-          "container-foreground": "var(--primary-container-foreground)",
+          container: "rgb(var(--primary-container-rgb) / <alpha-value>)",
+          "container-foreground":
+            "rgb(var(--primary-container-foreground-rgb) / <alpha-value>)",
         },
 
         secondary: {
-          DEFAULT: "var(--secondary)",
-          foreground: "var(--secondary-foreground)",
+          DEFAULT: "rgb(var(--secondary-rgb) / <alpha-value>)",
+          foreground: "rgb(var(--secondary-foreground-rgb) / <alpha-value>)",
         },
 
         muted: {
-          DEFAULT: "var(--muted)",
-          foreground: "var(--muted-foreground)",
+          DEFAULT: "rgb(var(--muted-rgb) / <alpha-value>)",
+          foreground: "rgb(var(--muted-foreground-rgb) / <alpha-value>)",
         },
 
         accent: {
-          DEFAULT: "var(--accent)",
-          foreground: "var(--accent-foreground)",
+          DEFAULT: "rgb(var(--accent-rgb) / <alpha-value>)",
+          foreground: "rgb(var(--accent-foreground-rgb) / <alpha-value>)",
         },
 
         destructive: {
-          DEFAULT: "var(--destructive)",
-          foreground: "var(--destructive-foreground)",
-          container: "var(--destructive-container)",
+          DEFAULT: "rgb(var(--destructive-rgb) / <alpha-value>)",
+          foreground: "rgb(var(--destructive-foreground-rgb) / <alpha-value>)",
+          container: "rgb(var(--destructive-container-rgb) / <alpha-value>)",
         },
 
         success: {
-          DEFAULT: "var(--success)",
-          foreground: "var(--success-foreground)",
+          DEFAULT: "rgb(var(--success-rgb) / <alpha-value>)",
+          foreground: "rgb(var(--success-foreground-rgb) / <alpha-value>)",
         },
 
         warning: {
-          DEFAULT: "var(--warning)",
-          foreground: "var(--warning-foreground)",
-          container: "var(--warning-container)",
+          DEFAULT: "rgb(var(--warning-rgb) / <alpha-value>)",
+          foreground: "rgb(var(--warning-foreground-rgb) / <alpha-value>)",
+          container: "rgb(var(--warning-container-rgb) / <alpha-value>)",
         },
 
         card: {
-          DEFAULT: "var(--card)",
-          foreground: "var(--card-foreground)",
+          DEFAULT: "rgb(var(--card-rgb) / <alpha-value>)",
+          foreground: "rgb(var(--card-foreground-rgb) / <alpha-value>)",
         },
       },
       fontFamily: {

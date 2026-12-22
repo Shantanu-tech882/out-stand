@@ -272,7 +272,7 @@ export function PlanClient({
       )}
 
       {activePlan?.summary && (
-        <Card className="p-4 mb-6 border-primary/30 bg-primary-muted/20 text-body-sm flex items-start gap-3">
+        <Card className="p-4 mb-6 border-primary/30 bg-primary/10 text-body-sm flex items-start gap-3">
           <AppIcon name="auto_awesome" className="text-primary text-xl mt-0.5 shrink-0" />
           <div>
             <span className="font-bold text-foreground block mb-0.5">

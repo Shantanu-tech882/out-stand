@@ -12,91 +12,153 @@
   :root {
     /* ── Light Theme ── */
     --background: #F8F9FC;
+    --background-rgb: 248 249 252;
     --foreground: #111318;
+    --foreground-rgb: 17 19 24;
 
     --surface-0: #F2F3F7;
+    --surface-0-rgb: 242 243 247;
     --surface-1: #FFFFFF;
+    --surface-1-rgb: 255 255 255;
     --surface-2: #F3F4F8;
+    --surface-2-rgb: 243 244 248;
     --sidebar: #FAFBFE;
+    --sidebar-rgb: 250 251 254;
     --border: #E2E5EB;
+    --border-rgb: 226 229 235;
     --border-hover: #C8CCD4;
+    --border-hover-rgb: 200 204 212;
     --ring: #4F6BFF;
+    --ring-rgb: 79 107 255;
     --input: #F5F6FA;
+    --input-rgb: 245 246 250;
 
     --primary: #4F6BFF;
+    --primary-rgb: 79 107 255;
     --primary-foreground: #FFFFFF;
+    --primary-foreground-rgb: 255 255 255;
     --primary-hover: #5A75FF;
+    --primary-hover-rgb: 90 117 255;
     --primary-muted: rgba(79, 107, 255, 0.1);
     --primary-container: #DEE0FF;
+    --primary-container-rgb: 222 224 255;
     --primary-container-foreground: #00105B;
+    --primary-container-foreground-rgb: 0 16 91;
 
     --secondary: #6B7280;
+    --secondary-rgb: 107 114 128;
     --secondary-foreground: #FFFFFF;
+    --secondary-foreground-rgb: 255 255 255;
 
     --muted: #F3F4F6;
+    --muted-rgb: 243 244 246;
     --muted-foreground: #6B7280;
+    --muted-foreground-rgb: 107 114 128;
 
     --accent: #F3F4F8;
+    --accent-rgb: 243 244 248;
     --accent-foreground: #111318;
+    --accent-foreground-rgb: 17 19 24;
 
     --destructive: #DC2626;
+    --destructive-rgb: 220 38 38;
     --destructive-foreground: #FFFFFF;
+    --destructive-foreground-rgb: 255 255 255;
     --destructive-container: #FEE2E2;
+    --destructive-container-rgb: 254 226 226;
 
     --success: #16A34A;
+    --success-rgb: 22 163 74;
     --success-foreground: #FFFFFF;
+    --success-foreground-rgb: 255 255 255;
 
     --warning: #D97706;
+    --warning-rgb: 217 119 6;
     --warning-foreground: #FFFFFF;
+    --warning-foreground-rgb: 255 255 255;
     --warning-container: #FEF3C7;
+    --warning-container-rgb: 254 243 199;
 
     --card: #FFFFFF;
+    --card-rgb: 255 255 255;
     --card-foreground: #111318;
+    --card-foreground-rgb: 17 19 24;
   }
 
   .dark {
     /* ── Obsidian Deep Dark Theme ── */
     --background: #0B0D12;
+    --background-rgb: 11 13 18;
     --foreground: #F5F7FA;
+    --foreground-rgb: 245 247 250;
 
     --surface-0: #0B0D12;
+    --surface-0-rgb: 11 13 18;
     --surface-1: #151922;
+    --surface-1-rgb: 21 25 34;
     --surface-2: #1A1F29;
+    --surface-2-rgb: 26 31 41;
     --sidebar: #10131A;
+    --sidebar-rgb: 16 19 26;
     --border: #272D38;
+    --border-rgb: 39 45 56;
     --border-hover: #3A4150;
+    --border-hover-rgb: 58 65 80;
     --ring: #4F6BFF;
+    --ring-rgb: 79 107 255;
     --input: #10131A;
+    --input-rgb: 16 19 26;
 
     --primary: #4F6BFF;
+    --primary-rgb: 79 107 255;
     --primary-foreground: #F5F7FA;
+    --primary-foreground-rgb: 245 247 250;
     --primary-hover: #5A75FF;
+    --primary-hover-rgb: 90 117 255;
     --primary-muted: rgba(79, 107, 255, 0.2);
     --primary-container: #7287FF;
+    --primary-container-rgb: 114 135 255;
     --primary-container-foreground: #001A7F;
+    --primary-container-foreground-rgb: 0 26 127;
 
     --secondary: #A7AFBF;
+    --secondary-rgb: 167 175 191;
     --secondary-foreground: #111318;
+    --secondary-foreground-rgb: 17 19 24;
 
     --muted: #1E1F25;
+    --muted-rgb: 30 31 37;
     --muted-foreground: #A7AFBF;
+    --muted-foreground-rgb: 167 175 191;
 
     --accent: #1A1F29;
+    --accent-rgb: 26 31 41;
     --accent-foreground: #F5F7FA;
+    --accent-foreground-rgb: 245 247 250;
 
     --destructive: #DC2626;
+    --destructive-rgb: 220 38 38;
     --destructive-foreground: #FFFFFF;
+    --destructive-foreground-rgb: 255 255 255;
     --destructive-container: #7F1D1D;
+    --destructive-container-rgb: 127 29 29;
 
     --success: #4ADE80;
+    --success-rgb: 74 222 128;
     --success-foreground: #052E16;
+    --success-foreground-rgb: 5 46 22;
 
     --warning: #E66F1E;
+    --warning-rgb: 230 111 30;
     --warning-foreground: #491C00;
+    --warning-foreground-rgb: 73 28 0;
     --warning-container: #773200;
+    --warning-container-rgb: 119 50 0;
 
     --card: #151922;
+    --card-rgb: 21 25 34;
     --card-foreground: #F5F7FA;
+    --card-foreground-rgb: 245 247 250;
   }
 
   /* ── Base Resets ── */
