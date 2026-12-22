@@ -14,6 +14,8 @@ import {
   FileText,
   FileType2,
   Image as ImageIcon,
+  Upload,
+  Loader2,
 } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Card } from "@/components/ui/card";
@@ -35,6 +37,10 @@ import {
   type TutorAttachmentMeta,
 } from "@/lib/ai/attachment-markers";
 import { compressImageForUpload } from "@/lib/ai/client-image-compress";
+import {
+  isGoogleDrivePickerConfigured,
+  pickAndDownloadFromGoogleDrive,
+} from "@/lib/ai/google-drive-picker";
 import { AppIcon } from "@/components/ui/app-icon";
 import {
   DEFAULT_AI_MODELS,
@@ -159,9 +165,13 @@ export function TutorClient({
   const [input, setInput] = useState("");
   const [pendingAttachments, setPendingAttachments] = useState<PendingAttachment[]>([]);
   const [attachmentError, setAttachmentError] = useState<string | null>(null);
+  const [attachmentNotice, setAttachmentNotice] = useState<string | null>(null);
+  const [isAttachMenuOpen, setIsAttachMenuOpen] = useState(false);
+  const [isImportingDrive, setIsImportingDrive] = useState(false);
   const [isDraggingOver, setIsDraggingOver] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const drivePickerEnabled = isGoogleDrivePickerConfigured();
 
   const [sessions, setSessions] = useState<TutorSessionSummaryDTO[]>(initialSessions);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
@@ -175,6 +185,7 @@ export function TutorClient({
   const [renameError, setRenameError] = useState<string | null>(null);
 
   const modelDropdownRef = useRef<HTMLDivElement>(null);
+  const attachMenuRef = useRef<HTMLDivElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const dragDepthRef = useRef(0);
@@ -199,6 +210,7 @@ export function TutorClient({
       return [];
     });
     setAttachmentError(null);
+    setAttachmentNotice(null);
   }, [revokePreviewUrls]);
 
   const cancelInFlightRequest = useCallback(() => {
@@ -391,10 +403,17 @@ export function TutorClient({
       ) {
         setIsModelMenuOpen(false);
       }
+      if (
+        attachMenuRef.current &&
+        !attachMenuRef.current.contains(event.target as Node)
+      ) {
+        setIsAttachMenuOpen(false);
+      }
     };
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setIsModelMenuOpen(false);
+        setIsAttachMenuOpen(false);
         if (editingSessionIdRef.current) {
           resetRenameState();
           return;
@@ -551,7 +570,41 @@ export function TutorClient({
       return prev.filter((item) => item.id !== id);
     });
     setAttachmentError(null);
+    setAttachmentNotice(null);
   }, []);
+
+  const handleImportFromDrive = useCallback(async () => {
+    setIsAttachMenuOpen(false);
+    setAttachmentError(null);
+    setAttachmentNotice(null);
+
+    const remainingSlots = MAX_TUTOR_ATTACHMENTS - pendingAttachmentsRef.current.length;
+    if (remainingSlots <= 0) {
+      setAttachmentError(
+        `You can attach up to ${MAX_TUTOR_ATTACHMENTS} files per message.`
+      );
+      return;
+    }
+
+    setIsImportingDrive(true);
+    try {
+      const result = await pickAndDownloadFromGoogleDrive(remainingSlots);
+      if (result.cancelled) {
+        return;
+      }
+      if (result.files.length > 0) {
+        await handleAddFiles(result.files);
+      }
+      if (result.warnings.length > 0) {
+        setAttachmentNotice(result.warnings.join(" "));
+      }
+      if (result.errors.length > 0) {
+        setAttachmentError(result.errors.join(" "));
+      }
+    } finally {
+      setIsImportingDrive(false);
+    }
+  }, [handleAddFiles]);
 
   const handlePaste = useCallback(
     (event: React.ClipboardEvent<HTMLInputElement>) => {
@@ -1284,6 +1337,35 @@ export function TutorClient({
           <div ref={messagesEndRef} />
         </Card>
 
+        {/* Inline Google Drive Import Status */}
+        {isImportingDrive && (
+          <div
+            role="status"
+            className="mb-2 px-3 py-2 rounded-lg border border-primary/30 bg-primary/10 text-primary text-xs flex items-center gap-2 shrink-0"
+          >
+            <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+            <span>Importing from Drive...</span>
+          </div>
+        )}
+
+        {/* Non-fatal Attachment Notice (e.g., Slides PDF -> text fallback) */}
+        {attachmentNotice && (
+          <div
+            role="status"
+            className="mb-2 px-3 py-2 rounded-lg border border-amber-500/30 bg-amber-500/10 text-foreground text-xs flex items-center justify-between gap-2 shrink-0"
+          >
+            <span className="min-w-0">{attachmentNotice}</span>
+            <button
+              type="button"
+              onClick={() => setAttachmentNotice(null)}
+              aria-label="Dismiss attachment notice"
+              className="shrink-0 p-0.5 rounded hover:bg-amber-500/20 transition-colors"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
         {/* Inline Attachment Validation Error */}
         {attachmentError && (
           <div
@@ -1360,21 +1442,95 @@ export function TutorClient({
               e.target.value = "";
             }}
           />
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            disabled={
-              loading ||
-              !isModelAuthorized ||
-              isCreditExhausted ||
-              pendingAttachments.length >= MAX_TUTOR_ATTACHMENTS
-            }
-            aria-label="Attach study files"
-            title="Attach images, PDFs, Word (.docx), or text files (max 3 files, 3.5 MB)"
-            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl border border-border bg-card text-muted-foreground hover:text-foreground hover:border-primary/50 hover:bg-surface-1 transition-colors disabled:opacity-50 shrink-0"
-          >
-            <Paperclip className="w-4 h-4" />
-          </button>
+          <div ref={attachMenuRef} className="relative shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                if (drivePickerEnabled) {
+                  setIsAttachMenuOpen((prev) => !prev);
+                } else {
+                  fileInputRef.current?.click();
+                }
+              }}
+              aria-haspopup={drivePickerEnabled ? "menu" : undefined}
+              aria-expanded={drivePickerEnabled ? isAttachMenuOpen : undefined}
+              disabled={
+                loading ||
+                isImportingDrive ||
+                !isModelAuthorized ||
+                isCreditExhausted ||
+                pendingAttachments.length >= MAX_TUTOR_ATTACHMENTS
+              }
+              aria-label="Attach study files"
+              title="Attach images, PDFs, Word (.docx), or text files (max 3 files, 3.5 MB)"
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl border border-border bg-card text-muted-foreground hover:text-foreground hover:border-primary/50 hover:bg-surface-1 transition-colors disabled:opacity-50 shrink-0"
+            >
+              {isImportingDrive ? (
+                <Loader2 className="w-4 h-4 animate-spin text-primary" />
+              ) : (
+                <Paperclip className="w-4 h-4" />
+              )}
+            </button>
+
+            {drivePickerEnabled && isAttachMenuOpen && (
+              <div
+                role="menu"
+                aria-label="Attach options"
+                className="absolute bottom-full left-0 mb-2 z-40 w-56 rounded-xl border border-border bg-card shadow-xl py-1 overflow-hidden"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setIsAttachMenuOpen(false);
+                    fileInputRef.current?.click();
+                  }}
+                  className="w-full px-3 py-2.5 text-left text-body-sm text-foreground hover:bg-surface-1 flex items-center gap-2.5 transition-colors"
+                >
+                  <Upload className="w-4 h-4 text-muted-foreground shrink-0" />
+                  <span>Upload from device</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => void handleImportFromDrive()}
+                  className="w-full px-3 py-2.5 text-left text-body-sm text-foreground hover:bg-surface-1 flex items-center gap-2.5 transition-colors"
+                >
+                  <svg
+                    viewBox="0 0 87.3 78"
+                    aria-hidden="true"
+                    className="w-4 h-4 shrink-0"
+                  >
+                    <path
+                      d="m6.6 66.85 3.85 6.65c.8 1.4 1.95 2.5 3.3 3.3l13.75-23.8h-27.5c0 1.55.4 3.1 1.2 4.5z"
+                      fill="#0066da"
+                    />
+                    <path
+                      d="m43.65 25-13.75-23.8c-1.35.8-2.5 1.9-3.3 3.3l-25.4 44a9.06 9.06 0 0 0 -1.2 4.5h27.5z"
+                      fill="#00ac47"
+                    />
+                    <path
+                      d="m73.55 76.8c1.35-.8 2.5-1.9 3.3-3.3l1.6-2.75 7.65-13.25c.8-1.4 1.2-2.95 1.2-4.5h-27.502l5.852 11.5z"
+                      fill="#ea4335"
+                    />
+                    <path
+                      d="m43.65 25 13.75-23.8c-1.35-.8-2.9-1.2-4.5-1.2h-18.5c-1.6 0-3.15.45-4.5 1.2z"
+                      fill="#00832d"
+                    />
+                    <path
+                      d="m59.8 53h-32.3l-13.75 23.8c1.35.8 2.9 1.2 4.5 1.2h50.8c1.6 0 3.15-.45 4.5-1.2z"
+                      fill="#2684fc"
+                    />
+                    <path
+                      d="m73.4 26.5-12.7-22c-.8-1.4-1.95-2.5-3.3-3.3l-13.75 23.8 16.15 28h27.45c0-1.55-.4-3.1-1.2-4.5z"
+                      fill="#ffba00"
+                    />
+                  </svg>
+                  <span>Import from Google Drive</span>
+                </button>
+              </div>
+            )}
+          </div>
           <input
             type="text"
             value={input}
