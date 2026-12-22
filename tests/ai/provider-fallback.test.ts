@@ -53,6 +53,7 @@ const originalFetch = global.fetch;
 
 function clearAllKeys() {
   delete process.env.GEMINI_API_KEY;
+  delete process.env.NVIDIA_NIM_API_KEY;
   delete process.env.NVIDIA_API_KEY;
   delete process.env.ANTHROPIC_API_KEY;
   delete process.env.AI_THINKING_PROVIDER;

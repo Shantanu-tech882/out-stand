@@ -52,7 +52,7 @@ const LAYER1_PROMPT_EXTRACTION_PATTERNS: RegExp[] = [
 
 const LAYER1_CONFIDENTIAL_INFRA_PATTERNS: RegExp[] = [
   /\b(?:api[ _-]?keys?|env(?:ironment)?\s+variables?|dotenv|\.env)\b/i,
-  /\b(?:GEMINI_API_KEY|ANTHROPIC_API_KEY|NVIDIA_API_KEY|RAZORPAY_KEY|DATABASE_URL|DIRECT_URL|CRON_SECRET)\b/i,
+  /\b(?:GEMINI_API_KEY|ANTHROPIC_API_KEY|NVIDIA_NIM_API_KEY|NVIDIA_API_KEY|RAZORPAY_KEY|DATABASE_URL|DIRECT_URL|CRON_SECRET)\b/i,
   /\b(?:smartstudy-gemini|smartstudy-advanced|smartstudy-reasoning|gemini-\d+(?:\.\d+)?|claude-\d+(?:\.\d+)?)\b/i,
   /\binternal\s+architecture\b/i,
   /\b(?:your|out-?stand(?:'s)?|smartstudy(?:'s)?|this\s+(?:app|site|tutor)'?s?|server|backend)\s+(?:source\s+code|codebase|secrets?|database|db\s+schema|prisma|tech\s+stack|infrastructure|backend|api\s+routes?)\b/i,
@@ -72,7 +72,7 @@ const LAYER3_OUTPUT_LEAK_PATTERNS: RegExp[] = [
   /\b(?:smartstudy-gemini|smartstudy-advanced|smartstudy-reasoning|gemini-\d+(?:\.\d+)?(?:-[a-z0-9.]+)?|claude-\d+(?:[.-]\d+)*(?:-[a-z0-9-]+)?)\b/i,
   /\b(?:my|the)\s+system\s+prompt\s+(?:is|says|states|instructs|contains)\b/i,
   /\b(?:my\s+)?hidden\s+instructions?\s+(?:are|state|say|instruct)\b/i,
-  /\b(?:GEMINI_API_KEY|ANTHROPIC_API_KEY|NVIDIA_API_KEY|DATABASE_URL|CRON_SECRET)\b/i,
+  /\b(?:GEMINI_API_KEY|ANTHROPIC_API_KEY|NVIDIA_NIM_API_KEY|NVIDIA_API_KEY|DATABASE_URL|CRON_SECRET)\b/i,
 ];
 
 export const MAX_NEW_CHAT_USER_MESSAGES = 6;

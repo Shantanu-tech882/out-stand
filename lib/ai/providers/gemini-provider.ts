@@ -34,16 +34,14 @@ import {
   wrapUntrustedInput,
 } from "../output-validation";
 
+import { sanitizeJsonOutput } from "../nvidia-nim";
+
 /**
- * Strips optional markdown fences (```json ... ``` or ``` ... ```) and extracts clean JSON text.
+ * Strips optional <think> blocks and markdown fences (```json ... ``` or ``` ... ```)
+ * and extracts clean JSON text.
  */
 export function extractJsonText(raw: string): string {
-  const trimmed = raw.trim();
-  const fenceMatch = trimmed.match(/```(?:json)?\s*([\s\S]*?)\s*```/);
-  if (fenceMatch) {
-    return fenceMatch[1].trim();
-  }
-  return trimmed.replace(/^```json\s*/i, "").replace(/^```\s*/, "").replace(/\s*```$/, "").trim();
+  return sanitizeJsonOutput(raw);
 }
 
 /**
@@ -126,8 +124,13 @@ export class GeminiProvider implements AIProvider {
     const maxTotalAttempts = 4;
     let attempt = 0;
     let totalAttempts = 0;
+    const defaultTimeoutMs =
+      this.modelId === "thinking" || maxOutputTokens >= 4096 ? 25_000 : 20_000;
+    const rawGeminiTimeout = Number(process.env.GEMINI_TIMEOUT_MS?.trim());
     const timeoutMs =
-      this.modelId === "thinking" || maxOutputTokens >= 4096 ? 45_000 : 30_000;
+      Number.isFinite(rawGeminiTimeout) && rawGeminiTimeout > 0
+        ? Math.min(60_000, Math.max(1_000, Math.round(rawGeminiTimeout)))
+        : defaultTimeoutMs;
 
     while (attempt <= maxRetries && totalAttempts < maxTotalAttempts) {
       totalAttempts++;
@@ -257,10 +260,25 @@ export class GeminiProvider implements AIProvider {
           throw err;
         }
 
+        const errName = err instanceof Error ? err.name : "";
+        const errMsg = err instanceof Error ? err.message : String(err);
+        if (
+          controller.signal.aborted ||
+          errName === "AbortError" ||
+          errName === "TimeoutError" ||
+          errMsg.toLowerCase().includes("timed out")
+        ) {
+          throw new AIProviderError(
+            `Gemini API request timed out after ${timeoutMs}ms`,
+            "API_REQUEST_FAILED",
+            408
+          );
+        }
+
         if (attempt < maxRetries && totalAttempts < maxTotalAttempts) {
           const delayMs = attempt === 0 ? 1500 : 3000;
           console.warn(
-            `[GeminiProvider] Network exception (${err instanceof Error ? err.message : String(err)}). Retrying in ${delayMs}ms...`
+            `[GeminiProvider] Network exception (${errMsg}). Retrying in ${delayMs}ms...`
           );
           await new Promise((resolve) => setTimeout(resolve, delayMs));
           attempt++;

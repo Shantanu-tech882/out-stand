@@ -204,13 +204,17 @@ async function main() {
     const geminiSrc = fs.readFileSync(path.resolve("lib/ai/providers/gemini-provider.ts"), "utf8");
     const anthropicSrc = fs.readFileSync(path.resolve("lib/ai/providers/anthropic-provider.ts"), "utf8");
     const nvidiaSrc = fs.readFileSync(path.resolve("lib/ai/providers/nvidia-provider.ts"), "utf8");
+    const nvidiaNimSrc = fs.readFileSync(path.resolve("lib/ai/nvidia-nim.ts"), "utf8");
 
     assert.ok(!geminiSrc.includes("?key=${apiKey}"), "Gemini must not place API key in URL query string");
     assert.ok(geminiSrc.includes('"x-goog-api-key": apiKey'));
     assert.ok(geminiSrc.includes("new AbortController()") && geminiSrc.includes("clearTimeout(timeoutId)"));
     assert.ok(anthropicSrc.includes("new AbortController()") && anthropicSrc.includes("clearTimeout(timeoutId)"));
-    assert.ok(nvidiaSrc.includes("new AbortController()") && nvidiaSrc.includes("clearTimeout(timeoutId)"));
-    console.log("  PASS: 5. AUD-08 All 3 AI providers attach AbortController timeouts and secure key headers");
+    assert.ok(
+      nvidiaSrc.includes('from "../nvidia-nim"') &&
+        nvidiaNimSrc.includes("AbortSignal.timeout(")
+    );
+    console.log("  PASS: 5. AUD-08 All 3 AI providers attach Abort timeouts and secure key headers");
   }
 
   // 6. AUD-03, AUD-09, AUD-12: Live route handler execution with mocked Prisma + Auth

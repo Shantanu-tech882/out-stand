@@ -10,6 +10,11 @@ import { AnthropicProvider } from "./anthropic-provider";
 import { NvidiaNimProvider } from "./nvidia-provider";
 import { GeminiProvider } from "./gemini-provider";
 import {
+  hasBinaryOrMultimodalParts,
+  isNvidiaNimConfigured,
+  isRetryableGeminiFailure,
+} from "../nvidia-nim";
+import {
   getModelDefinition,
   isKnownOrLegacyModelId,
   isModelEnabledByEnv,
@@ -120,7 +125,8 @@ export class ResilientAIProvider implements AIProvider {
 
   private async executeWithFallback<T>(
     operationName: string,
-    fn: (provider: AIProvider) => Promise<T>
+    fn: (provider: AIProvider) => Promise<T>,
+    inputPayload?: unknown
   ): Promise<T> {
     try {
       const res = await fn(this.primary);
@@ -128,29 +134,63 @@ export class ResilientAIProvider implements AIProvider {
       return res;
     } catch (err: unknown) {
       if (this.fallback) {
-        const errMsg = err instanceof Error ? err.message : String(err);
         const errStatus = (err as AIProviderError)?.status;
 
         if (
           this.primaryName === "NVIDIA_NIM" &&
           (errStatus === 401 ||
             errStatus === 403 ||
-            errStatus === 410 ||
-            errMsg.includes("403") ||
-            errMsg.includes("401") ||
-            errMsg.includes("410") ||
-            errMsg.includes("end of life") ||
-            errMsg.includes("Authorization"))
+            errStatus === 410)
         ) {
           markNvidiaAuthFailed();
         }
 
-        console.warn(
-          `[AI-PROVIDER-RUNTIME-FAILOVER] Primary provider '${this.primaryName}' failed during '${operationName}' (${errMsg}). Retrying on fallback provider '${this.fallbackName || "fallback"}'...`
-        );
-        const res = await fn(this.fallback);
-        this.lastUsedProvider = this.fallback;
-        return res;
+        if (this.primaryName === "GEMINI" && this.fallbackName === "NVIDIA_NIM") {
+          if (hasBinaryOrMultimodalParts(inputPayload)) {
+            console.warn("[AI-FALLBACK]", {
+              primary: "gemini",
+              fallback: "nvidia-nim",
+              operation: operationName,
+              skipped: true,
+              reason: "multimodal_unsupported",
+            });
+            throw err;
+          }
+
+          if (!isRetryableGeminiFailure(err)) {
+            console.warn("[AI-FALLBACK]", {
+              primary: "gemini",
+              fallback: "nvidia-nim",
+              operation: operationName,
+              skipped: true,
+              reason: "non_retryable_error",
+              ...(typeof errStatus === "number" ? { status: errStatus } : {}),
+            });
+            throw err;
+          }
+        }
+
+        console.warn("[AI-PROVIDER-RUNTIME-FAILOVER]", {
+          primary: this.primaryName,
+          fallback: this.fallbackName || "fallback",
+          operation: operationName,
+          ...(typeof errStatus === "number" ? { status: errStatus } : {}),
+        });
+
+        try {
+          const res = await fn(this.fallback);
+          this.lastUsedProvider = this.fallback;
+          return res;
+        } catch (fallbackErr: unknown) {
+          const fbStatus = (fallbackErr as AIProviderError)?.status;
+          if (
+            this.fallbackName === "NVIDIA_NIM" &&
+            (fbStatus === 401 || fbStatus === 403 || fbStatus === 410)
+          ) {
+            markNvidiaAuthFailed();
+          }
+          throw fallbackErr;
+        }
       }
       throw err;
     }
@@ -162,14 +202,18 @@ export class ResilientAIProvider implements AIProvider {
     topicName?: string;
     mode?: "beginner" | "intermediate" | "advanced";
   }): Promise<string> {
-    return this.executeWithFallback("generateTutorResponse", (p) =>
-      p.generateTutorResponse(params)
+    return this.executeWithFallback(
+      "generateTutorResponse",
+      (p) => p.generateTutorResponse(params),
+      params
     );
   }
 
   generateNoteSummary(noteContent: string): Promise<NoteSummaryResult> {
-    return this.executeWithFallback("generateNoteSummary", (p) =>
-      p.generateNoteSummary(noteContent)
+    return this.executeWithFallback(
+      "generateNoteSummary",
+      (p) => p.generateNoteSummary(noteContent),
+      noteContent
     );
   }
 
@@ -180,8 +224,10 @@ export class ResilientAIProvider implements AIProvider {
     count?: number;
     difficulty?: string;
   }): Promise<GeneratedQuizQuestion[]> {
-    return this.executeWithFallback("generateQuiz", (p) =>
-      p.generateQuiz(params)
+    return this.executeWithFallback(
+      "generateQuiz",
+      (p) => p.generateQuiz(params),
+      params
     );
   }
 
@@ -191,14 +237,18 @@ export class ResilientAIProvider implements AIProvider {
     noteContent?: string;
     count?: number;
   }): Promise<GeneratedFlashcard[]> {
-    return this.executeWithFallback("generateFlashcards", (p) =>
-      p.generateFlashcards(params)
+    return this.executeWithFallback(
+      "generateFlashcards",
+      (p) => p.generateFlashcards(params),
+      params
     );
   }
 
   generateStudyPlan(context: PlanningContextInput): Promise<AIPlanResponse> {
-    return this.executeWithFallback("generateStudyPlan", (p) =>
-      p.generateStudyPlan(context)
+    return this.executeWithFallback(
+      "generateStudyPlan",
+      (p) => p.generateStudyPlan(context),
+      context
     );
   }
 }
@@ -225,7 +275,7 @@ export function getAIProvider(modelId?: string): AIProvider {
 
   const hasGemini = isKeyConfigured(process.env.GEMINI_API_KEY);
   const hasNvidia =
-    isKeyConfigured(process.env.NVIDIA_API_KEY) && !failedAuthProviders.has("NVIDIA_NIM");
+    isNvidiaNimConfigured() && !failedAuthProviders.has("NVIDIA_NIM");
   const hasAnthropic = isKeyConfigured(process.env.ANTHROPIC_API_KEY);
   const preferAnthropicForThinking =
     modelDef.id === "thinking" && isAnthropicPreferredForThinking();
@@ -261,13 +311,30 @@ export function getAIProvider(modelId?: string): AIProvider {
 
     if (hasGemini) {
       warnFallbackOnce("ANTHROPIC", "GEMINI");
-      return new GeminiProvider("thinking");
+      return hasNvidia
+        ? new ResilientAIProvider(
+            new GeminiProvider("thinking"),
+            "GEMINI",
+            new NvidiaNimProvider({ modelId: "thinking" }),
+            "NVIDIA_NIM"
+          )
+        : new GeminiProvider("thinking");
     }
   }
 
-  // Primary unified Gemini routing for Fast, Advance, and Thinking
+  // Primary unified Gemini routing for Fast, Advance, and Thinking,
+  // with automatic server-only NVIDIA NIM failover when configured.
   if (hasGemini) {
-    return new GeminiProvider(modelDef.id);
+    const geminiProvider = new GeminiProvider(modelDef.id);
+    if (hasNvidia) {
+      return new ResilientAIProvider(
+        geminiProvider,
+        "GEMINI",
+        new NvidiaNimProvider({ modelId: modelDef.id }),
+        "NVIDIA_NIM"
+      );
+    }
+    return geminiProvider;
   }
 
   // Graceful fallback when GEMINI_API_KEY is not configured
@@ -278,8 +345,7 @@ export function getAIProvider(modelId?: string): AIProvider {
 
   if (hasNvidia) {
     warnFallbackOnce("GEMINI", "NVIDIA_NIM");
-    const nimModel = "nvidia/llama-3.1-nemotron-70b-instruct";
-    return new NvidiaNimProvider(nimModel);
+    return new NvidiaNimProvider({ modelId: modelDef.id });
   }
 
   warnFallbackOnce("GEMINI", "ANTHROPIC");
