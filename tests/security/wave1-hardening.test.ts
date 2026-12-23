@@ -393,7 +393,7 @@ async function main() {
       const paymentSvcSrc = fs.readFileSync(path.resolve("lib/billing/payment-service.ts"), "utf8");
       const verifyStart = paymentSvcSrc.indexOf("export async function verifyAndProcessPayment");
       assert.ok(
-        paymentSvcSrc.slice(verifyStart, verifyStart + 1800).includes("crypto.timingSafeEqual"),
+        paymentSvcSrc.slice(verifyStart, verifyStart + 2600).includes("crypto.timingSafeEqual"),
         "verifyAndProcessPayment must use crypto.timingSafeEqual"
       );
 

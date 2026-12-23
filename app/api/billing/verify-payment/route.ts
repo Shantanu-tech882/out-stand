@@ -12,6 +12,7 @@ import {
   createRateLimitResponse,
   RATE_LIMIT_POLICIES,
 } from "@/lib/rate-limiter";
+import { parseJsonObject } from "@/lib/validations/api-requests";
 
 export const dynamic = "force-dynamic";
 
@@ -46,20 +47,12 @@ export async function POST(request: Request) {
       return createRateLimitResponse(rateLimit);
     }
 
-    let body: unknown;
-    try {
-      body = await request.json();
-    } catch {
-      return NextResponse.json(
-        { error: "Invalid request payload." },
-        { status: 400 }
-      );
+    const parsedBody = await parseJsonObject(request);
+    if (!parsedBody.ok) {
+      return parsedBody.response;
     }
 
-    const { orderId, paymentId, signature } =
-      body && typeof body === "object"
-        ? (body as Record<string, unknown>)
-        : {};
+    const { orderId, paymentId, signature } = parsedBody.data;
 
     if (
       typeof orderId !== "string" ||
@@ -88,6 +81,19 @@ export async function POST(request: Request) {
       error instanceof Error ? error.message : "Payment verification failed.";
     console.error("Error verifying payment:", error);
 
+    const isActiveSubConflict =
+      message.includes("Active subscription already exists") ||
+      message.includes("already has an active");
+    if (isActiveSubConflict) {
+      return NextResponse.json(
+        {
+          error:
+            "Active subscription already exists. Your payment has been safely placed on hold and queued for automatic refund.",
+        },
+        { status: 409 }
+      );
+    }
+
     const isConfigError = message.includes("not configured") || message.includes("configuration is required");
     const explicitClientErrorMap: Record<string, string> = {
       "Payment order not found.": "Payment order not found.",
@@ -96,10 +102,7 @@ export async function POST(request: Request) {
     };
     const safeExplicitMessage =
       explicitClientErrorMap[message] ||
-      (message.startsWith("Payment cannot be fulfilled:") ||
-      message.includes("already has an active")
-        ? message
-        : null);
+      (message.startsWith("Payment cannot be fulfilled:") ? message : null);
 
     return NextResponse.json(
       {

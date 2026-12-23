@@ -54,6 +54,7 @@ export default async function BillingPage() {
       entitlements={SUBSCRIPTION_ENTITLEMENTS}
       creditPacks={CREDIT_PACKS}
       paymentsEnabled={isPaymentsEnabled()}
+      userEmail={user.email || null}
     />
   );
 }

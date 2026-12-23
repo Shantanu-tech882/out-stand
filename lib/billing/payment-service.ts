@@ -25,7 +25,30 @@ export interface VerifyPaymentParams {
   userId: string;
   orderId: string;
   paymentId: string;
-  signature?: string;
+  signature: string;
+}
+
+/**
+ * Shared placeholder/missing-credential guard used across all Razorpay calls.
+ */
+export function isRazorpayKeyPlaceholder(key?: string): boolean {
+  if (!key || typeof key !== "string") return true;
+  const trimmed = key.trim();
+  if (trimmed.length === 0) return true;
+  const lower = trimmed.toLowerCase();
+  return (
+    trimmed === "rzp_test_mock_mode" ||
+    lower.includes("placeholder") ||
+    lower.includes("your_razorpay") ||
+    lower.includes("your_key")
+  );
+}
+
+export function hasValidRazorpayCredentials(
+  keyId?: string,
+  keySecret?: string
+): boolean {
+  return !isRazorpayKeyPlaceholder(keyId) && !isRazorpayKeyPlaceholder(keySecret);
 }
 
 /**
@@ -137,8 +160,12 @@ export async function createPaymentOrder(params: CreateOrderParams) {
   let metadata: Record<string, any> = { type };
 
   if (type === "SUBSCRIPTION") {
-    if (!tier || !SUBSCRIPTION_ENTITLEMENTS[tier]) {
-      throw new Error("Invalid subscription tier selected.");
+    if (!tier || tier === "FREE" || !SUBSCRIPTION_ENTITLEMENTS[tier]) {
+      throw new Error(
+        tier === "FREE"
+          ? "Invalid subscription tier selected. Free plan does not require payment."
+          : "Invalid subscription tier selected."
+      );
     }
 
     // Pre-payment validation: strict single-active subscription enforcement
@@ -171,19 +198,15 @@ export async function createPaymentOrder(params: CreateOrderParams) {
     throw new Error("Unsupported payment type.");
   }
 
+  if (!Number.isFinite(amount) || amount < 1 || !Number.isFinite(amountInPaise) || amountInPaise < 100) {
+    throw new Error("Invalid order amount. Paid orders must be at least ₹1.");
+  }
+
   // Server-authoritative credentials check
   const keyId = process.env.RAZORPAY_KEY_ID?.trim();
   const keySecret = process.env.RAZORPAY_KEY_SECRET?.trim();
 
-  const isKeyPlaceholder = (k?: string) =>
-    !k ||
-    k.trim().length === 0 ||
-    k === "rzp_test_mock_mode" ||
-    k.toLowerCase().includes("placeholder") ||
-    k.toLowerCase().includes("your_razorpay") ||
-    k.toLowerCase().includes("your_key");
-
-  if (isKeyPlaceholder(keyId) || isKeyPlaceholder(keySecret)) {
+  if (!hasValidRazorpayCredentials(keyId, keySecret)) {
     throw new Error(
       "Razorpay payment gateway configuration is required to create orders."
     );
@@ -311,7 +334,7 @@ export async function fetchRazorpayPaymentRefunds(
   const rzpKeyId = keyId || process.env.RAZORPAY_KEY_ID?.trim();
   const rzpKeySecret = keySecret || process.env.RAZORPAY_KEY_SECRET?.trim();
 
-  if (!rzpKeyId || !rzpKeySecret || rzpKeyId === "rzp_test_mock_mode") {
+  if (!hasValidRazorpayCredentials(rzpKeyId, rzpKeySecret)) {
     return { success: false, refunds: [], error: "Razorpay credentials not configured." };
   }
 
@@ -360,7 +383,7 @@ export async function refundRazorpayPayment(
   const keyId = params.keyId || process.env.RAZORPAY_KEY_ID?.trim();
   const keySecret = params.keySecret || process.env.RAZORPAY_KEY_SECRET?.trim();
 
-  if (!keyId || !keySecret || keyId === "rzp_test_mock_mode") {
+  if (!hasValidRazorpayCredentials(keyId, keySecret)) {
     return {
       success: false,
       isRetryable: false,
@@ -709,39 +732,40 @@ export async function verifyAndProcessPayment(params: VerifyPaymentParams) {
     );
   }
 
-  // Server-side Signature Verification for Razorpay (if webhook/secret configured)
-  const secret = process.env.RAZORPAY_KEY_SECRET;
-  if (secret && signature) {
-    const generatedSignature = crypto
-      .createHmac("sha256", secret)
-      .update(`${orderId}|${paymentId}`)
-      .digest("hex");
-
-    const sigBuffer = Buffer.from(signature, "utf8");
-    const expectedBuffer = Buffer.from(generatedSignature, "utf8");
-    const isSignatureValid =
-      sigBuffer.length === expectedBuffer.length &&
-      crypto.timingSafeEqual(sigBuffer, expectedBuffer);
-
-    if (!isSignatureValid) {
-      await prisma.payment.updateMany({
-        where: { id: payment.id, status: "PENDING" },
-        data: {
-          status: "FAILED",
-          providerPaymentId: paymentId,
-        },
-      });
-      throw new Error("Invalid payment signature.");
-    }
-  }
-
-  // Independent Razorpay API verification before entitlement fulfillment.
-  // Mandatory for payment fulfillment - must have credentials and pass verification
+  // Mandatory server-side HMAC-SHA256 signature & credentials verification.
+  // Never allow internal or HTTP callers to bypass signature verification.
   const razorpayKeyId = process.env.RAZORPAY_KEY_ID?.trim();
   const razorpayKeySecret = process.env.RAZORPAY_KEY_SECRET?.trim();
 
-  if (!razorpayKeyId || !razorpayKeySecret) {
+  if (!hasValidRazorpayCredentials(razorpayKeyId, razorpayKeySecret)) {
     throw new Error("Razorpay payment gateway configuration is required to verify payment integrity.");
+  }
+
+  const normalizedSignature = typeof signature === "string" ? signature.trim() : "";
+  if (!normalizedSignature) {
+    throw new Error("Invalid payment signature.");
+  }
+
+  const generatedSignature = crypto
+    .createHmac("sha256", razorpayKeySecret!)
+    .update(`${orderId}|${paymentId}`)
+    .digest("hex");
+
+  const sigBuffer = Buffer.from(normalizedSignature, "utf8");
+  const expectedBuffer = Buffer.from(generatedSignature, "utf8");
+  const isSignatureValid =
+    sigBuffer.length === expectedBuffer.length &&
+    crypto.timingSafeEqual(sigBuffer, expectedBuffer);
+
+  if (!isSignatureValid) {
+    await prisma.payment.updateMany({
+      where: { id: payment.id, status: "PENDING" },
+      data: {
+        status: "FAILED",
+        providerPaymentId: paymentId,
+      },
+    });
+    throw new Error("Invalid payment signature.");
   }
 
   const expectedAmountInPaise = Math.round(payment.amount * 100);
@@ -752,8 +776,8 @@ export async function verifyAndProcessPayment(params: VerifyPaymentParams) {
       expectedAmountInPaise,
       expectedCurrency: payment.currency,
       expectedOrderId: orderId,
-      keyId: razorpayKeyId,
-      keySecret: razorpayKeySecret,
+      keyId: razorpayKeyId!,
+      keySecret: razorpayKeySecret!,
     });
   } catch (err: any) {
     if (err?.kind === "DEFINITIVE_MISMATCH") {

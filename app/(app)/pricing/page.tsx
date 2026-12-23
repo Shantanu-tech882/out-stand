@@ -23,6 +23,7 @@ export default async function PricingPage() {
       entitlements={SUBSCRIPTION_ENTITLEMENTS}
       creditPacks={CREDIT_PACKS}
       paymentsEnabled={isPaymentsEnabled()}
+      userEmail={user?.email || null}
     />
   );
 }

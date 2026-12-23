@@ -28,6 +28,7 @@ interface PricingClientProps {
   entitlements: typeof SUBSCRIPTION_ENTITLEMENTS;
   creditPacks: CreditPack[];
   paymentsEnabled?: boolean;
+  userEmail?: string | null;
 }
 
 export function PricingClient({
@@ -35,6 +36,7 @@ export function PricingClient({
   entitlements,
   creditPacks,
   paymentsEnabled: paymentsEnabledProp,
+  userEmail,
 }: PricingClientProps) {
   const paymentsEnabled = paymentsEnabledProp ?? isPaymentsEnabled();
   const router = useRouter();
@@ -91,6 +93,7 @@ export function PricingClient({
         keyId: orderData.keyId,
         name: "OUT-STAND",
         description: `Subscribe to ${tier} Plan`,
+        userEmail: userEmail || profile?.email || undefined,
         userName: profile?.name || undefined,
       });
 
@@ -157,6 +160,7 @@ export function PricingClient({
         keyId: orderData.keyId,
         name: "OUT-STAND",
         description: `${pack.credits} Extra AI Credits Pack`,
+        userEmail: userEmail || profile?.email || undefined,
         userName: profile?.name || undefined,
       });
 

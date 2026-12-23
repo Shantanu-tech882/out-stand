@@ -32,6 +32,7 @@ interface BillingClientProps {
   entitlements: typeof SUBSCRIPTION_ENTITLEMENTS;
   creditPacks: CreditPack[];
   paymentsEnabled?: boolean;
+  userEmail?: string | null;
 }
 
 export function BillingClient({
@@ -42,6 +43,7 @@ export function BillingClient({
   entitlements,
   creditPacks,
   paymentsEnabled: paymentsEnabledProp,
+  userEmail,
 }: BillingClientProps) {
   const paymentsEnabled = paymentsEnabledProp ?? isPaymentsEnabled();
   const router = useRouter();
@@ -82,6 +84,7 @@ export function BillingClient({
         keyId: orderData.keyId,
         name: "OUT-STAND",
         description: `${pack.credits} Extra AI Credits Pack`,
+        userEmail: userEmail || profile?.email || undefined,
         userName: profile?.name || undefined,
       });
 

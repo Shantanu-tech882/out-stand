@@ -1,7 +1,12 @@
 import crypto from "crypto";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { refundRazorpayPayment, RefundRazorpayResult } from "@/lib/billing/payment-service";
+import {
+  hasValidRazorpayCredentials,
+  isRazorpayKeyPlaceholder,
+  refundRazorpayPayment,
+  RefundRazorpayResult,
+} from "@/lib/billing/payment-service";
 import {
   setUserSubscriptionTier,
   addPurchasedCredits,
@@ -32,7 +37,7 @@ interface ProviderPaymentDetails {
 async function fetchProviderPaymentDetails(paymentId: string): Promise<ProviderPaymentDetails | null> {
   const keyId = process.env.RAZORPAY_KEY_ID?.trim();
   const keySecret = process.env.RAZORPAY_KEY_SECRET?.trim();
-  if (!keyId || !keySecret || keyId === "rzp_test_mock_mode") {
+  if (!hasValidRazorpayCredentials(keyId, keySecret)) {
     return null;
   }
 
@@ -74,7 +79,7 @@ export async function POST(request: Request) {
     const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET?.trim();
 
     // Fail closed: Webhook secret must be configured strictly (no fallback to API secret)
-    if (!webhookSecret) {
+    if (!webhookSecret || isRazorpayKeyPlaceholder(webhookSecret)) {
       console.error("Razorpay webhook secret (RAZORPAY_WEBHOOK_SECRET) is not configured on the server.");
       return NextResponse.json(
         { error: "Webhook endpoint is not configured." },
@@ -109,7 +114,21 @@ export async function POST(request: Request) {
       );
     }
 
-    const payload = JSON.parse(rawBody);
+    let payload: any;
+    try {
+      payload = JSON.parse(rawBody);
+    } catch {
+      return NextResponse.json(
+        { error: "Invalid JSON webhook payload." },
+        { status: 400 }
+      );
+    }
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+      return NextResponse.json(
+        { error: "Invalid JSON webhook payload." },
+        { status: 400 }
+      );
+    }
     const event = typeof payload.event === "string" ? payload.event : "";
     const paymentEntity = payload.payload?.payment?.entity;
     const orderEntity = payload.payload?.order?.entity;

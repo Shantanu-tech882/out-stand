@@ -72,7 +72,7 @@ export async function openRazorpayCheckout(
           email: options.userEmail || "",
         },
         theme: {
-          color: "#7c3aed",
+          color: "#4F6BFF",
         },
         handler: function (response: any) {
           if (!response?.razorpay_payment_id || !response?.razorpay_signature) {

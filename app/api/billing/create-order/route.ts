@@ -80,6 +80,7 @@ export async function POST(request: Request) {
     const isExpectedValidationError =
       rawMessage.includes("Invalid subscription tier") ||
       rawMessage.includes("Invalid credit pack") ||
+      rawMessage.includes("Invalid order amount") ||
       rawMessage.includes("Unsupported payment type") ||
       rawMessage.includes("currently have an active");
 

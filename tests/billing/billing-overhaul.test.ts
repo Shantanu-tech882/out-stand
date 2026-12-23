@@ -12,6 +12,10 @@
  */
 
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import nextConfig from "../../next.config.mjs";
 import {
   SUBSCRIPTION_ENTITLEMENTS,
   CREDIT_PACKS,
@@ -214,7 +218,15 @@ const mockDb: any = {
       }
       return null;
     },
-    findFirst: async () => null,
+    findFirst: async ({ where }: any) => {
+      for (const p of Array.from(mockPayments.values())) {
+        if (where?.providerOrderId && p.providerOrderId !== where.providerOrderId) continue;
+        if (where?.userId && p.userId !== where.userId) continue;
+        if (where?.providerPaymentId && p.providerPaymentId !== where.providerPaymentId) continue;
+        return { ...p };
+      }
+      return null;
+    },
   },
   $transaction: async (cb: any) => cb(mockDb),
 };
@@ -246,7 +258,13 @@ async function runAll() {
     setUserSubscriptionTier,
     addPurchasedCredits,
   } = await import("@/lib/ai/subscription-engine");
-  const { createPaymentOrder } = await import("@/lib/billing/payment-service");
+  const {
+    createPaymentOrder,
+    verifyAndProcessPayment,
+    isRazorpayKeyPlaceholder,
+    hasValidRazorpayCredentials,
+  } = await import("@/lib/billing/payment-service");
+  const { POST: webhookPost } = await import("../../app/api/billing/webhook/route");
 
   try {
   console.log("================================================================================");
@@ -605,6 +623,172 @@ async function runAll() {
       if (prevKeySecret === undefined) delete process.env.RAZORPAY_KEY_SECRET;
       else process.env.RAZORPAY_KEY_SECRET = prevKeySecret;
     }
+  });
+
+  await test("5.4 Security hardening: FREE rejection, mandatory HMAC signature & placeholder keys", async () => {
+    const prevKeyId = process.env.RAZORPAY_KEY_ID;
+    const prevKeySecret = process.env.RAZORPAY_KEY_SECRET;
+    const prevFetch = global.fetch;
+
+    process.env.RAZORPAY_KEY_ID = "rzp_test_valid_key";
+    process.env.RAZORPAY_KEY_SECRET = "rzp_test_valid_secret";
+
+    let fetchCount = 0;
+    global.fetch = (async () => {
+      fetchCount += 1;
+      return { ok: false, status: 500 } as Response;
+    }) as any;
+
+    try {
+      // Placeholder key helper checks
+      assert.equal(isRazorpayKeyPlaceholder(""), true);
+      assert.equal(isRazorpayKeyPlaceholder("rzp_test_mock_mode"), true);
+      assert.equal(isRazorpayKeyPlaceholder("your_razorpay_key_id"), true);
+      assert.equal(isRazorpayKeyPlaceholder("placeholder_secret"), true);
+      assert.equal(hasValidRazorpayCredentials("rzp_test_mock_mode", "secret"), false);
+      assert.equal(hasValidRazorpayCredentials("rzp_test_real123", "sec_real456"), true);
+
+      // FREE tier must be rejected BEFORE any Razorpay API call
+      await assert.rejects(
+        () =>
+          createPaymentOrder({
+            userId: "free_reject_user",
+            type: "SUBSCRIPTION",
+            tier: "FREE",
+          }),
+        /Free plan does not require payment|Invalid subscription tier/i
+      );
+      assert.equal(fetchCount, 0, "FREE tier order must NEVER call Razorpay API");
+
+      // Mandatory signature enforcement inside verifyAndProcessPayment()
+      const pendingPmt = await mockDb.payment.create({
+        data: {
+          userId: "sig_check_user",
+          provider: "RAZORPAY",
+          providerOrderId: "order_sig_required_1",
+          amount: 399,
+          currency: "INR",
+          type: "SUBSCRIPTION",
+          tier: "PRO",
+          creditsPurchased: 500,
+          status: "PENDING",
+        },
+      });
+      assert.ok(pendingPmt.id);
+      await assert.rejects(
+        () =>
+          verifyAndProcessPayment({
+            userId: "sig_check_user",
+            orderId: "order_sig_required_1",
+            paymentId: "pay_sig_required_1",
+            signature: "",
+          }),
+        /Invalid payment signature/i
+      );
+      assert.equal(fetchCount, 0, "Missing signature must fail before calling Razorpay API");
+    } finally {
+      global.fetch = prevFetch;
+      if (prevKeyId === undefined) delete process.env.RAZORPAY_KEY_ID;
+      else process.env.RAZORPAY_KEY_ID = prevKeyId;
+      if (prevKeySecret === undefined) delete process.env.RAZORPAY_KEY_SECRET;
+      else process.env.RAZORPAY_KEY_SECRET = prevKeySecret;
+    }
+  });
+
+  await test("5.5 Webhook returns 400 on validly signed malformed JSON", async () => {
+    const prevWebhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET;
+    process.env.RAZORPAY_WEBHOOK_SECRET = "whsec_unit_test_secret_123";
+    try {
+      const badBody = "{not-valid-json";
+      const sig = crypto
+        .createHmac("sha256", process.env.RAZORPAY_WEBHOOK_SECRET)
+        .update(badBody)
+        .digest("hex");
+      const res = await webhookPost(
+        new Request("https://out-stand.test/api/billing/webhook", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-razorpay-signature": sig,
+          },
+          body: badBody,
+        })
+      );
+      assert.equal(res.status, 400, "Malformed JSON webhook must return 400, not 500");
+
+      const nonObjBody = '"just-a-string"';
+      const nonObjSig = crypto
+        .createHmac("sha256", process.env.RAZORPAY_WEBHOOK_SECRET)
+        .update(nonObjBody)
+        .digest("hex");
+      const res2 = await webhookPost(
+        new Request("https://out-stand.test/api/billing/webhook", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-razorpay-signature": nonObjSig,
+          },
+          body: nonObjBody,
+        })
+      );
+      assert.equal(res2.status, 400, "Non-object JSON webhook must return 400");
+    } finally {
+      if (prevWebhookSecret === undefined) delete process.env.RAZORPAY_WEBHOOK_SECRET;
+      else process.env.RAZORPAY_WEBHOOK_SECRET = prevWebhookSecret;
+    }
+  });
+
+  await test("5.6 Verify-payment route contracts, CSP cdn.razorpay.com & OUT-STAND checkout branding", async () => {
+    const verifyRouteSrc = fs.readFileSync(
+      path.resolve("app/api/billing/verify-payment/route.ts"),
+      "utf8"
+    );
+    assert.ok(
+      verifyRouteSrc.includes("parseJsonObject(request)") &&
+        !verifyRouteSrc.includes("request.json("),
+      "verify-payment/route.ts must use parseJsonObject(request) instead of raw request.json()"
+    );
+    assert.ok(
+      verifyRouteSrc.includes("Active subscription already exists") &&
+        verifyRouteSrc.includes("status: 409"),
+      "verify-payment/route.ts must map active-subscription hold conflict to HTTP 409"
+    );
+
+    assert.ok(nextConfig.headers, "nextConfig.headers must be defined");
+    const headers = await nextConfig.headers();
+    const rootRule = headers.find((h) => h.source === "/:path*");
+    const csp =
+      rootRule?.headers.find((h) => h.key === "Content-Security-Policy")?.value || "";
+    const imgSrcMatch = csp.match(/img-src[^;]+/);
+    assert.ok(
+      imgSrcMatch && imgSrcMatch[0].includes("https://cdn.razorpay.com"),
+      "next.config.mjs img-src CSP must allow https://cdn.razorpay.com"
+    );
+
+    const checkoutSrc = fs.readFileSync(
+      path.resolve("lib/billing/razorpay-checkout.ts"),
+      "utf8"
+    );
+    assert.ok(
+      checkoutSrc.includes('color: "#4F6BFF"') &&
+        !checkoutSrc.includes("#7c3aed") &&
+        checkoutSrc.includes('"OUT-STAND"'),
+      "razorpay-checkout.ts must use #4F6BFF theme color and OUT-STAND branding"
+    );
+
+    const pricingSrc = fs.readFileSync(
+      path.resolve("app/(app)/pricing/pricing-client.tsx"),
+      "utf8"
+    );
+    const billingSrc = fs.readFileSync(
+      path.resolve("app/(app)/billing/billing-client.tsx"),
+      "utf8"
+    );
+    assert.ok(
+      pricingSrc.includes("userEmail: userEmail || profile?.email") &&
+        billingSrc.includes("userEmail: userEmail || profile?.email"),
+      "Both pricing and billing clients must pass userEmail into Razorpay prefill"
+    );
   });
 
   console.log();
