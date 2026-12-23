@@ -320,7 +320,10 @@ async function main() {
 
     const homeSrc = fs.readFileSync(path.join(ROOT, "app/page.tsx"), "utf8");
     assert.ok(homeSrc.includes("Promise.allSettled") && homeSrc.includes("ratingSummary"));
-    assert.ok(!homeSrc.includes("redirect("));
+    assert.ok(
+      homeSrc.includes('redirect("/dashboard")') && !homeSrc.includes("/login"),
+      "app/page.tsx may redirect verified users to /dashboard but must never bounce stale cookies to /login"
+    );
 
     const settingsSrc = fs.readFileSync(path.join(ROOT, "app/(app)/settings/page.tsx"), "utf8");
     assert.ok(settingsSrc.includes("FeedbackRatingSection"));

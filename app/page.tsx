@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 import { getAuthenticatedUser } from "@/lib/firebase/auth-helper";
 import { FIREBASE_SESSION_COOKIE_NAME } from "@/lib/firebase/auth-constants";
 import { isPaymentsEnabled } from "@/lib/billing/payments-config";
@@ -44,23 +45,53 @@ export const metadata: Metadata = {
   },
 };
 
-export default async function Home() {
-  const cookieStore = await cookies();
+interface HomePageProps {
+  searchParams: Promise<{ home?: string | string[] }>;
+}
+
+export default async function Home({ searchParams }: HomePageProps) {
+  const [cookieStore, resolvedSearchParams] = await Promise.all([
+    cookies(),
+    searchParams,
+  ]);
   const hasSessionCookie = Boolean(
     cookieStore.get(FIREBASE_SESSION_COOKIE_NAME)?.value
   );
+  const rawHome = resolvedSearchParams?.home;
+  const homeValue = Array.isArray(rawHome) ? rawHome[0] : rawHome;
+  const bypassToLanding = homeValue === "1" || homeValue === "true";
+
+  // Redirect verified signed-in users immediately (skipping rating snapshot DB work)
+  // unless they explicitly pass ?home=1 (or ?home=true) to view the landing page.
+  let isAuthenticated = false;
+  if (hasSessionCookie && !bypassToLanding) {
+    try {
+      const { user } = await getAuthenticatedUser();
+      isAuthenticated = Boolean(user);
+    } catch {
+      isAuthenticated = false;
+    }
+
+    if (isAuthenticated) {
+      redirect("/dashboard");
+    }
+  }
 
   const [authResult, ratingResult] = await Promise.allSettled([
-    hasSessionCookie
+    hasSessionCookie && bypassToLanding
       ? getAuthenticatedUser()
       : Promise.resolve({ user: null }),
     getDailyRatingSnapshot().then((snapshot) => toPublicRatingSummary(snapshot)),
   ]);
 
-  let isAuthenticated = false;
-  if (authResult.status === "fulfilled" && authResult.value.user) {
+  if (
+    bypassToLanding &&
+    authResult.status === "fulfilled" &&
+    authResult.value.user
+  ) {
     isAuthenticated = true;
   }
+
   const ratingSummary: PublicRatingSummary | null =
     ratingResult.status === "fulfilled" ? ratingResult.value : null;
 

@@ -188,7 +188,16 @@ async function main(): Promise<void> {
 
   const homeSrc = fs.readFileSync(path.join(ROOT, "app/page.tsx"), "utf8");
   assert.ok(homeSrc.includes("<LandingPage"), "app/page.tsx must render <LandingPage />");
-  assert.ok(!homeSrc.includes("redirect("), "app/page.tsx must render LandingPage for both signed-out and signed-in visitors without redirecting away from '/'");
+  assert.ok(
+    homeSrc.includes('redirect("/dashboard")') &&
+      homeSrc.includes("bypassToLanding") &&
+      homeSrc.includes('homeValue === "1"'),
+    "app/page.tsx must redirect valid signed-in users to /dashboard unless ?home=1 bypass is set"
+  );
+  assert.ok(
+    !homeSrc.includes("/login"),
+    "app/page.tsx must NOT bounce unauthenticated or stale-cookie visitors to /login"
+  );
   assert.ok(
     homeSrc.includes("isAuthenticated={isAuthenticated}") && homeSrc.includes("hasSessionCookie"),
     "app/page.tsx must pass server-verified isAuthenticated to <LandingPage />"
@@ -214,7 +223,7 @@ async function main(): Promise<void> {
       `${rel} must show Open Dashboard CTA when isAuthenticated is true`
     );
   }
-  console.log("TEST [4. '/' stays HTTP 200 for all visitors & manifest start_url='/dashboard'] ... PASSED");
+  console.log("TEST [4. '/' redirects signed-in users to /dashboard (bypass via ?home=1) & stays 200 otherwise] ... PASSED");
 
   // 5. Verify Service Worker does not precache '/' or HTML redirects
   const swSrc = fs.readFileSync(path.join(ROOT, "public/sw.js"), "utf8");
