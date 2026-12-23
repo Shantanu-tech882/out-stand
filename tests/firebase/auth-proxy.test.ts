@@ -20,6 +20,7 @@ import nextConfig, {
   resolveFirebaseAuthProxyHost,
 } from "../../next.config.mjs";
 import { config as proxyConfig } from "../../proxy";
+import { GET as getFirebaseInit } from "../../app/api/auth/firebase-init/route";
 
 const ROOT = process.cwd();
 
@@ -79,16 +80,14 @@ async function main() {
       },
       {
         source: "/__/firebase/init.json",
-        destination: "https://smartstudy-ai-52a32.firebaseapp.com/__/firebase/init.json",
+        destination: "/api/auth/firebase-init",
       },
     ]);
-    for (const rule of rewrites) {
-      assert.ok(
-        rule.destination.startsWith("https://") &&
-          !rule.destination.includes("out-stand.vercel.app"),
-        `Rewrite destination must never self-proxy: ${rule.destination}`
-      );
-    }
+    assert.ok(
+      rewrites[0].destination.startsWith("https://") &&
+        !rewrites[0].destination.includes("out-stand.vercel.app"),
+      `Rewrite destination must never self-proxy: ${rewrites[0].destination}`
+    );
   } finally {
     if (prevTarget === undefined) delete process.env.FIREBASE_AUTH_PROXY_TARGET;
     else process.env.FIREBASE_AUTH_PROXY_TARGET = prevTarget;
@@ -147,6 +146,67 @@ async function main() {
   assert.equal(iframeXfo, "SAMEORIGIN");
   assert.ok(iframeCsp.includes("frame-ancestors 'self'"));
   console.log("TEST [5. CSP & same-origin /__/auth/iframe framing verified] ... PASSED");
+
+  // 6. /api/auth/firebase-init proxies upstream JSON when 200 and falls back to public config on 404
+  const origFetch = globalThis.fetch;
+  const savedEnv = {
+    apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
+    authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN,
+    projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID,
+    storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET,
+    messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID,
+    appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
+    privateKey: process.env.FIREBASE_PRIVATE_KEY,
+  };
+  try {
+    process.env.NEXT_PUBLIC_FIREBASE_API_KEY = "AIzaTestPublicKey";
+    process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN = "out-stand.vercel.app";
+    process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID = "smartstudy-ai-52a32";
+    process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET = "smartstudy-ai-52a32.firebasestorage.app";
+    process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID = "1234567890";
+    process.env.NEXT_PUBLIC_FIREBASE_APP_ID = "1:123:web:abc";
+    process.env.FIREBASE_PRIVATE_KEY = "SHOULD_NEVER_BE_RETURNED";
+
+    // Upstream 404 (Firebase Hosting absent) -> clean public JSON fallback
+    globalThis.fetch = async () =>
+      new Response("<html>Site Not Found</html>", {
+        status: 404,
+        headers: { "content-type": "text/html" },
+      });
+    const fallbackRes = await getFirebaseInit();
+    assert.equal(fallbackRes.status, 200);
+    const fallbackJson = (await fallbackRes.json()) as Record<string, unknown>;
+    assert.equal(fallbackJson.apiKey, "AIzaTestPublicKey");
+    assert.equal(fallbackJson.authDomain, "out-stand.vercel.app");
+    assert.equal(fallbackJson.projectId, "smartstudy-ai-52a32");
+    assert.equal(fallbackJson.appId, "1:123:web:abc");
+    assert.ok(!JSON.stringify(fallbackJson).includes("SHOULD_NEVER_BE_RETURNED"));
+
+    // Upstream 200 JSON -> transparent passthrough
+    globalThis.fetch = async () =>
+      new Response(
+        JSON.stringify({ projectId: "upstream-proj", authDomain: "smartstudy-ai-52a32.firebaseapp.com" }),
+        { status: 200, headers: { "content-type": "application/json" } }
+      );
+    const upRes = await getFirebaseInit();
+    assert.equal(upRes.status, 200);
+    const upJson = (await upRes.json()) as Record<string, unknown>;
+    assert.equal(upJson.projectId, "upstream-proj");
+  } finally {
+    globalThis.fetch = origFetch;
+    const restore = (key: string, val: string | undefined) => {
+      if (val === undefined) delete process.env[key];
+      else process.env[key] = val;
+    };
+    restore("NEXT_PUBLIC_FIREBASE_API_KEY", savedEnv.apiKey);
+    restore("NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN", savedEnv.authDomain);
+    restore("NEXT_PUBLIC_FIREBASE_PROJECT_ID", savedEnv.projectId);
+    restore("NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET", savedEnv.storageBucket);
+    restore("NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID", savedEnv.messagingSenderId);
+    restore("NEXT_PUBLIC_FIREBASE_APP_ID", savedEnv.appId);
+    restore("FIREBASE_PRIVATE_KEY", savedEnv.privateKey);
+  }
+  console.log("TEST [6. /__/firebase/init.json upstream proxy & public config fallback] ... PASSED");
 
   console.log("\n=== ALL FIREBASE AUTH PROXY CONTRACT TESTS PASSED ===");
 }

@@ -71,7 +71,7 @@ const nextConfig = {
       },
       {
         source: "/__/firebase/init.json",
-        destination: `https://${authProxyHost}/__/firebase/init.json`,
+        destination: "/api/auth/firebase-init",
       },
     ];
   },
