@@ -1,4 +1,4 @@
-const CACHE_NAME = "outstand-v7";
+const CACHE_NAME = "outstand-v8";
 
 const STATIC_PRECACHE_ASSETS = [
   "/offline",
@@ -13,6 +13,7 @@ const STATIC_PRECACHE_ASSETS = [
 const BYPASS_ROUTE_PREFIXES = [
   "/api",
   "/__/auth",
+  "/__/firebase",
   "/login",
   "/signup",
   "/forgot-password",
